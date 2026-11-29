@@ -1,6 +1,14 @@
 const { normalizeImageUrl, BRAND_LOGO } = require('../../common/utils/image-url');
 const api = require('../../api/index');
 const { formatChinaDateTime } = require('../../common/utils/date-time');
+const navigation = require('../../common/utils/navigation');
+
+function requireLogin(redirectUrl) {
+  if (navigation && typeof navigation.ensureLoggedIn === 'function') {
+    return navigation.ensureLoggedIn(redirectUrl);
+  }
+  return true;
+}
 
 const TAB_LIST = [
   { key: 'hot', label: '热门' },
@@ -235,6 +243,7 @@ Page({
   },
 
   async handleLikeTap(event) {
+    if (!requireLogin('/pages/community/index')) return;
     const postId = event.currentTarget.dataset.postId;
     const requestId = this._loadRequestId;
     this._pendingLikes = this._pendingLikes || new Set();
@@ -279,6 +288,11 @@ Page({
   },
 
   goPublishPost() {
+    if (!requireLogin('/pages/community/publish/index')) return;
+    if (navigation && typeof navigation.openPage === 'function') {
+      navigation.openPage('/pages/community/publish/index');
+      return;
+    }
     wx.navigateTo({ url: '/pages/community/publish/index' });
   },
 });

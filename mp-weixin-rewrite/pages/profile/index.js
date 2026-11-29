@@ -294,7 +294,7 @@ Page({
     if (!url) {
       return;
     }
-    if (!this.data.isLoggedIn && url !== '/pages/profile/online-service/index') {
+    if (!this.data.isLoggedIn) {
       navigation.openLogin(url || '/pages/profile/index');
       return;
     }

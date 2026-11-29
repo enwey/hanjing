@@ -77,6 +77,7 @@ function mergeSelfProfile(member, profile) {
   const profileAge = normalizeAgeValue(profile.age) || calculateAgeFromBirthday(profile.birthday);
   const profilePhone = profile.phone === null || profile.phone === undefined ? '' : String(profile.phone);
   return Object.assign({}, member, {
+    avatarUrl: member.avatarUrl || normalizeImageUrl(profile.avatar || profile.avatarUrl || profile.avatar_url || ''),
     ageLabel: profileAge || member.ageLabel,
     phone: profilePhone || member.phone,
   });

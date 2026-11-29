@@ -1,5 +1,6 @@
 import { get, query, run, transaction } from './db.js';
 import { setTimeout as delay } from 'node:timers/promises';
+import { resolvePreferredWechatOpenid, userOwnsWechatOpenid } from './oauth-bindings.js';
 import { getWechatMiniAccessToken, isWechatAccessTokenInvalid } from './wechatMiniToken.js';
 import { WECHAT_NOTIFICATION_EVENTS, notificationConfigKey, defaultNotificationMapping, normalizeNotificationPage } from './wechat-notification-config.js';
 
@@ -189,7 +190,7 @@ function visitReminderBusinessId(row) {
   return row.reminder_revision ? `visit:${row.id}:${row.reminder_revision}` : `visit:${row.id}`;
 }
 
-export async function recordVisitReminderAuthorization({ appointmentId, userId, templateId }) {
+export async function recordVisitReminderAuthorization({ appointmentId, userId, templateId, openid = '' }) {
   if (!await isEventEnabled(visitReminderEvent) || !templateId || templateId !== await getTemplateId(visitReminderEvent)) return false;
   const row = await get(
     `SELECT a.id, u.openid, h.id AS reminder_revision
@@ -199,11 +200,12 @@ export async function recordVisitReminderAuthorization({ appointmentId, userId, 
        AND TIMESTAMP(a.appointment_date, SUBSTRING_INDEX(a.appointment_time, '-', 1)) >= NOW()`,
     [appointmentId, userId]
   );
-  if (!row?.openid || String(row.openid).startsWith('manual_')) return false;
+  if (!row) return false;
   return transaction(async conn => {
-    const [[user]] = await conn.execute('SELECT openid FROM users WHERE id = ? FOR UPDATE', [userId]);
-    if (user?.openid !== row.openid) return false;
-    await logSend({ userId, openid: row.openid, event: visitReminderEvent, templateId,
+    await conn.execute('SELECT openid FROM users WHERE id = ? FOR UPDATE', [userId]);
+    const targetOpenid = await resolvePreferredWechatOpenid(userId, openid || row.openid, conn.execute.bind(conn));
+    if (!targetOpenid || !await userOwnsWechatOpenid(userId, targetOpenid, conn.execute.bind(conn))) return false;
+    await logSend({ userId, openid: targetOpenid, event: visitReminderEvent, templateId,
       businessId: visitReminderBusinessId(row), status: 'authorized' }, conn.execute.bind(conn));
     return true;
   });
@@ -247,21 +249,37 @@ export async function sendWechatSubscribeMessage({ userId, event, businessId = '
 
     const user = await get(`SELECT id, openid, nickname FROM users WHERE id = ?`, [userId]);
     const templateId = config ? config.templateId : await getTemplateId(event);
-    if (!user?.openid || String(user.openid).startsWith('manual_')) {
+    let recipientOpenid = '';
+    if (event === visitReminderEvent && businessId) {
+      const latestAuth = await get(
+        `SELECT openid FROM wechat_subscribe_logs
+         WHERE user_id = ? AND event = ? AND business_id = ? AND template_id = ?
+           AND status IN ('authorized', 'needs_authorization')
+         ORDER BY id DESC LIMIT 1`,
+        [userId, event, String(businessId), templateId || '']
+      );
+      if (latestAuth?.openid && await userOwnsWechatOpenid(userId, latestAuth.openid)) {
+        recipientOpenid = latestAuth.openid;
+      }
+    }
+    if (!recipientOpenid && user?.id) {
+      recipientOpenid = await resolvePreferredWechatOpenid(user.id, user.openid);
+    }
+    if (!recipientOpenid || String(recipientOpenid).startsWith('manual_')) {
       if (logSkips) {
-        await logNotificationSkip({ userId: user?.id, openid: user?.openid, event, businessId, templateId }, 'missing_openid');
+        await logNotificationSkip({ userId: user?.id, openid: recipientOpenid || user?.openid, event, businessId, templateId }, 'missing_openid');
       }
       return { skipped: true, reason: 'missing_openid' };
     }
 
     if (!templateId) {
       if (logSkips) {
-        await logNotificationSkip({ userId, openid: user.openid, event, businessId }, 'missing_template');
+        await logNotificationSkip({ userId, openid: recipientOpenid, event, businessId }, 'missing_template');
       }
       return { skipped: true, reason: 'missing_template' };
     }
 
-    attempted = { userId, openid: user.openid, event, templateId, businessId };
+    attempted = { userId, openid: recipientOpenid, event, templateId, businessId };
     if (event === visitReminderEvent && businessId) {
       const latest = await getVisitReminderAuthorization(attempted);
       if (latest?.status === 'needs_authorization') return { skipped: true, reason: 'needs_authorization' };
@@ -275,7 +293,7 @@ export async function sendWechatSubscribeMessage({ userId, event, businessId = '
         ? Object.fromEntries(Object.keys(defaultNotificationMapping(WECHAT_NOTIFICATION_EVENTS.find(item => item.event === event))).map(key => [key, defaultData[key]]))
         : defaultData;
     const body = JSON.stringify({
-      touser: user.openid,
+      touser: recipientOpenid,
       template_id: templateId,
       page: normalizeNotificationPage(page),
       data,
@@ -322,7 +340,7 @@ export async function sendWechatSubscribeMessage({ userId, event, businessId = '
       return { skipped: true, reason: message };
     }
 
-    await logSend({ userId, openid: user.openid, event, templateId, businessId, status: 'sent' });
+    await logSend({ userId, openid: recipientOpenid, event, templateId, businessId, status: 'sent' });
     return { sent: true };
   } catch (error) {
     if (attempted) {

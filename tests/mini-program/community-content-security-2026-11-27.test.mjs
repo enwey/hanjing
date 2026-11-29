@@ -145,6 +145,7 @@ for (const [scenario, decision, expectedStatus, expectedCheckCalls] of [
       normalizeFamilyBirthday: v => v,
       calculateAgeFromBirthday: () => 30,
       privateUploadPath: () => null,
+      publicAvatarUploadPath: () => '',
       canReadPrivateUpload: async () => true,
       checkSensitiveWords: v => String(v || '').includes('违规词'),
       publicAvatar: v => v || '',
@@ -198,6 +199,7 @@ test('个人资料昵称触发本地敏感词时同样拦截且不写库', async
     normalizeFamilyBirthday: v => v,
     calculateAgeFromBirthday: () => 30,
     privateUploadPath: () => null,
+    publicAvatarUploadPath: () => '',
     canReadPrivateUpload: async () => true,
     checkSensitiveWords: v => String(v || '').includes('加微信'),
     publicAvatar: v => v || '',
@@ -647,4 +649,71 @@ test('小程序 uploadLocalFile 对大图片先压缩并规范化内容安全错
   );
   assert.equal(compressedCalled, 1);
   assert.equal(uploadedPath, '/tmp/avatar.png.compressed.jpg');
+
+  let capturedUrl = '';
+  const avatarMod = { exports: {} };
+  runInNewContext(userApiSrc, {
+    module: avatarMod,
+    exports: avatarMod.exports,
+    require: id => (id.includes('request') ? reqMod.exports : { getAccessToken: () => 'jwt.token.val' }),
+    wx: {
+      uploadFile: ({ url, success }) => {
+        capturedUrl = url;
+        success({ statusCode: 200, data: JSON.stringify({ code: 0, data: { url: '/uploads/avatars/a.jpg' } }) });
+      }
+    }
+  });
+  await avatarMod.exports.uploadLocalFile('/tmp/a.jpg', 'jpg', { purpose: 'avatar' });
+  assert.match(capturedUrl, /\/user\/upload\?ext=jpg&purpose=avatar$/);
+});
+
+test('头像上传独立存放、资料同步患者表及同号合并保留头像与权限', async () => {
+  const privateUploadsMod = await import('../../hanjing-clinic-backend/private-uploads.js');
+  assert.equal(privateUploadsMod.publicAvatarUploadPath('https://m.xingkangming.com/uploads/avatars/abc_1.jpg'), '/uploads/avatars/abc_1.jpg');
+  assert.equal(privateUploadsMod.publicAvatarUploadPath('/uploads/medical-attachments/abc.jpg'), '');
+
+  let avatarPassed = false;
+  await privateUploadsMod.authorizeUpload(
+    { path: '/avatars/abc_1.jpg', headers: {}, query: {} },
+    { setHeader() {}, status() { return this; }, send() {} },
+    () => { avatarPassed = true; }
+  );
+  assert.equal(avatarPassed, true);
+
+  // POST /api/v1/user/upload?purpose=avatar writes under ./uploads/avatars without private_uploads registration
+  const uploadStart = '// 20.1 Upload File (POST)';
+  const uploadEnd = '// 20.2 Add Medical Attachment (POST)';
+  const uploadSource = clientRoutes.slice(clientRoutes.indexOf(uploadStart), clientRoutes.indexOf(uploadEnd));
+  let uploadHandler;
+  const savedPaths = [];
+  let registered = 0;
+  runInNewContext(uploadSource, {
+    app: { post: (_p, _auth, _raw, cb) => { uploadHandler = cb; } },
+    authenticateWxToken() {},
+    express: { raw: () => () => {} },
+    extractMultipartFileBuffer: buf => buf,
+    checkWechatImage: async () => 'pass',
+    rejectUncheckedContent,
+    fs: { existsSync: () => true, mkdirSync() {}, writeFileSync: p => savedPaths.push(p) },
+    registerPrivateUpload: async () => { registered += 1; },
+    Buffer,
+    console
+  });
+  const res = { statusCode: 200, body: null, status(v) { this.statusCode = v; return this; }, json(b) { this.body = b; } };
+  await uploadHandler({ query: { ext: 'png', purpose: 'avatar' }, headers: { 'content-type': 'image/png' }, body: Buffer.from('img'), user: { id: 1, openid: 'o' } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.match(res.body.data.url, /^\/uploads\/avatars\/.*\.png$/);
+  assert.match(savedPaths[0], /^\.\/uploads\/avatars\/.*\.png$/);
+  assert.equal(registered, 0);
+
+  // mergeUserAccountIntoExistingUser migrates private_uploads and preserves avatar_url
+  const mergeStart = 'async function mergeUserAccountIntoExistingUser(';
+  const mergeEnd = 'async function resolveUserPatient(';
+  const mergeSource = clientRoutes.slice(clientRoutes.indexOf(mergeStart), clientRoutes.indexOf(mergeEnd));
+  assert.match(mergeSource, /UPDATE private_uploads SET user_id = \? WHERE user_id = \?/);
+  assert.match(mergeSource, /avatar_url = COALESCE\(NULLIF\(avatar_url, ''\), \?\)/);
+
+  // PUT /api/v1/user/profile accepts /uploads/avatars/ and syncs avatar_url to patients
+  assert.match(profileRouteSource, /publicAvatarUploadPath\(avatarValue\)/);
+  assert.match(profileRouteSource, /avatar_url = COALESCE\(\?, avatar_url\)/);
 });

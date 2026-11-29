@@ -1,6 +1,5 @@
 const api = require('../../api/index');
 const navigation = require('../../common/utils/navigation');
-const sessionStore = require('../../stores/session-store');
 
 function unwrapList(response) {
   const payload = response && response.data ? response.data : response || {};
@@ -84,17 +83,10 @@ Page({
   onLoad(options) {
     this.options = options || {};
     this.hasLoaded = false;
-    if (!sessionStore.isLoggedIn()) {
-      navigation.openLogin('/pages/appointment/store-select');
-      return;
-    }
     this.loadPage();
   },
 
   onShow() {
-    if (!sessionStore.isLoggedIn()) {
-      return;
-    }
     if (!this.hasLoaded) {
       return;
     }

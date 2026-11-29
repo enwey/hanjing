@@ -20,7 +20,7 @@ function getFileExt(path) {
 }
 
 function getAvatarStoragePath(url) {
-  const match = url.match(/^(?:https?:\/\/[^/?#]+)?(\/uploads\/medical-attachments\/[a-z0-9_.-]+\.(?:jpe?g|png|gif))(?:[?#].*)?$/i);
+  const match = url.match(/^(?:https?:\/\/[^/?#]+)?(\/uploads\/(?:avatars|medical-attachments)\/[a-z0-9_.-]+\.(?:jpe?g|png|gif))(?:[?#].*)?$/i);
   return match ? match[1] : url;
 }
 
@@ -215,7 +215,7 @@ Page({
       }
       let avatar;
       if (pendingAvatarPath) {
-        const uploadResponse = await api.uploadLocalFile(pendingAvatarPath, getFileExt(pendingAvatarPath));
+        const uploadResponse = await api.uploadLocalFile(pendingAvatarPath, getFileExt(pendingAvatarPath), { purpose: 'avatar' });
         if (!this.isCurrentAccount()) {
           wx.hideLoading();
           return;

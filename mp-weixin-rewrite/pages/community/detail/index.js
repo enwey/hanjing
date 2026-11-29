@@ -2,6 +2,20 @@ const { normalizeImageUrl, BRAND_LOGO } = require('../../../common/utils/image-u
 const api = require('../../../api/index');
 const { formatChinaDateTime } = require('../../../common/utils/date-time');
 const { articleRichText } = require('../utils/article-rich-text');
+const navigation = require('../../../common/utils/navigation');
+const sessionStore = require('../../../stores/session-store');
+
+function buildDetailRedirectUrl(pageInstance) {
+  const postId = String((pageInstance && pageInstance.data && pageInstance.data.postId) || '');
+  return postId ? '/pages/community/detail/index?id=' + encodeURIComponent(postId) : '/pages/community/detail/index';
+}
+
+function requireLogin(pageInstance) {
+  if (navigation && typeof navigation.ensureLoggedIn === 'function') {
+    return navigation.ensureLoggedIn(buildDetailRedirectUrl(pageInstance));
+  }
+  return true;
+}
 
 const COMMENT_LIMIT = 500;
 const COMMENT_EMOJIS = [
@@ -211,6 +225,9 @@ Page({
   },
 
   async loadComposerAvatar(requestId) {
+    if (sessionStore && typeof sessionStore.isLoggedIn === 'function' && !sessionStore.isLoggedIn()) {
+      return;
+    }
     try {
       const response = await api.getUserProfile();
       if (requestId !== this._detailRequestId) return;
@@ -244,6 +261,7 @@ Page({
   },
 
   async handlePostLike() {
+    if (!requireLogin(this)) return;
     if (this._postLikePending) return;
     const postDetail = this.data.postDetail;
     if (!postDetail) return;
@@ -310,6 +328,7 @@ Page({
   },
 
   async handleCommentLike(event) {
+    if (!requireLogin(this)) return;
     const commentId = event.currentTarget.dataset.commentId;
     const comments = this.data.commentsList.slice();
     const index = comments.findIndex((comment) => comment.id === commentId);
@@ -333,6 +352,7 @@ Page({
   },
 
   async handlePostFavorite() {
+    if (!requireLogin(this)) return;
     if (this._postFavoritePending) return;
     const postDetail = this.data.postDetail;
     if (!postDetail) return;
@@ -366,6 +386,7 @@ Page({
   },
 
   handleReply(event) {
+    if (!requireLogin(this)) return;
     if (this.data.isSubmitting) return;
     const id = String(event.currentTarget.dataset.commentId);
     const comment = this.data.commentsList.find(item => item.id === id);
@@ -471,6 +492,7 @@ Page({
   },
 
   async submitComment(event) {
+    if (!requireLogin(this)) return;
     if (this.data.isSubmitting) return;
     const confirmedValue = event?.detail?.value;
     const draft = typeof confirmedValue === 'string' ? confirmedValue : this.data.commentInput;
@@ -540,10 +562,12 @@ Page({
   },
 
   reportPost() {
+    if (!requireLogin(this)) return;
     this.submitReportReason((reason) => api.reportCommunityPost(this.data.postId, reason));
   },
 
   reportComment(event) {
+    if (!requireLogin(this)) return;
     const commentId = String(event.currentTarget.dataset.commentId || '');
     if (!commentId) return;
     this.submitReportReason((reason) => api.reportCommunityComment(commentId, reason));

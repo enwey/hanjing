@@ -12,6 +12,7 @@ const PUBLIC_PAGES = [
   '/pages/auth/login',
   '/pages/auth/agreement/index',
   '/pages/auth/privacy/index',
+  '/pages/appointment/store-select',
   '/pages/appointment/doctor-list',
   '/pages/appointment/doctor-detail',
   '/pages/appointment/map',
@@ -66,6 +67,14 @@ function openPage(url) {
   wx.navigateTo({ url });
 }
 
+function ensureLoggedIn(redirectUrl = '') {
+  if (sessionStore && typeof sessionStore.isLoggedIn === 'function' && !sessionStore.isLoggedIn()) {
+    openLogin(redirectUrl);
+    return false;
+  }
+  return true;
+}
+
 function switchTab(url) {
   wx.switchTab({ url });
 }
@@ -76,4 +85,4 @@ function goBackOrHome(fallbackUrl) {
   if (fallbackUrl) { wx.reLaunch({ url: fallbackUrl }); }
 }
 
-module.exports = { openPage, openLogin, relaunchLogin, switchTab, goBackOrHome };
+module.exports = { openPage, openLogin, relaunchLogin, ensureLoggedIn, switchTab, goBackOrHome };

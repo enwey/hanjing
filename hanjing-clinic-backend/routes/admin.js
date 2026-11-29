@@ -17,6 +17,7 @@ import { dashboardScope, dashboardAppointmentScope, dashboardOrderScope } from '
 import { readChargeOperator, chargeAmount, lockChargeAppointment, prepareCharge, settleCharge, settleOnlineCharge, queueCancelledChargeRefunds, submitChargeRefund, syncChargeRefund } from '../appointment-charges.js';
 import { reviewRefund, syncRefund, registerOfflineRefund } from '../refunds.js';
 import { resolveArticlePublisher } from '../article-publisher.js';
+import { publicAvatar } from '../brand-avatar.js';
 import { syncDirectChildrenSecondLevel } from '../distribution-relationships.js';
 import { assertFutureAppointmentTime, lockAppointmentChange, RESCHEDULABLE_STATUSES, TERMINAL_STATUSES, assertAppointmentFeesPaid, orderCoversAppointmentFees, assertConsultationAllowed, settlePaidAppointmentOrder } from '../appointment-workflow.js';
 import { patientAccessScope, orderAccessScope, fulfillmentAccessScope, readPagination } from '../admin-scope.js';
@@ -2079,6 +2080,7 @@ app.get('/api/admin/patients', authenticateToken, async (req, res) => {
         return {
           ...item,
           patient_no: item.patient_no,
+          avatar_url: publicAvatar(item.avatar_url || item.user_avatar || ''),
           phone: formatAdminPhone(item.phone, isExportRequest(req)),
           user_phone: formatAdminPhone(item.user_phone, isExportRequest(req)),
           total_spent: spentByPatient[item.id] || 0,
@@ -2119,7 +2121,7 @@ app.get('/api/admin/patients', authenticateToken, async (req, res) => {
 
       const offset = (page - 1) * pageSize;
       const dataSql = `
-        SELECT p.*, p.source as patient_source, u.openid, u.nickname as user_nickname, u.phone as user_phone, COALESCE(ml.code, 'normal') AS member_level,
+        SELECT p.*, p.source as patient_source, u.openid, u.nickname as user_nickname, u.avatar_url as user_avatar, u.phone as user_phone, COALESCE(ml.code, 'normal') AS member_level,
                (SELECT r.follower_id FROM patient_crm_records r WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1) as follower_id,
                (SELECT au.name FROM patient_crm_records r JOIN admin_users au ON au.id = r.follower_id WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1) as follower_name,
                (SELECT stage FROM patient_crm_records WHERE patient_id = p.id ORDER BY id DESC LIMIT 1) as crm_stage,
@@ -2151,7 +2153,7 @@ app.get('/api/admin/patients', authenticateToken, async (req, res) => {
       });
     } else {
       const dataSql = `
-        SELECT p.*, p.source as patient_source, u.openid, u.nickname as user_nickname, u.phone as user_phone, COALESCE(ml.code, 'normal') AS member_level,
+        SELECT p.*, p.source as patient_source, u.openid, u.nickname as user_nickname, u.avatar_url as user_avatar, u.phone as user_phone, COALESCE(ml.code, 'normal') AS member_level,
                (SELECT r.follower_id FROM patient_crm_records r WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1) as follower_id,
                (SELECT au.name FROM patient_crm_records r JOIN admin_users au ON au.id = r.follower_id WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1) as follower_name,
                (SELECT stage FROM patient_crm_records WHERE patient_id = p.id ORDER BY id DESC LIMIT 1) as crm_stage,
@@ -2570,7 +2572,7 @@ app.get('/api/admin/patients/:id', authenticateToken, async (req, res) => {
 
     // Fetch family members with their latest ESS and Snore results
     const familyMembers = await query(
-      `SELECT p.id, p.name, p.relation, p.gender, p.age, p.phone FROM patients p WHERE p.user_id = ? AND ${familyFilter.sql}`,
+      `SELECT p.id, p.name, p.relation, p.gender, p.age, p.phone, p.avatar_url FROM patients p WHERE p.user_id = ? AND ${familyFilter.sql}`,
       [patient.user_id, ...familyFilter.params]
     );
     const familyMembersWithDiagnostics = [];
@@ -2589,6 +2591,7 @@ app.get('/api/admin/patients/:id', authenticateToken, async (req, res) => {
         relation: member.relation,
         gender: member.gender,
         age: member.age,
+        avatar_url: publicAvatar(member.avatar_url || ''),
         phone: formatAdminPhone(member.phone),
         ess: ess || null,
         snore: snore || null
@@ -2599,6 +2602,7 @@ app.get('/api/admin/patients/:id', authenticateToken, async (req, res) => {
       code: 200,
       data: {
         ...patient,
+        avatar_url: publicAvatar(patient.avatar_url || patient.user_avatar || ''),
         total_spent: Number(totalSpentRow?.total_spent || 0),
         latest_medical_record: latestMedicalRecord || null,
         active_treatment: activeTreatment || null,

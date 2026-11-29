@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { get, query, run } from './db.js';
 import { JWT_SECRET, verifyPatientAccess } from './helpers.js';
+import { userOwnsWechatOpenid } from './oauth-bindings.js';
 import { attachDataScope } from './data-scope.js';
 import { dashboardScope } from './dashboard-scope.js';
 import { medicalReadScope } from './data-read-scope.js';
@@ -10,6 +11,14 @@ export function privateUploadPath(value) {
   try {
     const path = decodeURIComponent(new URL(value, 'http://local').pathname);
     return /^\/uploads\/(medical-attachments|snore|admin\/files)\/[a-zA-Z0-9/_.-]+$/.test(path) && !path.includes('..') ? path : '';
+  } catch { return ''; }
+}
+
+export function publicAvatarUploadPath(value) {
+  if (typeof value !== 'string' || !/^(\/uploads\/|https?:\/\/)/.test(value)) return '';
+  try {
+    const path = decodeURIComponent(new URL(value, 'http://local').pathname);
+    return /^\/uploads\/avatars\/[a-zA-Z0-9_.-]+\.(jpg|jpeg|png|gif)$/i.test(path) && !path.includes('..') ? path : '';
   } catch { return ''; }
 }
 
@@ -50,7 +59,7 @@ export async function canReadPrivateUpload(path, user) {
       const allowed = await get("SELECT 1 FROM permissions WHERE role_id=? AND permission_resource IN ('medical_record:view','medical_record:edit') LIMIT 1", [admin.role_id]);
       if (!allowed) return false;
     }
-  } else if (!user.openid || !await get('SELECT id FROM users WHERE id=? AND openid=?', [user.id, user.openid])) return false;
+  } else if (!user.openid || !await userOwnsWechatOpenid(user.id, user.openid, get)) return false;
   const asset = await get('SELECT * FROM private_uploads WHERE file_path=?', [path]);
   if (asset && (admin ? dashboardScope(admin).kind === 'all' || (dashboardScope(admin).kind === 'self' && Number(asset.admin_id) === Number(admin.id)) : Number(asset.user_id) === Number(user.id))) return true;
   const recordings = await query('SELECT patient_id FROM snore_assessments WHERE file_url=?', [path]);
@@ -68,11 +77,18 @@ export async function canReadPrivateUpload(path, user) {
       if (await verifyPatientAccess(record.patient_id, admin)) return true;
     } else if (await get('SELECT id FROM patients WHERE id=? AND user_id=?', [record.patient_id, user.id])) return true;
   }
+  if (/\.(jpe?g|png|gif)$/i.test(path)) {
+    const avatarRef = await get(
+      'SELECT id FROM users WHERE avatar_url=? UNION ALL SELECT id FROM patients WHERE avatar_url=? LIMIT 1',
+      [path, path]
+    );
+    if (avatarRef) return true;
+  }
   return false;
 }
 
 export async function authorizeUpload(req, res, next) {
-  if (/^\/(admin\/images|distribution\/qrcodes)\//.test(req.path)) return next();
+  if (/^\/(admin\/images|distribution\/qrcodes|avatars)\//.test(req.path)) return next();
   try {
     const path = privateUploadPath('/uploads' + req.path);
     const token = req.query.asset_token || req.headers.authorization?.split(' ')[1];

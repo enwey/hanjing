@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { get, query, transaction } from './db.js';
 import { decryptPII, encryptPII, formatShanghaiDateTime } from './helpers.js';
 import { writeNotification } from './notification-center.js';
+import { resolvePreferredWechatOpenid, userOwnsWechatOpenid } from './oauth-bindings.js';
 import { getWechatTransferGateway } from './wechatPay.js';
 import { sendWechatSubscribeMessage } from './wechatSubscribe.js';
 
@@ -67,11 +68,12 @@ export async function getWechatWithdrawalConfig() {
   return { ...gateway, sceneId, minAmount, maxAmount, notifyUrl: origin.origin + authorizationCallbackPath };
 }
 
-async function findAuthorization(userId, config, create) {
+async function findAuthorization(userId, config, create, preferredOpenid = '') {
   return transaction(async conn => {
-    const [[user]] = await conn.execute('SELECT openid FROM users WHERE id = ? FOR UPDATE', [userId]);
-    if (!/^o[A-Za-z0-9_-]{20,63}$/.test(user?.openid || '')) return null;
-    const scope = [userId, config.mchId, config.appId, user.openid, config.sceneId];
+    await conn.execute('SELECT id, openid FROM users WHERE id = ? FOR UPDATE', [userId]);
+    const activeOpenid = await resolvePreferredWechatOpenid(userId, preferredOpenid, conn.execute.bind(conn));
+    if (!/^o[A-Za-z0-9_-]{20,63}$/.test(activeOpenid || '')) return null;
+    const scope = [userId, config.mchId, config.appId, activeOpenid, config.sceneId];
     const [[row]] = await conn.execute(
       `SELECT * FROM wechat_withdraw_authorizations WHERE user_id=? AND mch_id=? AND app_id=?
        AND openid=? AND scene_id=? ORDER BY id DESC LIMIT 1`, scope
@@ -82,7 +84,7 @@ async function findAuthorization(userId, config, create) {
       `INSERT INTO wechat_withdraw_authorizations
        (out_authorization_no, user_id, mch_id, app_id, openid, scene_id) VALUES (?, ?, ?, ?, ?, ?)`, [number, ...scope]
     );
-    return { out_authorization_no: number, openid: user.openid, state: 'CREATED' };
+    return { out_authorization_no: number, openid: activeOpenid, state: 'CREATED' };
   });
 }
 
@@ -107,10 +109,10 @@ async function readAuthorization(config, row, display = false) {
   return { ...result, state: local.state };
 }
 
-export async function getWechatAuthorization(userId, prepare, config) {
+export async function getWechatAuthorization(userId, prepare, config, preferredOpenid = '') {
   config ??= await getWechatWithdrawalConfig();
   if (!config) return { enabled: false, authorized: false };
-  const row = await findAuthorization(userId, config, prepare);
+  const row = await findAuthorization(userId, config, prepare, preferredOpenid);
   if (!row || row.state === 'CLOSED') {
     if (prepare && !row) throw Object.assign(new Error('请使用微信登录后再授权收款'), { statusCode: 409 });
     return { enabled: true, authorized: false };
@@ -185,7 +187,7 @@ export async function receiveWechatAuthorization(req, res) {
   }
 }
 
-export async function prepareWechatWithdrawal(userId, amount, body) {
+export async function prepareWechatWithdrawal(userId, amount, body, preferredOpenid = '') {
   const config = await getWechatWithdrawalConfig();
   if (!config) throw unavailable();
   if (amount < config.minAmount || amount > config.maxAmount) {
@@ -207,17 +209,20 @@ export async function prepareWechatWithdrawal(userId, amount, body) {
     throw Object.assign(new Error('该请求编号已用于另一笔提现'), { statusCode: 409 });
   }
   if (existing) return { existing: true };
-  const auth = await getWechatAuthorization(userId, false, config);
+  const auth = await getWechatAuthorization(userId, false, config, preferredOpenid);
   if (!auth.authorized) throw authRequired();
   return { requestId, number: auth.authorizationNumber, encryptedName: realName ? encryptPII(realName) : null };
 }
 
 export async function storeWechatWithdrawal(conn, id, userId, details) {
   const [[auth]] = await conn.execute(
-    `SELECT a.state FROM wechat_withdraw_authorizations a JOIN users u ON u.id=a.user_id AND u.openid=a.openid
+    `SELECT a.state, a.openid
+     FROM wechat_withdraw_authorizations a
      WHERE a.out_authorization_no=? AND a.user_id=? FOR UPDATE`, [details.number, userId]
   );
-  if (auth?.state !== 'TAKING_EFFECT') throw authRequired();
+  if (auth?.state !== 'TAKING_EFFECT' || !await userOwnsWechatOpenid(userId, auth.openid, conn.execute.bind(conn))) {
+    throw authRequired();
+  }
   await conn.execute(
     `INSERT INTO wechat_withdraw_transfers (withdraw_id, user_id, request_id, out_bill_no, out_authorization_no, real_name_encrypted)
      VALUES (?, ?, ?, ?, ?, ?)`, [id, userId, details.requestId, newNumber('WT'), details.number, details.encryptedName]
@@ -284,8 +289,7 @@ async function reconcileTransfer(config, row) {
   }
   if (!result) {
     if (!config.canSend || config.sceneId !== row.scene_id) throw new Error('TRANSFER_DISABLED');
-    const owner = await get('SELECT openid FROM users WHERE id=?', [row.user_id]);
-    if (owner?.openid !== row.openid) {
+    if (!await userOwnsWechatOpenid(row.user_id, row.openid)) {
       if (!row.first_attempt_at) return finishTransfer(row, 'FAIL', null, 'PAYEE_CHANGED');
       throw new Error('PAYEE_CHANGED');
     }

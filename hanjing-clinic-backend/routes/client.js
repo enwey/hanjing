@@ -13,7 +13,7 @@ import { canUseLocalDevLogin } from '../local-dev-login.js';
 import { getCurrentUserMembership, getMemberLevelRules, syncUserMembership } from '../membership.js';
 import { createPaidFulfillment } from '../paid-fulfillment.js';
 import { syncDirectChildrenSecondLevel } from '../distribution-relationships.js';
-import { authorizeUpload, signPrivateUploadResponses, registerPrivateUpload, privateUploadPath, canReadPrivateUpload } from '../private-uploads.js';
+import { authorizeUpload, signPrivateUploadResponses, registerPrivateUpload, privateUploadPath, publicAvatarUploadPath, canReadPrivateUpload } from '../private-uploads.js';
 import { applyRefund, completeRefund } from '../refunds.js';
 import express from 'express';
 import { createAsyncRouter } from '../async-router.js';
@@ -30,6 +30,13 @@ import path from 'path';
 import { query, get, run, transaction, autoUpdateExpiredAppointments } from '../db.js';
 import { attachAppointmentReferral, snapshotReferralOrder, createReferralCommissions } from '../backend-referrals.js';
 import { sendWechatSubscribeMessage } from '../wechatSubscribe.js';
+import {
+  ensureUserWechatBindingRow,
+  findUserByWechatIdentity,
+  isRealWechatOpenid,
+  migrateWechatBindings,
+  upsertWechatBinding
+} from '../oauth-bindings.js';
 import { generateUniquePatientNo } from '../patientNo.js';
 import {
   JWT_SECRET,
@@ -687,7 +694,7 @@ async function autoBindExactIdentityPatientWithConn(conn, userId, { phoneEnc, id
   return matchedPatient;
 }
 
-async function mergeUserAccountIntoExistingUser(sourceUserId, targetUserId, { openid = null, phoneEnc = null } = {}) {
+async function mergeUserAccountIntoExistingUser(sourceUserId, targetUserId, { openid = null, unionid = null, phoneEnc = null } = {}) {
   if (!sourceUserId || !targetUserId || Number(sourceUserId) === Number(targetUserId)) {
     return get(`SELECT * FROM users WHERE id = ?`, [targetUserId || sourceUserId]);
   }
@@ -723,6 +730,13 @@ async function mergeUserAccountIntoExistingUser(sourceUserId, targetUserId, { op
       await conn.execute(`UPDATE follow_up_tasks SET patient_id = ? WHERE patient_id = ?`, [targetSelf.id, sourceSelf.id]);
       await conn.execute(`UPDATE ess_assessments SET patient_id = ? WHERE patient_id = ?`, [targetSelf.id, sourceSelf.id]);
       await conn.execute(`UPDATE snore_assessments SET patient_id = ? WHERE patient_id = ?`, [targetSelf.id, sourceSelf.id]);
+      const inheritedAvatar = sourceSelf.avatar_url || sourceUser.avatar_url || targetUser.avatar_url || null;
+      if (inheritedAvatar) {
+        await conn.execute(
+          `UPDATE patients SET avatar_url = COALESCE(NULLIF(avatar_url, ''), ?) WHERE id = ?`,
+          [inheritedAvatar, targetSelf.id]
+        );
+      }
       await conn.execute(`DELETE FROM user_patient_links WHERE user_id = ? AND patient_id = ?`, [sourceUserId, sourceSelf.id]);
 
       const [[remainingLinks]] = await conn.execute(`SELECT COUNT(*) AS count FROM user_patient_links WHERE patient_id = ?`, [sourceSelf.id]);
@@ -732,9 +746,10 @@ async function mergeUserAccountIntoExistingUser(sourceUserId, targetUserId, { op
     } else if (sourceSelf && !targetSelf) {
       await conn.execute(
         `UPDATE patients
-         SET user_id = ?, relation = 'self', phone = COALESCE(phone, ?)
+         SET user_id = ?, relation = 'self', phone = COALESCE(phone, ?),
+             avatar_url = COALESCE(NULLIF(avatar_url, ''), ?)
          WHERE id = ?`,
-        [targetUserId, phoneEnc || targetUser.phone || null, sourceSelf.id]
+        [targetUserId, phoneEnc || targetUser.phone || null, sourceUser.avatar_url || targetUser.avatar_url || null, sourceSelf.id]
       );
       await conn.execute(
         `INSERT INTO user_patient_links (user_id, patient_id, relation)
@@ -766,24 +781,77 @@ async function mergeUserAccountIntoExistingUser(sourceUserId, targetUserId, { op
     await conn.execute(`UPDATE orders SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
     await conn.execute(`UPDATE user_notifications SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
     await conn.execute(`UPDATE treatment_timelines SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
-    await conn.execute(`UPDATE snore_assessments SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    await conn.execute(`UPDATE IGNORE snore_assessments SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    await conn.execute(`DELETE FROM snore_assessments WHERE user_id = ?`, [sourceUserId]);
     await conn.execute(`UPDATE ess_assessments SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
     await conn.execute(`UPDATE appointments SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    await conn.execute(`UPDATE user_membership_history SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    await conn.execute(`UPDATE appointment_evaluations SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    await conn.execute(`UPDATE appointment_pre_exams SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
     await conn.execute(`UPDATE user_coupons SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
     await conn.execute(`UPDATE device_maintenance SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
     await conn.execute(`UPDATE device_feedback SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
     await conn.execute(`UPDATE points_logs SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
     await conn.execute(`UPDATE withdraw_records SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    await conn.execute(`UPDATE private_uploads SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    await conn.execute(`UPDATE community_posts SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    await conn.execute(`UPDATE post_comments SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    await conn.execute(`UPDATE community_reports SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    await conn.execute(`UPDATE wechat_subscribe_logs SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    await conn.execute(`UPDATE mini_program_logs SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+    for (const table of ['community_post_likes', 'community_post_favorites', 'community_post_views', 'post_comment_likes']) {
+      await conn.execute(`UPDATE IGNORE ${table} SET user_id = ? WHERE user_id = ?`, [targetUserId, sourceUserId]);
+      await conn.execute(`DELETE FROM ${table} WHERE user_id = ?`, [sourceUserId]);
+    }
+    await conn.execute(`UPDATE IGNORE distribution_relationships SET parent_user_id = ? WHERE parent_user_id = ? AND child_user_id <> ?`, [targetUserId, sourceUserId, targetUserId]);
+    await conn.execute(`DELETE FROM distribution_relationships WHERE parent_user_id = ?`, [sourceUserId]);
+    await conn.execute(`UPDATE IGNORE distribution_relationships SET child_user_id = ? WHERE child_user_id = ? AND parent_user_id <> ?`, [targetUserId, sourceUserId, targetUserId]);
+    await conn.execute(`DELETE FROM distribution_relationships WHERE child_user_id = ?`, [sourceUserId]);
+
+    const [[sourceDist]] = await conn.execute(`SELECT * FROM distributors WHERE user_id = ? LIMIT 1 FOR UPDATE`, [sourceUserId]);
+    const [[targetDist]] = await conn.execute(`SELECT * FROM distributors WHERE user_id = ? LIMIT 1 FOR UPDATE`, [targetUserId]);
+    if (sourceDist && !targetDist) {
+      await conn.execute(`UPDATE distributors SET user_id = ? WHERE id = ?`, [targetUserId, sourceDist.id]);
+    } else if (sourceDist && targetDist && Number(sourceDist.id) !== Number(targetDist.id)) {
+      await conn.execute(`UPDATE distribution_orders SET distributor_id = ? WHERE distributor_id = ?`, [targetDist.id, sourceDist.id]);
+      await conn.execute(`UPDATE promoter_conversions SET distributor_id = ? WHERE distributor_id = ?`, [targetDist.id, sourceDist.id]);
+      await conn.execute(`UPDATE withdraw_records SET distributor_id = ? WHERE distributor_id = ?`, [targetDist.id, sourceDist.id]);
+      await conn.execute(
+        `UPDATE distributors
+         SET total_commission = total_commission + ?,
+             available_commission = available_commission + ?,
+             withdrawn_amount = withdrawn_amount + ?
+         WHERE id = ?`,
+        [Number(sourceDist.total_commission || 0), Number(sourceDist.available_commission || 0), Number(sourceDist.withdrawn_amount || 0), targetDist.id]
+      );
+      await conn.execute(`DELETE FROM distributors WHERE id = ?`, [sourceDist.id]);
+    }
+
     await mergeWithdrawBankCards(conn, sourceUserId, targetUserId);
     await conn.execute('UPDATE wechat_withdraw_authorizations SET user_id=? WHERE user_id=?', [targetUserId, sourceUserId]);
+    await conn.execute('UPDATE IGNORE wechat_withdraw_transfers SET user_id=? WHERE user_id=?', [targetUserId, sourceUserId]);
+    await conn.execute('DELETE FROM wechat_withdraw_transfers WHERE user_id=?', [sourceUserId]);
+    await ensureUserWechatBindingRow(targetUser, conn.execute.bind(conn));
+    await migrateWechatBindings(conn.execute.bind(conn), sourceUserId, targetUserId);
+    if (isRealWechatOpenid(openid)) {
+      await upsertWechatBinding(conn.execute.bind(conn), { userId: targetUserId, openid, unionid });
+    }
+    if (isRealWechatOpenid(sourceUser.openid)) {
+      await upsertWechatBinding(conn.execute.bind(conn), { userId: targetUserId, openid: sourceUser.openid, unionid: sourceUser.unionid });
+    }
+
+    const nextTargetOpenid = isRealWechatOpenid(targetUser.openid)
+      ? targetUser.openid
+      : (isRealWechatOpenid(openid) ? openid : (isRealWechatOpenid(sourceUser.openid) ? sourceUser.openid : targetUser.openid));
 
     await conn.execute(
       `UPDATE users
-       SET openid = COALESCE(?, openid),
+       SET openid = ?,
            phone = COALESCE(phone, ?),
+           avatar_url = COALESCE(NULLIF(avatar_url, ''), ?),
            self_patient_id = COALESCE(self_patient_id, ?)
        WHERE id = ?`,
-      [openid, phoneEnc, targetSelf?.id || sourceSelf?.id || null, targetUserId]
+      [nextTargetOpenid, phoneEnc, sourceUser.avatar_url || sourceSelf?.avatar_url || targetSelf?.avatar_url || null, targetSelf?.id || sourceSelf?.id || null, targetUserId]
     );
     await conn.execute(`DELETE FROM users WHERE id = ?`, [sourceUserId]);
 
@@ -1352,8 +1420,9 @@ async function getDistributionSummary(userId) {
   };
 }
 
-async function buildMiniProgramLoginPayload(user) {
+async function buildMiniProgramLoginPayload(user, activeOpenid = '') {
   const membership = await getCurrentUserMembership(user.id);
+  const selfPatient = await getSelfPatientForUser(user.id);
   const distributor = await get(
     `SELECT d.id
      FROM distributors d
@@ -1366,8 +1435,9 @@ async function buildMiniProgramLoginPayload(user) {
     [user.id]
   );
 
+  const sessionOpenid = activeOpenid || user.openid || '';
   const token = jwt.sign(
-    { id: user.id, openid: user.openid || '' },
+    { id: user.id, openid: sessionOpenid },
     JWT_SECRET,
     { expiresIn: '30d' }
   );
@@ -1378,7 +1448,7 @@ async function buildMiniProgramLoginPayload(user) {
     user: {
       id: user.id.toString(),
       nickname: user.nickname,
-      avatar: publicAvatar(user.avatar_url),
+      avatar: publicAvatar(user.avatar_url || selfPatient?.avatar_url || ''),
       phone: decryptPII(user.phone) || '',
       memberLevel: membership?.level || 'normal',
       memberLevelTitle: membership?.title || '',
@@ -1527,7 +1597,7 @@ app.post('/api/v1/auth/wx-login', async (req, res) => {
     const session = await exchangeWechatMiniCode(code);
     const openid = session.openid;
     const unionid = String(session.unionid || '').trim() || null;
-    let user = await get(`SELECT * FROM users WHERE openid = ?`, [openid]);
+    let user = await findUserByWechatIdentity(openid, unionid);
 
     // Older clients renew via this same endpoint without phoneCode. Renewal may
     // only restore a verified existing account, never register or repair profiles.
@@ -1535,14 +1605,28 @@ app.post('/api/v1/auth/wx-login', async (req, res) => {
       if (!user?.phone || !user.phone_verified_at) {
         return res.status(401).json({ code: 401, message: '请重新授权手机号登录' });
       }
-      const payload = await buildMiniProgramLoginPayload(user);
+      await upsertWechatBinding(run, { userId: user.id, openid, unionid });
+      const payload = await buildMiniProgramLoginPayload(user, openid);
       return res.json({ code: 0, message: 'success', data: payload });
     }
 
     if (!user) {
-      const existingUserByPhone = encryptedPhone ? await get(`SELECT * FROM users WHERE phone = ?`, [encryptedPhone]) : null;
+      const existingUserByPhone = encryptedPhone
+        ? await get(
+            `SELECT *
+             FROM users
+             WHERE phone = ? OR phone = ?
+             ORDER BY CASE WHEN phone_verified_at IS NULL THEN 1 ELSE 0 END ASC, id ASC
+             LIMIT 1`,
+            [encryptedPhone, phone]
+          )
+        : null;
       if (existingUserByPhone) {
-        await run(`UPDATE users SET openid = ? WHERE id = ?`, [openid, existingUserByPhone.id]);
+        if (!isRealWechatOpenid(existingUserByPhone.openid) && isRealWechatOpenid(openid)) {
+          await run(`UPDATE users SET openid = ? WHERE id = ?`, [openid, existingUserByPhone.id]);
+        }
+        await ensureUserWechatBindingRow(existingUserByPhone, run);
+        await upsertWechatBinding(run, { userId: existingUserByPhone.id, openid, unionid });
         user = await get(`SELECT * FROM users WHERE id = ?`, [existingUserByPhone.id]);
       } else {
         const nickname = phone ? `微信用户${String(phone).slice(-4)}` : '微信用户';
@@ -1550,13 +1634,27 @@ app.post('/api/v1/auth/wx-login', async (req, res) => {
           `INSERT INTO users (openid, unionid, nickname, phone, points) VALUES (?, ?, ?, ?, 0)`,
           [openid, unionid, nickname, encryptedPhone]
         );
+        await upsertWechatBinding(run, { userId: result.id, openid, unionid });
         user = await get(`SELECT * FROM users WHERE id = ?`, [result.id]);
       }
     } else {
+      await ensureUserWechatBindingRow(user, run);
+      await upsertWechatBinding(run, { userId: user.id, openid, unionid });
       if (encryptedPhone) {
-        const existingUserByPhone = await get(`SELECT * FROM users WHERE phone = ? AND id != ?`, [encryptedPhone, user.id]);
+        const existingUserByPhone = await get(
+          `SELECT *
+           FROM users
+           WHERE (phone = ? OR phone = ?) AND id != ?
+           ORDER BY CASE WHEN phone_verified_at IS NULL THEN 1 ELSE 0 END ASC, id ASC
+           LIMIT 1`,
+          [encryptedPhone, phone, user.id]
+        );
         if (existingUserByPhone) {
-          user = await mergeUserAccountIntoExistingUser(user.id, existingUserByPhone.id, { openid, phoneEnc: encryptedPhone });
+          user = await mergeUserAccountIntoExistingUser(user.id, existingUserByPhone.id, {
+            openid,
+            unionid,
+            phoneEnc: encryptedPhone
+          });
         } else if (!user.phone) {
           await run(`UPDATE users SET phone = ? WHERE id = ?`, [encryptedPhone, user.id]);
           user.phone = encryptedPhone;
@@ -1564,10 +1662,14 @@ app.post('/api/v1/auth/wx-login', async (req, res) => {
       }
     }
 
-    if (unionid && user.unionid !== unionid) {
-      await run(`UPDATE users SET unionid = ? WHERE id = ?`, [unionid, user.id]);
-      user.unionid = unionid;
+    if (unionid && !user.unionid) {
+      const unionConflict = await get(`SELECT id FROM users WHERE unionid = ? AND id != ? LIMIT 1`, [unionid, user.id]);
+      if (!unionConflict) {
+        await run(`UPDATE users SET unionid = ? WHERE id = ?`, [unionid, user.id]);
+        user.unionid = unionid;
+      }
     }
+    await upsertWechatBinding(run, { userId: user.id, openid, unionid });
 
     if (encryptedPhone) {
       await run(
@@ -1612,7 +1714,7 @@ app.post('/api/v1/auth/wx-login', async (req, res) => {
 
     user = await get(`SELECT * FROM users WHERE id = ?`, [user.id]);
 
-    const payload = await buildMiniProgramLoginPayload(user);
+    const payload = await buildMiniProgramLoginPayload(user, openid);
 
     res.json({
       code: 0,
@@ -1724,7 +1826,7 @@ app.get('/api/v1/user/profile', authenticateWxToken, async (req, res) => {
       data: {
         id: patient ? patient.id.toString() : user.id.toString(),
         nickname: user.nickname,
-        avatar: publicAvatar(user.avatar_url),
+        avatar: publicAvatar(user.avatar_url || patient?.avatar_url || ''),
         gender: patient ? patient.gender : null,
         age: patient && patient.age !== null && patient.age !== undefined ? patient.age : calculateAgeFromBirthday(user.birthday),
         phone: decryptPII(user.phone) || (patient ? decryptPII(patient.phone) : ''),
@@ -1759,8 +1861,9 @@ app.put('/api/v1/user/profile', authenticateWxToken, async (req, res) => {
   const ageClean = age !== undefined ? age : calculateAgeFromBirthday(birthdayClean);
   const avatarValue = avatar || avatarUrl ? String(avatar || avatarUrl).trim() : null;
   // Private upload responses are signed for display. Persist the path so it can be signed again on read.
-  const privateAvatarPath = privateUploadPath(avatarValue);
-  const avatarClean = avatarValue ? (privateAvatarPath || escapeHtml(avatarValue)) : null;
+  const avatarPublicPath = publicAvatarUploadPath(avatarValue);
+  const privateAvatarPath = avatarPublicPath ? '' : privateUploadPath(avatarValue);
+  const avatarClean = avatarValue ? (avatarPublicPath || privateAvatarPath || escapeHtml(avatarValue)) : null;
   if (avatarClean && !/^.{0,255}$/su.test(avatarClean)) {
     return res.status(400).json({ code: 400, message: '头像地址过长' });
   }
@@ -1771,7 +1874,7 @@ app.put('/api/v1/user/profile', authenticateWxToken, async (req, res) => {
     if (privateAvatarPath && !await canReadPrivateUpload(privateAvatarPath, req.user)) {
       return res.status(403).json({ code: 403, message: '无权使用此头像' });
     }
-    if (avatarClean && !privateAvatarPath && !avatarClean.startsWith('/static/')) {
+    if (avatarClean && !avatarPublicPath && !privateAvatarPath && !avatarClean.startsWith('/static/')) {
       const currentAvatarUser = await get(`SELECT avatar_url FROM users WHERE id = ?`, [req.user.id]);
       if (!currentAvatarUser || avatarClean !== currentAvatarUser.avatar_url) {
         return res.status(403).json({ code: 403, message: '无权使用此头像' });
@@ -1782,7 +1885,7 @@ app.put('/api/v1/user/profile', authenticateWxToken, async (req, res) => {
       const user = await get('SELECT openid, nickname, community_nickname FROM users WHERE id=?', [req.user.id]);
       if (!user) return res.status(401).json({ code: 401, message: '未授权或登录过期' });
       if (nicknameClean !== user.nickname) {
-        const decision = await checkWechatText({ openid: user.openid, scene: 1, content: rawNickname });
+        const decision = await checkWechatText({ openid: req.user.openid || user.openid, scene: 1, content: rawNickname });
         if (rejectUncheckedContent(res, decision === 'pass' && checkSensitiveWords(rawNickname) ? 'blocked' : decision)) return;
         changedNickname = nicknameClean;
       }
@@ -1880,9 +1983,10 @@ app.put('/api/v1/user/profile', authenticateWxToken, async (req, res) => {
                  age = COALESCE(?, age),
                  birthday = COALESCE(?, birthday),
                  phone = COALESCE(?, phone),
-                 id_card = COALESCE(?, id_card)
+                 id_card = COALESCE(?, id_card),
+                 avatar_url = COALESCE(?, avatar_url)
          WHERE id IN (${placeholders})`,
-        [nicknameClean, genderClean, ageClean, birthdayClean, verifiedPhoneEnc, idCardEnc, ...scopedPatientIds]
+        [nicknameClean, genderClean, ageClean, birthdayClean, verifiedPhoneEnc, idCardEnc, avatarClean, ...scopedPatientIds]
       );
     });
 
@@ -1894,7 +1998,7 @@ app.put('/api/v1/user/profile', authenticateWxToken, async (req, res) => {
       data: {
         id: patient ? patient.id.toString() : user.id.toString(),
         nickname: user.nickname,
-        avatar: publicAvatar(user.avatar_url),
+        avatar: publicAvatar(user.avatar_url || patient?.avatar_url || ''),
         gender: patient ? patient.gender : null,
         age: patient && patient.age !== null && patient.age !== undefined ? patient.age : calculateAgeFromBirthday(user.birthday),
         phone: decryptPII(user.phone),
@@ -2040,7 +2144,7 @@ app.post('/api/v1/user/change-phone', authenticateWxToken, async (req, res) => {
     }
 
     const encryptedPhone = encryptPII(nextPhone);
-    const existing = await get(`SELECT id FROM users WHERE phone = ? AND id != ?`, [encryptedPhone, req.user.id]);
+    const existing = await get(`SELECT id FROM users WHERE (phone = ? OR phone = ?) AND id != ?`, [encryptedPhone, nextPhone, req.user.id]);
     if (existing) {
       return res.status(400).json({ code: 400, message: '该手机号已被其他账号绑定' });
     }
@@ -3095,7 +3199,7 @@ app.post('/api/v1/community/posts', authenticateWxToken, async (req, res) => {
       return res.status(400).json({ code: 400, message: '普通用户不能使用专家分类' });
     }
 
-    if (await rejectUncheckedCommunityPost(res, user.openid, title, content, tags)) return;
+    if (await rejectUncheckedCommunityPost(res, req.user.openid || user.openid, title, content, tags)) return;
 
     const status = 'approved';
 
@@ -3154,7 +3258,7 @@ app.put('/api/v1/community/posts/:id/edit', authenticateWxToken, async (req,res)
     if (!EDITABLE_COMMUNITY_STATUSES.has(post.status)) throw businessError('已公开的帖子不能在此修改', 409);
     if (post.user_role === 'patient' && tags?.some(tag => tag.trim() === '专家')) throw businessError('普通用户不能使用专家分类', 400);
     const user = await get('SELECT openid FROM users WHERE id=?', [req.user.id]);
-    if (await rejectUncheckedCommunityPost(res, user?.openid, title, content, tags)) return;
+    if (await rejectUncheckedCommunityPost(res, req.user.openid || user?.openid, title, content, tags)) return;
 
     await transaction(async conn=>{
       const [[post]]=await conn.execute('SELECT * FROM community_posts WHERE id=? AND user_id=? FOR UPDATE',[req.params.id,req.user.id]);
@@ -3354,7 +3458,7 @@ app.post('/api/v1/community/posts/:id/comment', authenticateWxToken, async (req,
       }
     }
     const user = await get(`SELECT * FROM users WHERE id = ?`, [req.user.id]);
-    const decision = await checkWechatText({ openid: user?.openid, scene: 2, content: content.trim() });
+    const decision = await checkWechatText({ openid: req.user.openid || user?.openid, scene: 2, content: content.trim() });
     if (rejectUncheckedContent(res, decision === 'pass' && checkSensitiveWords(content) ? 'blocked' : decision)) return;
 
     const result = await transaction(async conn => {
@@ -3551,12 +3655,15 @@ app.post('/api/v1/user/family-members', authenticateWxToken, async (req, res) =>
   const phoneClean = phone ? escapeHtml(phone) : null;
   const idCardClean = idCard ? escapeHtml(idCard).toUpperCase() : null;
   const cardNoClean = cardNo ? escapeHtml(cardNo) : null;
-  let avatarClean = avatarUrl || avatar ? privateUploadPath(avatarUrl || avatar) : null;
+  const rawAvatar = avatarUrl || avatar;
+  const publicAvatarPath = rawAvatar ? publicAvatarUploadPath(rawAvatar) : '';
+  const privateFamilyAvatarPath = rawAvatar && !publicAvatarPath ? privateUploadPath(rawAvatar) : '';
+  let avatarClean = publicAvatarPath || privateFamilyAvatarPath || null;
   let storeIdVal = storeId === undefined || storeId === null || storeId === '' ? null : Number(storeId);
   let regionClean = region ? escapeHtml(region) : null;
   let addressClean = address ? escapeHtml(address) : null;
 
-  if ((avatarUrl || avatar) && (!avatarClean || !/^\/uploads\/medical-attachments\/[a-zA-Z0-9_.-]+\.(jpg|jpeg|png|gif)$/i.test(avatarClean))) {
+  if (rawAvatar && (!avatarClean || (!publicAvatarPath && !/^\/uploads\/medical-attachments\/[a-zA-Z0-9_.-]+\.(jpg|jpeg|png|gif)$/i.test(avatarClean)))) {
     return res.status(400).json({ code: 400, message: '请重新上传有效头像' });
   }
   if ((region != null && typeof region !== 'string') || (address != null && typeof address !== 'string')
@@ -3572,7 +3679,7 @@ app.post('/api/v1/user/family-members', authenticateWxToken, async (req, res) =>
   const idCardEnc = idCardClean ? encryptPII(idCardClean) : null;
 
   try {
-    if (avatarClean && !await canReadPrivateUpload(avatarClean, req.user)) {
+    if (privateFamilyAvatarPath && !await canReadPrivateUpload(privateFamilyAvatarPath, req.user)) {
       return res.status(403).json({ code: 403, message: '无权使用该头像' });
     }
     if (storeIdVal) {
@@ -3718,12 +3825,15 @@ app.put('/api/v1/user/family-members/:id', authenticateWxToken, async (req, res)
   const phoneClean = phone ? escapeHtml(phone) : null;
   const idCardClean = idCard ? escapeHtml(idCard).toUpperCase() : null;
   const cardNoClean = cardNo ? escapeHtml(cardNo) : null;
-  let avatarClean = avatarUrl || avatar ? privateUploadPath(avatarUrl || avatar) : null;
+  const rawAvatar = avatarUrl || avatar;
+  const publicAvatarPath = rawAvatar ? publicAvatarUploadPath(rawAvatar) : '';
+  const privateFamilyAvatarPath = rawAvatar && !publicAvatarPath ? privateUploadPath(rawAvatar) : '';
+  let avatarClean = publicAvatarPath || privateFamilyAvatarPath || null;
   let storeIdVal = storeId === undefined || storeId === null || storeId === '' ? null : Number(storeId);
   let regionClean = region ? escapeHtml(region) : null;
   let addressClean = address ? escapeHtml(address) : null;
 
-  if ((avatarUrl || avatar) && (!avatarClean || !/^\/uploads\/medical-attachments\/[a-zA-Z0-9_.-]+\.(jpg|jpeg|png|gif)$/i.test(avatarClean))) {
+  if (rawAvatar && (!avatarClean || (!publicAvatarPath && !/^\/uploads\/medical-attachments\/[a-zA-Z0-9_.-]+\.(jpg|jpeg|png|gif)$/i.test(avatarClean)))) {
     return res.status(400).json({ code: 400, message: '请重新上传有效头像' });
   }
   if ((region != null && typeof region !== 'string') || (address != null && typeof address !== 'string')
@@ -3739,7 +3849,7 @@ app.put('/api/v1/user/family-members/:id', authenticateWxToken, async (req, res)
   const idCardEnc = idCardClean ? encryptPII(idCardClean) : null;
 
   try {
-    if (avatarClean && !await canReadPrivateUpload(avatarClean, req.user)) {
+    if (privateFamilyAvatarPath && !await canReadPrivateUpload(privateFamilyAvatarPath, req.user)) {
       return res.status(403).json({ code: 403, message: '无权使用该头像' });
     }
     if (storeIdVal) {
@@ -5240,7 +5350,7 @@ app.get('/api/v1/appointments', authenticateWxToken, async (req, res) => {
 app.post('/api/v1/appointments/:id/visit-reminder-authorization', authenticateWxToken, async (req, res) => {
   try {
     const recorded = await recordVisitReminderAuthorization({
-      appointmentId: req.params.id, userId: req.user.id, templateId: req.body?.templateId
+      appointmentId: req.params.id, userId: req.user.id, templateId: req.body?.templateId, openid: req.user.openid
     });
     if (!recorded) return res.status(409).json({ code: 409, message: '当前预约无法订阅就诊提醒' });
     res.json({ code: 0 });
@@ -6009,14 +6119,18 @@ app.post('/api/v1/user/upload', authenticateWxToken, express.raw({ type: () => t
       if (rejectUncheckedContent(res, imageDecision)) return;
     }
 
+    const isAvatarUpload = String(req.query.purpose || '').trim().toLowerCase() === 'avatar'
+      && ['jpg', 'jpeg', 'png', 'gif'].includes(ext);
     const filename = `${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-    const uploadDir = './uploads/medical-attachments';
+    const uploadDir = isAvatarUpload ? './uploads/avatars' : './uploads/medical-attachments';
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
     fs.writeFileSync(`${uploadDir}/${filename}`, fileBuffer);
-    const fileUrl = `/uploads/medical-attachments/${filename}`;
-    await registerPrivateUpload(fileUrl, req.user);
+    const fileUrl = `${isAvatarUpload ? '/uploads/avatars' : '/uploads/medical-attachments'}/${filename}`;
+    if (!isAvatarUpload) {
+      await registerPrivateUpload(fileUrl, req.user);
+    }
     res.json({
       code: 0,
       message: '上传成功',
@@ -7925,7 +8039,7 @@ async function wechatAuthorizationHandler(req, res) {
   if (!feature.enableDistribution) throw businessError('分销功能已停用', 403);
   const distributor = await get("SELECT id FROM distributors WHERE user_id=? AND status='active'", [req.user.id]);
   if (!distributor) throw businessError('推广员账号未启用', 403);
-  const data = await getWechatAuthorization(req.user.id, req.method === 'POST');
+  const data = await getWechatAuthorization(req.user.id, req.method === 'POST', undefined, req.user.openid);
   const { authorizationNumber, ...publicData } = data;
   res.set('Cache-Control', 'no-store').json({ code: 0, data: publicData });
 }
@@ -7965,7 +8079,7 @@ app.post('/api/v1/distribution/withdraw', authenticateWxToken, async (req, res) 
     if (actualAmount <= 0) {
       return res.status(400).json({ code: 400, message: '提现金额不足以支付手续费' });
     }
-    const wechat = isWechat ? await prepareWechatWithdrawal(req.user.id, withdrawAmount, req.body) : null;
+    const wechat = isWechat ? await prepareWechatWithdrawal(req.user.id, withdrawAmount, req.body, req.user.openid) : null;
     if (!wechat?.existing) await transaction(async (conn) => {
       const [distributors] = await conn.execute(
         `SELECT id, available_commission, status FROM distributors WHERE user_id = ? FOR UPDATE`,

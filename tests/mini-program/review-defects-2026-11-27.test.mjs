@@ -120,6 +120,7 @@ test('old unapproved nickname cannot block a birthday save or publish itself', a
     normalizeFamilyBirthday: () => true,
     calculateAgeFromBirthday: () => null,
     privateUploadPath: () => null,
+    publicAvatarUploadPath: () => '',
     get: async () => user,
     checkWechatText: async () => { checks++; return 'unavailable'; },
     rejectUncheckedContent: (res, decision) => {

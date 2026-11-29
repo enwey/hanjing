@@ -80,6 +80,8 @@ Page({
     this.setData({ showPasswordModal: false });
   },
 
+  noop() {},
+
   openCancelAccountModal() {
     wx.showModal({
       title: '申请注销账号',

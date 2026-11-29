@@ -187,7 +187,7 @@ Page({
         try {
           wx.showLoading({ title: '上传中...' });
           const extMatch = filePath.match(/\.([a-zA-Z0-9]+)$/);
-          const uploadResponse = await api.uploadLocalFile(filePath, extMatch ? extMatch[1] : 'jpg');
+          const uploadResponse = await api.uploadLocalFile(filePath, extMatch ? extMatch[1] : 'jpg', { purpose: 'avatar' });
           if (!this.isCurrentAccount()) return;
           const uploadData = unwrapObject(uploadResponse);
           const url = uploadData.url || uploadData.fileUrl || uploadData.path || '';

@@ -94,6 +94,15 @@ function resolveBackTarget(pageInstance) {
   return { type: 'tab', url: '/pages/index/index' };
 }
 
+function navigateToBackTarget(pageInstance) {
+  const target = resolveBackTarget(pageInstance);
+  if (target.type === 'tab') {
+    wx.switchTab({ url: target.url });
+    return;
+  }
+  openFromHome(target.url);
+}
+
 function reportLoginEvent(level, event, message, context = {}) {
   miniLog.report({
     level,
@@ -247,25 +256,23 @@ Page({
   handleBack() {
     const pages = getCurrentPages();
     if (Array.isArray(pages) && pages.length > 1) {
-      wx.navigateBack({
-        delta: 1,
-        fail: () => {
-          const target = resolveBackTarget(this);
-          if (target.type === 'tab') {
-            wx.switchTab({ url: target.url });
-            return;
-          }
-          openFromHome(target.url);
-        },
-      });
-      return;
+      let delta = 1;
+      while (delta < pages.length) {
+        const candidate = pages[pages.length - 1 - delta];
+        if (!candidate || candidate.route !== 'pages/auth/login') {
+          break;
+        }
+        delta += 1;
+      }
+      if (delta < pages.length) {
+        wx.navigateBack({
+          delta,
+          fail: () => navigateToBackTarget(this),
+        });
+        return;
+      }
     }
-    const target = resolveBackTarget(this);
-    if (target.type === 'tab') {
-      wx.switchTab({ url: target.url });
-      return;
-    }
-    openFromHome(target.url);
+    navigateToBackTarget(this);
   },
 
   onLoginTap() {

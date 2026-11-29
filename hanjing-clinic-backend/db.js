@@ -349,6 +349,37 @@ export const initDB = async () => {
     );
   `);
 
+  await query(`
+    CREATE TABLE IF NOT EXISTS user_oauth_bindings (
+      id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+      user_id BIGINT UNSIGNED NOT NULL,
+      platform VARCHAR(32) NOT NULL DEFAULT 'wx_mini',
+      openid VARCHAR(64) NOT NULL,
+      unionid VARCHAR(64) DEFAULT NULL,
+      last_login_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uniq_oauth_platform_openid (platform, openid),
+      INDEX idx_oauth_user_id (user_id, last_login_at),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+  `);
+  try {
+    await query(`
+      INSERT IGNORE INTO user_oauth_bindings (user_id, platform, openid, unionid)
+      SELECT id, 'wx_mini', openid, NULLIF(unionid, '')
+      FROM users
+      WHERE openid IS NOT NULL
+        AND openid != ''
+        AND openid NOT LIKE 'manual_%'
+        AND openid NOT LIKE 'merged_%'
+        AND openid <> 'editorial:xkm:community-official'
+        AND openid <> 'local_devtools_dedicated_user_v1'
+    `);
+  } catch (err) {
+    console.error('Failed to backfill user_oauth_bindings:', err);
+  }
+
   // 3. stores
   await query(`
     CREATE TABLE IF NOT EXISTS stores (

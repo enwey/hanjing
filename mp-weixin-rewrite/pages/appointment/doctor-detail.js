@@ -1,7 +1,6 @@
 const api = require('../../api/index');
 const navigation = require('../../common/utils/navigation');
 const { normalizeImageUrl } = require('../../common/utils/image-url');
-const sessionStore = require('../../stores/session-store');
 const { getBeijingDate } = require('../../common/utils/appointment-time');
 
 function unwrapList(response) {
@@ -120,19 +119,10 @@ Page({
 
   onLoad(options) {
     this.options = options || {};
-    if (!sessionStore.isLoggedIn()) {
-      return;
-    }
     this.loadPage();
   },
 
   async onShow() {
-    if (!sessionStore.isLoggedIn()) {
-      const { id = '', storeId = '' } = this.options || {};
-      navigation.openLogin('/pages/appointment/doctor-detail?id=' + encodeURIComponent(id) +
-        (storeId ? '&storeId=' + encodeURIComponent(storeId) : ''));
-      return;
-    }
     const initialLoadInProgress = !this.hasShown && this.data.loading;
     this.hasShown = true;
     if (!initialLoadInProgress) await this.loadPage();
@@ -228,6 +218,6 @@ Page({
       ? '/pages/appointment/time-select?doctorId=' + this.data.doctorId + '&storeId=' + this.data.storeId
       : '/pages/appointment/store-select?doctorId=' + this.data.doctorId;
 
-    wx.navigateTo({ url });
+    navigation.openPage(url);
   },
 });

@@ -73,13 +73,14 @@ function compressImageIfNeeded(filePath, ext) {
   });
 }
 
-async function uploadLocalFile(filePath, ext) {
+async function uploadLocalFile(filePath, ext, options = {}) {
   const sessionStore = require('../../stores/session-store');
   const accessToken = String(sessionStore.getAccessToken() || '').trim();
   const prepared = await compressImageIfNeeded(filePath, ext);
+  const purpose = options && options.purpose ? '&purpose=' + encodeURIComponent(String(options.purpose)) : '';
   return new Promise((resolve, reject) => {
     wx.uploadFile({
-      url: requestModule.apiBaseUrl + '/user/upload?ext=' + encodeURIComponent(prepared.ext || 'jpg'),
+      url: requestModule.apiBaseUrl + '/user/upload?ext=' + encodeURIComponent(prepared.ext || 'jpg') + purpose,
       filePath: prepared.filePath,
       name: 'file',
       header: accessToken ? { Authorization: 'Bearer ' + accessToken } : {},

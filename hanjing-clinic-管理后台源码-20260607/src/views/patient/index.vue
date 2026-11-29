@@ -45,6 +45,7 @@ interface Patient {
   id: string
   no: string
   name: string
+  avatarUrl: string
   phone: string
   gender: string
   age: number | null
@@ -72,6 +73,7 @@ const currentPage = ref(1)
 const pageSize = ref(30)
 const patients = ref<Patient[]>([])
 const totalPatients = ref(0)
+const avatarLoadErrors = ref<Record<string, boolean>>({})
 
 /* ---- Source Resolver ---- */
 const sourceMap: Record<string, string> = {
@@ -145,6 +147,7 @@ const fetchPatients = async () => {
     const res: any = await request.get('/api/admin/patients')
     const list = Array.isArray(res.data) ? res.data : res.data?.list || []
     totalPatients.value = Array.isArray(res.data) ? list.length : Number(res.data?.pagination?.total || list.length)
+    avatarLoadErrors.value = {}
     patients.value = list.map((item: any) => {
       const levelMap: Record<string, string> = {
         normal: '普通',
@@ -156,6 +159,7 @@ const fetchPatients = async () => {
         id: item.id.toString(),
         no: getPatientNo(item),
         name: item.name,
+        avatarUrl: item.avatar_url || item.user_avatar || '',
         phone: item.phone || item.user_phone || '',
         gender: genderLabel(item.gender),
         age: item.age ?? null,
@@ -622,7 +626,14 @@ async function handleExport() {
               <td style="font-family: monospace; font-weight: 600; color: var(--primary-500);">{{ row.no }}</td>
               <td>
                 <div style="display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;" @click.stop>
-                  <div :style="{
+                  <img
+                    v-if="row.avatarUrl && !avatarLoadErrors[row.id]"
+                    :src="row.avatarUrl"
+                    alt="头像"
+                    style="width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0;background:#f3f4f6;"
+                    @error="avatarLoadErrors[row.id] = true"
+                  />
+                  <div v-else :style="{
                     width: '32px',
                     height: '32px',
                     borderRadius: '50%',

@@ -17,7 +17,7 @@
         <view class="risk-zone risk-zone--low"></view>
         <view class="risk-zone risk-zone--mid"></view>
         <view class="risk-zone risk-zone--high"></view>
-        <view class="risk-bar-fill" style="width: {{riskScore}} / 100; background: {{riskInfo.color}}"></view>
+        <view class="risk-bar-fill" style="width: {{riskScore}}%; background: {{riskInfo.color}}"></view>
       </view>
       <view class="risk-marker-row">
         <text class="risk-marker" style="left: 30%">低</text>

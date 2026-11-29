@@ -81,6 +81,7 @@ const patient = ref({
   id: patientId.value,
   no: '',
   name: '',
+  avatarUrl: '',
   phone: '',
   gender: '',
   age: null as number | null,
@@ -100,6 +101,18 @@ const patient = ref({
   followerName: '',
   crmStage: ''
 })
+
+const avatarLoadError = ref(false)
+const memberAvatarLoadErrors = ref<Record<string, boolean>>({})
+
+function getAvatarColor(name: string) {
+  const colors = ['#3B6BF5', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899']
+  let hash = 0
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash)
+  }
+  return colors[Math.abs(hash) % colors.length]
+}
 
 const editVisible = ref(false)
 const savingEdit = ref(false)
@@ -225,10 +238,13 @@ const loadPatientDetails = async () => {
     const validVisitAppointments = appointments.filter((a: any) => !['cancelled', 'no_show'].includes(a.status))
     const latestVisit = validVisitAppointments[0]
 
+    avatarLoadError.value = false
+    memberAvatarLoadErrors.value = {}
     patient.value = {
       id: p.id.toString(),
       no: p.patient_no || '未生成',
       name: p.name,
+      avatarUrl: p.avatar_url || p.user_avatar || '',
       phone: p.phone || p.user_phone || '',
       gender: formatGender(p.gender),
       age: p.age ?? null,
@@ -861,12 +877,34 @@ async function handleSaveCrm() {
 
     <!-- Header Title Row -->
     <div class="page-title-row">
-      <div>
-        <div class="page-title">
-          {{ patient.name }}
-          <span v-if="patient.level" class="tag tag-gold">{{ patient.level }}</span>
+      <div style="display:flex;align-items:center;gap:14px;">
+        <img
+          v-if="patient.avatarUrl && !avatarLoadError"
+          :src="patient.avatarUrl"
+          alt="患者头像"
+          style="width:48px;height:48px;border-radius:50%;object-fit:cover;flex-shrink:0;background:#f3f4f6;border:1px solid #e5e7eb;"
+          @error="avatarLoadError = true"
+        />
+        <div v-else :style="{
+          width: '48px',
+          height: '48px',
+          borderRadius: '50%',
+          background: getAvatarColor(patient.name || '患'),
+          color: '#fff',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontWeight: 'bold',
+          fontSize: '18px',
+          flexShrink: 0
+        }">{{ (patient.name || '患').substring(0, 1) }}</div>
+        <div>
+          <div class="page-title">
+            {{ patient.name }}
+            <span v-if="patient.level" class="tag tag-gold">{{ patient.level }}</span>
+          </div>
+          <div class="page-title-sub">病历号 {{ patient.no }} · 注册于 {{ patient.regDate }}</div>
         </div>
-        <div class="page-title-sub">病历号 {{ patient.no }} · 注册于 {{ patient.regDate }}</div>
       </div>
       <div class="action-buttons">
         <button v-permission="'patient:edit'" class="btn btn-outline" @click="handleEdit"><AppIcon name="edit" />  编辑</button>
@@ -1053,7 +1091,29 @@ async function handleSaveCrm() {
               <tbody>
                 <tr v-for="member in familyMembers" :key="member.id">
                   <td style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">
-                    <div style="font-weight: 600; color: #1F2937;">{{ member.name }}</div>
+                    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                      <img
+                        v-if="member.avatar_url && !memberAvatarLoadErrors[member.id]"
+                        :src="member.avatar_url"
+                        alt="成员头像"
+                        style="width:28px;height:28px;border-radius:50%;object-fit:cover;flex-shrink:0;background:#f3f4f6;"
+                        @error="memberAvatarLoadErrors[member.id] = true"
+                      />
+                      <div v-else :style="{
+                        width: '28px',
+                        height: '28px',
+                        borderRadius: '50%',
+                        background: getAvatarColor(member.name || '患'),
+                        color: '#fff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: 'bold',
+                        fontSize: '12px',
+                        flexShrink: 0
+                      }">{{ (member.name || '患').substring(0, 1) }}</div>
+                      <div style="font-weight: 600; color: #1F2937;">{{ member.name }}</div>
+                    </div>
                   </td>
                   <td style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">
                     <span class="tag" :class="getMemberRelationTagClass(member)">
