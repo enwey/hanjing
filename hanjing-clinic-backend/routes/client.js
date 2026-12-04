@@ -2916,7 +2916,8 @@ app.get('/api/v1/community/posts', async (req, res) => {
     const list = await query(
       `SELECT p.*, u.community_nickname as author_name,
               COALESCE(comment_stats.approved_comments_count, 0) AS approved_comments_count,
-              COALESCE(p.publish_at, p.created_at) AS published_at
+              COALESCE(p.publish_at, p.created_at) AS published_at,
+              EXISTS(SELECT 1 FROM doctors d WHERE d.name = TRIM(p.related_doctor_name)) AS has_valid_related_doctor
        FROM community_posts p
        LEFT JOIN users u ON p.user_id = u.id
        LEFT JOIN (
@@ -2942,7 +2943,7 @@ app.get('/api/v1/community/posts', async (req, res) => {
     const formatted = list.map(p => ({
       id: p.id,
       ...communityPublisher(p),
-      hasRelatedDoctor: Boolean(String(p.related_doctor_name || '').trim()),
+      hasRelatedDoctor: Boolean(p.has_valid_related_doctor),
       title: p.title,
       summary: p.summary || '',
       content: p.content,
