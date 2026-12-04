@@ -147,3 +147,15 @@ SCOPE-01 至 SCOPE-03 本机回归通过。专项 12/12，送审和社区相关�
   - 恢复 `toAbsoluteAssetUrl`、`createInviteQrCache` 与 `ensureDistributionInviteQrUrl`。
   - `getDistributionSummary` 恢复 `teamLevel2Count`、`totalInvites`、`inviteCode`、`inviteQrCode`、`inviteQrReason`；恢复 `GET /api/v1/distribution/invite-info`；`GET /api/v1/distribution/team` 恢复返回两级下级关系；`GET /api/v1/distribution/rules` 恢复两级分佣与邀请规则说明。
 - 开发自测：`node --check` 4 个改动 JS 文件均通过；[review-readiness-2026-11-27.test.mjs](review-readiness-2026-11-27.test.mjs) 5/5 通过；隔离真实 MySQL [distribution.integration.test.js](../../hanjing-clinic-backend/tests/distribution.integration.test.js) 18/18 通过；真机邀请页海报生成/保存及转发绑定待真机端到端回归。
+
+## 2026-12-04 修复双微信不同手机号登录串号及运行数据清理遗漏表
+
+状态：待回归。
+
+- 修复 `wx-login` 多微信绑定下授权不同手机号仍进同一账号的问题：
+  - [oauth-bindings.js](../../hanjing-clinic-backend/oauth-bindings.js) `isNonWechatOpenid` 增加 `unbound_` 前缀识别。
+  - [routes/client.js](../../hanjing-clinic-backend/routes/client.js) 新增 `detachWechatIdentityFromUser` 并在 `POST /api/v1/auth/wx-login` 中判断：若当前 `openid` 命中的 `user` 已绑定其他已验证手机号，而本次授权了新手机号，则仅把当前 `openid` 从原账号解绑，新建或迁移到新手机号对应账号，不再覆盖原账号手机号或误合并原账号。
+- 全库 89 张表对照 [temporary-runtime-cleanup/index.js](../../hanjing-clinic-backend/temporary-runtime-cleanup/index.js) 清理覆盖核查与修复：
+  - 补齐 `wechat_withdraw_transfers`（含外键 `withdraw_id -> withdraw_records`，此前若存在转账流水会因受保护表校验报错 409 阻断清理）与 `order_wechat_payment_claims`（随 `orders.wechat_transaction_id` 与 `appointment_charges.provider_transaction_id` 清理防重流水）。
+  - 其余账号关联表（`users`、`user_oauth_bindings`、`wechat_withdraw_authorizations`、`withdraw_bank_cards`、`wechat_subscribe_logs`、`mini_program_logs`、`private_uploads`、`notification_outbox`、`notification_event_states`、`notification_like_actors`）与清理工具“保留登录账号”定位一致；`appointment_number_sequences` 为按日排号计数表。
+- 开发自测：`routes/client.js`、`oauth-bindings.js`、`temporary-runtime-cleanup/index.js` 语法检查通过；隔离真实 MySQL 验证脚本通过（`wx-code-1`+`13800001111` 与 `wx-code-2`+`13800001111` 同号共用 `U1`，随后 `wx-code-2`+`13900002222` 自动拆出独立账号 `U2` 且 `U1` 仍保持 `13800001111`，`wx-code-2`+`13700003333` 仅迁移 `wx-code-2` 到 `U3` 不误合并 `U2`）；[temporary-runtime-cleanup.integration.mjs](../admin/temporary-runtime-cleanup.integration.mjs) 通过；[review-readiness-2026-11-27.test.mjs](review-readiness-2026-11-27.test.mjs) 5/5 通过。真机双微信授权登录及管理后台执行清理待回归。

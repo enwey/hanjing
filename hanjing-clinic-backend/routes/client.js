@@ -33,6 +33,7 @@ import { query, get, run, transaction, autoUpdateExpiredAppointments } from '../
 import { attachAppointmentReferral, snapshotReferralOrder, createReferralCommissions } from '../backend-referrals.js';
 import { sendWechatSubscribeMessage } from '../wechatSubscribe.js';
 import {
+  WX_MINI_PLATFORM,
   ensureUserWechatBindingRow,
   findUserByWechatIdentity,
   isRealWechatOpenid,
@@ -1588,6 +1589,40 @@ app.post('/api/v1/auth/local-login', async (req, res) => {
   res.json({ code: 0, message: 'success', data: payload });
 });
 
+async function detachWechatIdentityFromUser(sourceUser, openid, unionid = null) {
+  if (!sourceUser?.id || !openid) return;
+  try {
+    await run(
+      `DELETE FROM user_oauth_bindings WHERE user_id = ? AND platform = ? AND openid = ?`,
+      [sourceUser.id, WX_MINI_PLATFORM, openid]
+    );
+  } catch (error) {
+    if (!/doesn't exist|no such table|ER_NO_SUCH_TABLE/i.test(error?.message || '')) throw error;
+  }
+
+  let nextOpenid = sourceUser.openid;
+  if (sourceUser.openid === openid) {
+    let fallbackBinding = null;
+    try {
+      fallbackBinding = await get(
+        `SELECT openid FROM user_oauth_bindings WHERE user_id = ? AND platform = ? ORDER BY last_login_at DESC, id DESC LIMIT 1`,
+        [sourceUser.id, WX_MINI_PLATFORM]
+      );
+    } catch (error) {
+      if (!/doesn't exist|no such table|ER_NO_SUCH_TABLE/i.test(error?.message || '')) throw error;
+    }
+    nextOpenid = fallbackBinding?.openid || `unbound_${sourceUser.id}_${crypto.randomBytes(4).toString('hex')}`;
+  }
+
+  const shouldClearUnion = unionid && sourceUser.unionid === unionid;
+  if (nextOpenid !== sourceUser.openid || shouldClearUnion) {
+    await run(
+      `UPDATE users SET openid = ?, unionid = ? WHERE id = ?`,
+      [nextOpenid, shouldClearUnion ? null : (sourceUser.unionid || null), sourceUser.id]
+    );
+  }
+}
+
 // 1. WeChat Login
 app.post('/api/v1/auth/wx-login', async (req, res) => {
   const { code, phoneCode } = req.body;
@@ -1660,10 +1695,15 @@ app.post('/api/v1/auth/wx-login', async (req, res) => {
         user = await get(`SELECT * FROM users WHERE id = ?`, [result.id]);
       }
     } else {
-      await ensureUserWechatBindingRow(user, run);
-      await upsertWechatBinding(run, { userId: user.id, openid, unionid });
-      if (encryptedPhone) {
-        const existingUserByPhone = await get(
+      const existingVerifiedPhone = user.phone && user.phone_verified_at ? decryptPII(user.phone) : '';
+      const switchingToDifferentVerifiedPhone = Boolean(
+        phone && existingVerifiedPhone && existingVerifiedPhone !== String(phone)
+      );
+
+      if (switchingToDifferentVerifiedPhone) {
+        await ensureUserWechatBindingRow(user, run);
+        await detachWechatIdentityFromUser(user, openid, unionid);
+        const targetByPhone = await get(
           `SELECT *
            FROM users
            WHERE (phone = ? OR phone = ?) AND id != ?
@@ -1671,15 +1711,44 @@ app.post('/api/v1/auth/wx-login', async (req, res) => {
            LIMIT 1`,
           [encryptedPhone, phone, user.id]
         );
-        if (existingUserByPhone) {
-          user = await mergeUserAccountIntoExistingUser(user.id, existingUserByPhone.id, {
-            openid,
-            unionid,
-            phoneEnc: encryptedPhone
-          });
-        } else if (!user.phone) {
-          await run(`UPDATE users SET phone = ? WHERE id = ?`, [encryptedPhone, user.id]);
-          user.phone = encryptedPhone;
+        if (targetByPhone) {
+          if (!isRealWechatOpenid(targetByPhone.openid) && isRealWechatOpenid(openid)) {
+            await run(`UPDATE users SET openid = ? WHERE id = ?`, [openid, targetByPhone.id]);
+          }
+          await ensureUserWechatBindingRow(targetByPhone, run);
+          await upsertWechatBinding(run, { userId: targetByPhone.id, openid, unionid });
+          user = await get(`SELECT * FROM users WHERE id = ?`, [targetByPhone.id]);
+        } else {
+          const nickname = `微信用户${String(phone).slice(-4)}`;
+          const result = await run(
+            `INSERT INTO users (openid, unionid, nickname, phone, points) VALUES (?, ?, ?, ?, 0)`,
+            [openid, unionid, nickname, encryptedPhone]
+          );
+          await upsertWechatBinding(run, { userId: result.id, openid, unionid });
+          user = await get(`SELECT * FROM users WHERE id = ?`, [result.id]);
+        }
+      } else {
+        await ensureUserWechatBindingRow(user, run);
+        await upsertWechatBinding(run, { userId: user.id, openid, unionid });
+        if (encryptedPhone) {
+          const existingUserByPhone = await get(
+            `SELECT *
+             FROM users
+             WHERE (phone = ? OR phone = ?) AND id != ?
+             ORDER BY CASE WHEN phone_verified_at IS NULL THEN 1 ELSE 0 END ASC, id ASC
+             LIMIT 1`,
+            [encryptedPhone, phone, user.id]
+          );
+          if (existingUserByPhone) {
+            user = await mergeUserAccountIntoExistingUser(user.id, existingUserByPhone.id, {
+              openid,
+              unionid,
+              phoneEnc: encryptedPhone
+            });
+          } else if (!user.phone) {
+            await run(`UPDATE users SET phone = ? WHERE id = ?`, [encryptedPhone, user.id]);
+            user.phone = encryptedPhone;
+          }
         }
       }
     }

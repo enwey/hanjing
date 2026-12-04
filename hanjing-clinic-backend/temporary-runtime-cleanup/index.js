@@ -18,8 +18,8 @@ export const groups = [
   {id:'community',label:'科普文章 · 互动记录',description:'评论、点赞、收藏、浏览和举报；保留帖子与科普文章',tables:['post_comments','community_post_likes','community_post_favorites','community_post_views','community_reports']}
 ];
 const allowed = new Set(`patients user_memberships user_membership_history user_coupons points_logs user_notifications user_patient_links patient_store_registrations patient_crm_records appointments appointment_charges appointment_charge_refunds appointment_pre_exams appointment_evaluations appointment_reschedule_history orders order_items medical_records treatment_records patient_devices wearing_logs device_adjustments device_feedback device_maintenance ess_assessments snore_assessments follow_up_tasks follow_up_records treatment_timelines im_messages fulfillment_cases fulfillment_molds fulfillment_mold_profiles fulfillment_mold_files fulfillment_mold_shipments fulfillment_device_receipts fulfillment_fittings fulfillment_events fulfillment_factory_batches fulfillment_factory_items after_sales_tickets promoter_conversions distribution_orders withdraw_records post_comments post_comment_likes community_post_likes community_post_favorites community_post_views community_reports`.split(' '));
-for(const t of ['products','product_categories','community_posts','article_categories','distributors','promoter_accounts','promoter_codes','distribution_relationships'])allowed.add(t);
-const labels={products:'商品',product_categories:'商品分类',community_posts:'科普文章及用户帖子',article_categories:'内容分类',patients:'患者档案',appointments:'预约',orders:'订单（含支付退款信息）',appointment_charges:'预约收费',appointment_charge_refunds:'预约退款',appointment_reschedule_history:'改约历史',medical_records:'诊疗病历',treatment_records:'治疗记录',patient_devices:'患者设备',distribution_orders:'佣金流水',withdraw_records:'提现流水',fulfillment_cases:'交付记录',ess_assessments:'ESS评估',snore_assessments:'鼾声评估'};
+for(const t of ['products','product_categories','community_posts','article_categories','distributors','promoter_accounts','promoter_codes','distribution_relationships','wechat_withdraw_transfers','order_wechat_payment_claims'])allowed.add(t);
+const labels={products:'商品',product_categories:'商品分类',community_posts:'科普文章及用户帖子',article_categories:'内容分类',patients:'患者档案',appointments:'预约',orders:'订单（含支付退款信息）',appointment_charges:'预约收费',appointment_charge_refunds:'预约退款',appointment_reschedule_history:'改约历史',medical_records:'诊疗病历',treatment_records:'治疗记录',patient_devices:'患者设备',distribution_orders:'佣金流水',withdraw_records:'提现流水',wechat_withdraw_transfers:'微信提现转账流水',order_wechat_payment_claims:'微信支付防重流水',fulfillment_cases:'交付记录',ess_assessments:'ESS评估',snore_assessments:'鼾声评估'};
 Object.assign(labels, {
  distributors:'推广员身份',promoter_accounts:'推广端登录账号',promoter_codes:'推广码',distribution_relationships:'上下级绑定关系',
  user_patient_links:'患者账号关联',patient_store_registrations:'患者门店登记',patient_crm_records:'患者跟进资料',
@@ -90,7 +90,11 @@ export async function runCleanupPlan(ids, execute=false, expectedHash=null, acto
     `INSERT IGNORE INTO ${tmp('fulfillment_factory_batches')} SELECT b.* FROM fulfillment_factory_batches b JOIN (SELECT batch_id, COUNT(*) n FROM ${tmp('fulfillment_factory_items')} GROUP BY batch_id) x ON x.batch_id=b.id WHERE x.n=(SELECT COUNT(*) FROM fulfillment_factory_items i WHERE i.batch_id=b.id)`,
     // 删除部分佣金后无法可靠拆分同一推广员的提现，整个该推广员流水纳入预览。
     `INSERT IGNORE INTO ${tmp('withdraw_records')} SELECT w.* FROM withdraw_records w JOIN distributors d ON w.distributor_id=d.id OR (w.distributor_id IS NULL AND w.user_id=d.user_id) JOIN ${tmp('distribution_orders')} x ON x.distributor_id=d.id`,
-    `INSERT IGNORE INTO ${tmp('distribution_orders')} SELECT d.* FROM distribution_orders d JOIN distributors p ON p.id=d.distributor_id JOIN ${tmp('withdraw_records')} w ON w.distributor_id=p.id OR (w.distributor_id IS NULL AND w.user_id=p.user_id)`
+    `INSERT IGNORE INTO ${tmp('distribution_orders')} SELECT d.* FROM distribution_orders d JOIN distributors p ON p.id=d.distributor_id JOIN ${tmp('withdraw_records')} w ON w.distributor_id=p.id OR (w.distributor_id IS NULL AND w.user_id=p.user_id)`,
+    ...(tables.includes('order_wechat_payment_claims') ? [
+      `INSERT IGNORE INTO ${tmp('order_wechat_payment_claims')} SELECT c.* FROM order_wechat_payment_claims c JOIN ${tmp('orders')} o ON c.transaction_id=o.wechat_transaction_id`,
+      `INSERT IGNORE INTO ${tmp('order_wechat_payment_claims')} SELECT c.* FROM order_wechat_payment_claims c JOIN ${tmp('appointment_charges')} ch ON c.transaction_id=ch.provider_transaction_id`
+    ] : [])
    ]) {const [r]=await conn.query(sql);changed ||= r.affectedRows>0;}
   }
   const affected=[];const hash=crypto.createHash('sha256');hash.update(JSON.stringify(ids));

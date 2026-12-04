@@ -9,6 +9,7 @@ export function isNonWechatOpenid(openid) {
   return !value
     || value.startsWith('manual_')
     || value.startsWith('merged_')
+    || value.startsWith('unbound_')
     || value === EDITORIAL_OPENID
     || value === LOCAL_DEV_OPENID;
 }
