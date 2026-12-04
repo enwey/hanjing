@@ -2,9 +2,6 @@
   <hj-navbar title="鼾声分析报告" showBack="{{true}}" />
 
   <view wx:if="{{!isLoading && reportDetail}}" class="page-content">
-    <view class="medical-disclaimer">
-      <text class="medical-disclaimer__text">本报告根据录音特征和预设规则计算，仅供健康筛查参考。</text>
-    </view>
     <view class="risk-card" style="background: {{riskInfo.bgColor}}">
       <text class="risk-badge" style="background: {{riskInfo.color}}">{{riskInfo.title}}</text>
       <text class="risk-score-title">鼾声筛查评分</text>

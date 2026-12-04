@@ -5020,6 +5020,10 @@ async function queryJsapiOrderIfExists(outTradeNo) {
 
 const appointmentPrepayFlights = new Set();
 
+function isTestingPaymentSkipEnabled() {
+  return process.env.NODE_ENV !== 'production';
+}
+
 app.post('/api/v1/appointments/:id/pay', authenticateWxToken, async (req, res) => {
   const { id } = req.params;
   const key = String(id);
@@ -5047,8 +5051,9 @@ app.post('/api/v1/appointments/:id/pay', authenticateWxToken, async (req, res) =
       return await isSettled(conn, row) ? null : row;
     });
     if (!appointment) return settled();
+    const skipPaymentForTesting = isTestingPaymentSkipEnabled();
     // Older clients used the appointment number. Reconcile it before creating a new charge.
-    if (appointment.appointment_no) {
+    if (!skipPaymentForTesting && appointment.appointment_no) {
       const legacy = await queryJsapiOrderIfExists(appointment.appointment_no);
       if (legacy?.trade_state === 'SUCCESS') {
         await transaction(async conn => {
@@ -5073,7 +5078,9 @@ app.post('/api/v1/appointments/:id/pay', authenticateWxToken, async (req, res) =
           [closedCharge.id, id, closedCharge.charge_no]);
       }
       return prepareCharge(conn, row, 'wechat', async () => {
-        if ((await getMissingWechatPayConfig()).length) throw businessError('微信支付配置未完成，请联系门店', 503);
+        if (!skipPaymentForTesting && (await getMissingWechatPayConfig()).length) {
+          throw businessError('微信支付配置未完成，请联系门店', 503);
+        }
       });
     });
     let charge = await prepare();
@@ -5085,6 +5092,14 @@ app.post('/api/v1/appointments/:id/pay', authenticateWxToken, async (req, res) =
       if (paid.status !== 'paid') throw businessError('预约状态已变化，请核对付款及退款状态', 409);
       return settled();
     };
+    if (skipPaymentForTesting) {
+      return await settle({
+        trade_state: 'SUCCESS',
+        out_trade_no: charge.charge_no,
+        transaction_id: `SKIP_PAY_APT_${charge.id}_${Date.now()}`,
+        amount: { total: chargeAmount(charge), currency: 'CNY' },
+      });
+    }
     let previous = await queryJsapiOrderIfExists(charge.charge_no);
     if (previous?.trade_state === 'CLOSED') {
       if (previous.out_trade_no !== charge.charge_no) throw businessError('支付单号不一致', 409);
@@ -7303,7 +7318,8 @@ app.post('/api/v1/orders/:id/pay', authenticateWxToken, async (req, res) => {
       return res.status(409).json({ code: 409, message: '该订单使用现场收款，请联系门店处理，勿重复支付' });
     }
 
-    if ((await getMissingWechatPayConfig()).length) {
+    const skipPaymentForTesting = isTestingPaymentSkipEnabled();
+    if (!skipPaymentForTesting && (await getMissingWechatPayConfig()).length) {
       return res.status(503).json({ code: 503, message: '支付服务尚未完成配置，请联系商家' });
     }
     if (!order.wechat_prepay_id && expectedPayAmount !== undefined && expectedPayAmount !== Number(order.pay_amount)) {
@@ -7320,6 +7336,18 @@ app.post('/api/v1/orders/:id/pay', authenticateWxToken, async (req, res) => {
         return { stateChanged: true };
       }
       if (locked.pay_method !== 'wechat' || !locked.wechat_prepay_id) throw businessError('订单支付方式已变更', 409);
+      const payAmount = Number(locked.pay_amount);
+      if (expectedPayAmount !== undefined && expectedPayAmount !== payAmount) return { changedAmount: payAmount };
+      if (skipPaymentForTesting) {
+        await finalizePaidProductOrder(conn, locked, {
+          trade_state: 'SUCCESS',
+          out_trade_no: locked.order_no,
+          transaction_id: `SKIP_PAY_ORD_${locked.id}_${Date.now()}`,
+          prepay_id: `skip_prepay_${locked.id}`,
+          amount: { total: payAmount, currency: 'CNY' },
+        });
+        return { alreadyPaid: true, skippedForTesting: true };
+      }
       let previous;
       try {
         previous = await queryJsapiOrderIfExists(locked.order_no);
@@ -7333,15 +7361,16 @@ app.post('/api/v1/orders/:id/pay', authenticateWxToken, async (req, res) => {
       }
       if (previous?.trade_state === 'CLOSED' || previous?.trade_state === 'REVOKED') return { closed: true };
       if (previous && previous.trade_state !== 'NOTPAY') return { pending: true };
-      const payAmount = Number(locked.pay_amount);
       if (previous?.amount?.total != null && Number(previous.amount.total) !== payAmount) {
         return { amountConflict: true };
       }
-      if (expectedPayAmount !== undefined && expectedPayAmount !== payAmount) return { changedAmount: payAmount };
       const payParams = await serviceBuildPaymentParams(locked.order_no, payAmount, locked.order_no, req.user.openid);
       return { payAmount, ...payParams };
     });
 
+    if (payment.skippedForTesting) {
+      return res.json({ code: 0, data: { orderId: String(id), alreadyPaid: true, skippedPaymentForTesting: true } });
+    }
     if (payment.alreadyPaid) return sendAlreadyPaid();
     if (payment.stateChanged) return res.status(409).json({
       code: 409, reason: 'ORDER_STATE_CHANGED', message: '订单状态已变更'
