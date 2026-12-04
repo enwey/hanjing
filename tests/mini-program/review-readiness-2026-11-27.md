@@ -156,6 +156,15 @@ SCOPE-01 至 SCOPE-03 本机回归通过。专项 12/12，送审和社区相关�
   - [oauth-bindings.js](../../hanjing-clinic-backend/oauth-bindings.js) `isNonWechatOpenid` 增加 `unbound_` 前缀识别。
   - [routes/client.js](../../hanjing-clinic-backend/routes/client.js) 新增 `detachWechatIdentityFromUser` 并在 `POST /api/v1/auth/wx-login` 中判断：若当前 `openid` 命中的 `user` 已绑定其他已验证手机号，而本次授权了新手机号，则仅把当前 `openid` 从原账号解绑，新建或迁移到新手机号对应账号，不再覆盖原账号手机号或误合并原账号。
 - 全库 89 张表对照 [temporary-runtime-cleanup/index.js](../../hanjing-clinic-backend/temporary-runtime-cleanup/index.js) 清理覆盖核查与修复：
-  - 补齐 `wechat_withdraw_transfers`（含外键 `withdraw_id -> withdraw_records`，此前若存在转账流水会因受保护表校验报错 409 阻断清理）与 `order_wechat_payment_claims`（随 `orders.wechat_transaction_id` 与 `appointment_charges.provider_transaction_id` 清理防重流水）。
+  - 补齐 `wechat_withdraw_transfers`（含外键 `withdraw_id -> withdraw_records`，此前若存在转账流水会因受保护表校验报错 409 阻断清理）与 `order_wechat_payment_claims`（随 `orders.wechat_transaction_id` 与 `appointment_charges.provider_transaction_id` 清理防重流水）；并在清理患者时同步清空保留登录账号的 `avatar_url`、`gender`、`birthday`，确保重登后回到默认头像而非沿用旧头像。
   - 其余账号关联表（`users`、`user_oauth_bindings`、`wechat_withdraw_authorizations`、`withdraw_bank_cards`、`wechat_subscribe_logs`、`mini_program_logs`、`private_uploads`、`notification_outbox`、`notification_event_states`、`notification_like_actors`）与清理工具“保留登录账号”定位一致；`appointment_number_sequences` 为按日排号计数表。
 - 开发自测：`routes/client.js`、`oauth-bindings.js`、`temporary-runtime-cleanup/index.js` 语法检查通过；隔离真实 MySQL 验证脚本通过（`wx-code-1`+`13800001111` 与 `wx-code-2`+`13800001111` 同号共用 `U1`，随后 `wx-code-2`+`13900002222` 自动拆出独立账号 `U2` 且 `U1` 仍保持 `13800001111`，`wx-code-2`+`13700003333` 仅迁移 `wx-code-2` 到 `U3` 不误合并 `U2`）；[temporary-runtime-cleanup.integration.mjs](../admin/temporary-runtime-cleanup.integration.mjs) 通过；[review-readiness-2026-11-27.test.mjs](review-readiness-2026-11-27.test.mjs) 5/5 通过。真机双微信授权登录及管理后台执行清理待回归。
+
+## 2026-12-04 升级运行数据清理为整条彻底删除
+
+状态：待回归。
+
+- 调整 [temporary-runtime-cleanup/index.js](../../hanjing-clinic-backend/temporary-runtime-cleanup/index.js)：
+  - 清理「患者管理」改为 `['patients', 'users']`，连带整条删除 `users`、`user_oauth_bindings`、`wechat_withdraw_authorizations`、`withdraw_bank_cards`、`wechat_withdraw_transfers`、`order_wechat_payment_claims`、`wechat_subscribe_logs`、`mini_program_logs`、`private_uploads`、`notification_outbox`、`notification_event_states`、`notification_like_actors` 及全量订单/预约/诊疗/社区/推广记录。
+  - 清理「预约管理」同步纳入 `appointment_number_sequences`。
+- 开发自测：更新并执行隔离真实 MySQL 集成测试 [temporary-runtime-cleanup.integration.mjs](../admin/temporary-runtime-cleanup.integration.mjs) 通过，验证清理后 `patients`、`users`、`user_oauth_bindings`、`mini_program_logs`、`orders`、`order_wechat_payment_claims` 均整条归零，同时系统配置/医生/门店/商品/管理员表保持完整。

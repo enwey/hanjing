@@ -58,7 +58,7 @@ try {
  const limited=jwt.sign({id:1001,role:'test',token_version:0},JWT_SECRET);
  const prefix='/api/admin/database/temporary-cleanup';
  const count=async t=>Number((await db.get('SELECT COUNT(*) n FROM '+t)).n);
- const protectedTables=['roles','permissions','admin_users','system_settings','wechat_subscribe_logs','users','stores','doctors','products','community_posts','appointment_number_sequences'];
+ const protectedTables=['roles','permissions','admin_users','system_settings','stores','doctors','products'];
  const before=Object.fromEntries(await Promise.all(protectedTables.map(async t=>[t,await count(t)])));
  assert.equal((await api(prefix,'GET',null,limited)).status,403);
  assert.equal((await api(prefix+'/preview','POST',{groups:['patients']},limited)).status,403);
@@ -78,10 +78,20 @@ try {
  for(const t of ['appointment_charges','appointment_charge_refunds','appointment_reschedule_history','treatment_records','patient_devices','fulfillment_cases','fulfillment_factory_items','fulfillment_factory_batches','fulfillment_molds'])assert.equal(await count(t),0,t);
  assert.equal(await count('appointments'),0);assert.equal(await count('medical_records'),0);assert.equal(await count('patients'),1);assert.equal(await count('orders'),2);assert.equal((await db.get('SELECT sales_count FROM products WHERE id=1')).sales_count,1);assert.equal((await db.get('SELECT stock FROM products WHERE id=1')).stock,10);
  r=await api(prefix+'/execute','POST',{token:firstToken,confirmation:'确认清理'},root);assert.equal(r.status,409);
+ await db.query("INSERT INTO user_oauth_bindings(user_id,platform,openid) VALUES(1,'wx_mini','TEST-1'),(2,'wx_mini','TEST-2')");
+ await db.query("INSERT INTO mini_program_logs(user_id,level,event,message) VALUES(1,'info','test_event','test log')");
+ await db.query("INSERT INTO order_wechat_payment_claims(transaction_id) VALUES('TXN-CLEANUP-1')");
+ await db.query("UPDATE orders SET wechat_transaction_id='TXN-CLEANUP-1' WHERE id=2");
  r=await api(prefix+'/preview','POST',{groups:['patients']},root);assert.equal(r.status,200,JSON.stringify(r));
- assert.ok(r.body.data.tables.some(t=>t.table==='orders'&&t.count===1));
+ assert.ok(r.body.data.tables.some(t=>t.table==='orders'&&t.count===2));
+ assert.ok(r.body.data.tables.some(t=>t.table==='users'&&t.count===2));
  r=await api(prefix+'/execute','POST',{token:r.body.data.token,confirmation:'确认清理'},root);assert.equal(r.status,200,JSON.stringify(r));
- assert.equal(await count('patients'),0);assert.equal(await count('orders'),1);assert.equal((await db.get('SELECT id FROM orders')).id,2);assert.equal((await db.get('SELECT self_patient_id FROM users WHERE id=1')).self_patient_id,null);assert.equal((await db.get('SELECT points FROM users WHERE id=1')).points,0);
+ assert.equal(await count('patients'),0);assert.equal(await count('users'),0);assert.equal(await count('user_oauth_bindings'),0);assert.equal(await count('mini_program_logs'),0);assert.equal(await count('orders'),0);assert.equal(await count('order_wechat_payment_claims'),0);
+ await db.query("INSERT INTO users(id,openid,nickname) VALUES(1,'TEST-1','测试用户'),(2,'TEST-2','其他用户')");
+ await db.query("INSERT INTO orders(id,order_no,user_id,total_amount,pay_amount) VALUES(2,'KEEP',2,100,100)");
+ await db.query("INSERT INTO order_items(order_id,product_id,product_name,price,quantity) VALUES(2,1,'测试',100,1)");
+ await db.query("INSERT INTO community_posts(id,user_id,title,content,status) VALUES(1,1,'测试文章','正文','published')");
+ await db.query("INSERT INTO post_comments(post_id,user_id,content) VALUES(1,2,'保留评论')");
  r=await api(prefix+'/preview','POST',{groups:['community']},root);assert.equal(r.status,200,JSON.stringify(r));
  const stale=r.body.data.token;await db.query("INSERT INTO post_comments(post_id,user_id,content) VALUES(1,1,'新增评论')");
  r=await api(prefix+'/execute','POST',{token:stale,confirmation:'确认清理'},root);assert.equal(r.status,409);assert.equal(await count('post_comments'),2);
@@ -108,7 +118,10 @@ try {
  assert.equal((await db.get("SELECT COUNT(*) n FROM audit_logs WHERE action='temporary_runtime_cleanup'")).n,5);
  r=await api(prefix+'/preview','POST',{groups:['patients','appointments','orders','clinical','assessments','fulfillment','distribution','community']},root);assert.equal(r.status,200,JSON.stringify(r));
  r=await api(prefix+'/execute','POST',{token:r.body.data.token,confirmation:'确认清理'},root);assert.equal(r.status,200,JSON.stringify(r));
- assert.equal(await count('appointments'),0);assert.equal(await count('patients'),0);assert.equal(await count('orders'),0);assert.equal(await count('users'),2);assert.equal(await count('products'),1);assert.equal(await count('community_posts'),1);
+ assert.equal(await count('appointments'),0);assert.equal(await count('patients'),0);assert.equal(await count('orders'),0);assert.equal(await count('users'),0);assert.equal(await count('products'),1);assert.equal(await count('community_posts'),0);
+ await db.query("INSERT INTO users(id,openid,nickname) VALUES(1,'TEST-1','测试用户'),(2,'TEST-2','其他用户')");
+ await db.query("INSERT INTO distributors(id,user_id,nickname,invite_code,total_commission,available_commission,withdrawn_amount) VALUES(1,2,'保留推广员','TEST-D',0,0,0)");
+ await db.query("INSERT INTO community_posts(id,user_id,title,content,status) VALUES(1,1,'测试文章','正文','published')");
  // Explicit catalog cleanup must remove complete orders, not leave orphaned totals.
  await db.query("INSERT INTO products(id,name,category,image_url,price) VALUES(2,'其他商品','uncategorized','',100)");
  await db.query("INSERT INTO orders(id,order_no,user_id,total_amount,pay_amount) VALUES(20,'PRODUCT-CLEANUP',2,200,200),(21,'KEEP-ORDER',2,100,100)");

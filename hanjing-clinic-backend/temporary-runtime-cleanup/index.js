@@ -3,8 +3,8 @@ import mysql from 'mysql2/promise';
 import { syncUserMembership } from '../membership.js';
 
 export const groups = [
-  {id:'appointments',label:'预约管理',description:'预约、改约、预检、评价、预约收费退款及关联订单和诊疗记录',tables:['appointments']},
-  {id:'patients',label:'患者管理',description:'患者档案及其预约、收费、订单、诊疗、评估和交付记录；保留登录账号',tables:['patients']},
+  {id:'appointments',label:'预约管理',description:'预约、改约、预检、评价、预约收费退款及关联订单和诊疗记录',tables:['appointments','appointment_number_sequences']},
+  {id:'patients',label:'患者管理',description:'患者档案、微信登录账号及全部关联绑定、预约、收费、订单、诊疗、评估、交付、推广、社区和日志记录',tables:['patients','users']},
   {id:'clinical',label:'接诊工作台',description:'病历、治疗、设备、佩戴、随访及关联交付',tables:['medical_records','treatment_records','patient_devices','wearing_logs','follow_up_tasks']},
   {id:'orders',label:'订单管理',description:'订单、明细、支付退款信息及关联交付、分销流水',tables:['orders']},
   {id:'fulfillment',label:'交付管理 / 售后工作台',description:'交付、口模、生产批次、配送、试戴和售后',tables:['fulfillment_cases','fulfillment_factory_batches','after_sales_tickets']},
@@ -18,8 +18,8 @@ export const groups = [
   {id:'community',label:'科普文章 · 互动记录',description:'评论、点赞、收藏、浏览和举报；保留帖子与科普文章',tables:['post_comments','community_post_likes','community_post_favorites','community_post_views','community_reports']}
 ];
 const allowed = new Set(`patients user_memberships user_membership_history user_coupons points_logs user_notifications user_patient_links patient_store_registrations patient_crm_records appointments appointment_charges appointment_charge_refunds appointment_pre_exams appointment_evaluations appointment_reschedule_history orders order_items medical_records treatment_records patient_devices wearing_logs device_adjustments device_feedback device_maintenance ess_assessments snore_assessments follow_up_tasks follow_up_records treatment_timelines im_messages fulfillment_cases fulfillment_molds fulfillment_mold_profiles fulfillment_mold_files fulfillment_mold_shipments fulfillment_device_receipts fulfillment_fittings fulfillment_events fulfillment_factory_batches fulfillment_factory_items after_sales_tickets promoter_conversions distribution_orders withdraw_records post_comments post_comment_likes community_post_likes community_post_favorites community_post_views community_reports`.split(' '));
-for(const t of ['products','product_categories','community_posts','article_categories','distributors','promoter_accounts','promoter_codes','distribution_relationships','wechat_withdraw_transfers','order_wechat_payment_claims'])allowed.add(t);
-const labels={products:'商品',product_categories:'商品分类',community_posts:'科普文章及用户帖子',article_categories:'内容分类',patients:'患者档案',appointments:'预约',orders:'订单（含支付退款信息）',appointment_charges:'预约收费',appointment_charge_refunds:'预约退款',appointment_reschedule_history:'改约历史',medical_records:'诊疗病历',treatment_records:'治疗记录',patient_devices:'患者设备',distribution_orders:'佣金流水',withdraw_records:'提现流水',wechat_withdraw_transfers:'微信提现转账流水',order_wechat_payment_claims:'微信支付防重流水',fulfillment_cases:'交付记录',ess_assessments:'ESS评估',snore_assessments:'鼾声评估'};
+for(const t of ['products','product_categories','community_posts','article_categories','distributors','promoter_accounts','promoter_codes','distribution_relationships','wechat_withdraw_transfers','order_wechat_payment_claims','users','user_oauth_bindings','wechat_withdraw_authorizations','withdraw_bank_cards','wechat_subscribe_logs','mini_program_logs','private_uploads','notification_outbox','notification_event_states','notification_like_actors','appointment_number_sequences'])allowed.add(t);
+const labels={products:'商品',product_categories:'商品分类',community_posts:'科普文章及用户帖子',article_categories:'内容分类',patients:'患者档案',users:'微信登录账号',user_oauth_bindings:'多微信绑定关系',appointments:'预约',appointment_number_sequences:'预约序号',orders:'订单（含支付退款信息）',appointment_charges:'预约收费',appointment_charge_refunds:'预约退款',appointment_reschedule_history:'改约历史',medical_records:'诊疗病历',treatment_records:'治疗记录',patient_devices:'患者设备',distribution_orders:'佣金流水',withdraw_records:'提现流水',wechat_withdraw_transfers:'微信提现转账流水',wechat_withdraw_authorizations:'微信提现授权',withdraw_bank_cards:'提现银行卡',order_wechat_payment_claims:'微信支付防重流水',wechat_subscribe_logs:'微信订阅消息日志',mini_program_logs:'小程序运行日志',private_uploads:'私有附件记录',notification_outbox:'通知发送队列',notification_event_states:'通知状态',notification_like_actors:'点赞通知记录',fulfillment_cases:'交付记录',ess_assessments:'ESS评估',snore_assessments:'鼾声评估'};
 Object.assign(labels, {
  distributors:'推广员身份',promoter_accounts:'推广端登录账号',promoter_codes:'推广码',distribution_relationships:'上下级绑定关系',
  user_patient_links:'患者账号关联',patient_store_registrations:'患者门店登记',patient_crm_records:'患者跟进资料',
@@ -94,6 +94,9 @@ export async function runCleanupPlan(ids, execute=false, expectedHash=null, acto
     ...(tables.includes('order_wechat_payment_claims') ? [
       `INSERT IGNORE INTO ${tmp('order_wechat_payment_claims')} SELECT c.* FROM order_wechat_payment_claims c JOIN ${tmp('orders')} o ON c.transaction_id=o.wechat_transaction_id`,
       `INSERT IGNORE INTO ${tmp('order_wechat_payment_claims')} SELECT c.* FROM order_wechat_payment_claims c JOIN ${tmp('appointment_charges')} ch ON c.transaction_id=ch.provider_transaction_id`
+    ] : []),
+    ...(tables.includes('private_uploads') ? [
+      `INSERT IGNORE INTO ${tmp('private_uploads')} SELECT c.* FROM private_uploads c JOIN ${tmp('users')} u ON c.user_id=u.id`
     ] : [])
    ]) {const [r]=await conn.query(sql);changed ||= r.affectedRows>0;}
   }
@@ -110,7 +113,8 @@ export async function runCleanupPlan(ids, execute=false, expectedHash=null, acto
    }
   }
   for(const e of edges.filter(e=>nullOnly.has(e.t+'.'+e.c))){const [[r]]=await conn.query(`SELECT COUNT(*) n FROM ${quote(e.t)} c JOIN ${tmp(e.p)} p ON c.${quote(e.c)}=p.${quote(e.pc)}`);if(Number(r.n))updates.push({table:e.t,column:e.c,count:Number(r.n),label:e.c==='referral_promoter_id'?'解除推广员归属，保留订单和预约（同时清理对应推广码/模式）':e.c==='device_product_id'?'解除诊疗设备的商品引用，保留诊疗记录':'解除预约的评估引用'});}
-  if(affected.some(t=>t.table==='patients'))updates.push({table:'users',label:'保留登录账号，清零关联账号积分；会员与优惠券使用记录随患者清理',count:0});
+  if(affected.some(t=>t.table==='users'))updates.push({table:'users',label:'随患者一并删除微信登录账号及绑定关系、日志、提现卡与授权记录',count:0});
+  else if(affected.some(t=>t.table==='patients'))updates.push({table:'users',label:'保留登录账号，清零关联账号积分并重置头像、性别与生日等个人资料；会员与优惠券使用记录随患者清理',count:0});
   if(affected.some(t=>t.table==='appointments'))updates.push({table:'doctor_schedules',label:'重算相关排班的预约占用',count:0});
   if(affected.some(t=>t.table==='distribution_orders'))updates.push({table:'distributors',label:'重算涉及推广员的佣金余额；其完整佣金和提现流水已纳入清理',count:0});
   if(affected.some(t=>['orders','appointment_charges'].includes(t.table)))updates.push({table:'user_memberships',label:'按剩余消费重算相关账号会员等级，保留人工设置的等级',count:0});
@@ -142,9 +146,9 @@ export async function runCleanupPlan(ids, execute=false, expectedHash=null, acto
   await conn.query(`UPDATE doctor_schedules s JOIN (SELECT DISTINCT schedule_id FROM ${tmp('appointments')}) x ON x.schedule_id=s.id SET s.booked_slots=(SELECT COUNT(*) FROM appointments a WHERE a.schedule_id=s.id AND a.status IN ('pending_payment','pending','confirmed','checked_in','arrived'))`);
   await conn.query(`UPDATE distributors d SET d.total_commission=(SELECT COALESCE(SUM(commission_amount),0) FROM distribution_orders WHERE distributor_id=d.id AND status!='refunded'), d.available_commission=(SELECT COALESCE(SUM(commission_amount),0) FROM distribution_orders WHERE distributor_id=d.id AND status='settled'), d.withdrawn_amount=0 WHERE EXISTS(SELECT 1 FROM ${tmp('distribution_orders')} x WHERE x.distributor_id=d.id) OR EXISTS(SELECT 1 FROM ${tmp('withdraw_records')} w WHERE w.distributor_id=d.id OR (w.distributor_id IS NULL AND w.user_id=d.user_id))`);
   await conn.query(`UPDATE products p JOIN (SELECT DISTINCT product_id FROM ${tmp('order_items')}) x ON x.product_id=p.id SET p.sales_count=(SELECT COALESCE(SUM(i.quantity),0) FROM order_items i JOIN orders o ON o.id=i.order_id WHERE i.product_id=p.id AND o.status IN ('paid','processing','shipping','shipped','delivered','completed'))`);
-  await conn.query(`UPDATE users u JOIN (SELECT DISTINCT user_id FROM ${tmp('patients')}) x ON x.user_id=u.id SET u.points=0`);
+  await conn.query(`UPDATE users u JOIN (SELECT DISTINCT user_id FROM ${tmp('patients')}) x ON x.user_id=u.id SET u.points=0, u.avatar_url=NULL, u.gender=0, u.birthday=NULL`);
   if(ids.includes('community'))await conn.query('UPDATE community_posts p SET p.likes_count=(SELECT COUNT(*) FROM community_post_likes l WHERE l.post_id=p.id), p.comments_count=(SELECT COUNT(*) FROM post_comments c WHERE c.post_id=p.id), p.favorites_count=(SELECT COUNT(*) FROM community_post_favorites f WHERE f.post_id=p.id), p.views_count=(SELECT COUNT(*) FROM community_post_views v WHERE v.post_id=p.id), p.shares_count=0');
-  const [membershipUsers]=await conn.query(`SELECT DISTINCT x.user_id FROM (SELECT user_id FROM ${tmp('orders')} UNION SELECT user_id FROM ${tmp('appointments')}) x LEFT JOIN ${tmp('patients')} p ON p.user_id=x.user_id WHERE p.id IS NULL`);
+  const [membershipUsers]=await conn.query(`SELECT DISTINCT x.user_id FROM (SELECT user_id FROM ${tmp('orders')} UNION SELECT user_id FROM ${tmp('appointments')}) x LEFT JOIN ${tmp('patients')} p ON p.user_id=x.user_id LEFT JOIN ${tmp('users')} u ON u.id=x.user_id WHERE p.id IS NULL AND u.id IS NULL`);
   for(const user of membershipUsers)await syncUserMembership(user.user_id,conn,'temporary_cleanup');
   await conn.execute("INSERT INTO audit_logs(admin_id,action,target_type,details,status,ip_address) VALUES(?,'temporary_runtime_cleanup','system',?,'success',?)",[actor.id,JSON.stringify(result),actor.ip||null]);
   await conn.commit();return result;
