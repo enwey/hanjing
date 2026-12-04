@@ -134,3 +134,16 @@ SCOPE-01 至 SCOPE-03 本机回归通过。专项 12/12，送审和社区相关�
   - 既有套件：[review-readiness-2026-11-27.test.mjs](review-readiness-2026-11-27.test.mjs) 5/5 通过；[backend-referral-mini.test.js](../../hanjing-clinic-backend/tests/backend-referral-mini.test.js) 1/1 通过；隔离真实 MySQL 集成测试 [distribution.integration.test.js](../../hanjing-clinic-backend/tests/distribution.integration.test.js) 18/18 通过；管理后台 `npm --prefix hanjing-clinic-管理后台源码-20260607 run build`（`vue-tsc --noEmit && vite build`）通过。
   - 未通过的旧脚本说明：[two-level-commission.cjs](../backend-api/two-level-commission.cjs) 与 [two-level-commission-regression.cjs](../backend-api/two-level-commission-regression.cjs) 因沿用旧版内联 `createPendingDistributionCommission` 与旧绑定替身抽取方式（现已委托 `createReferralCommissions`），执行报错退出，未计为通过。
   - 待回归项：真机小程序下单、管理后台商品编辑保存及生产环境端到端分佣/退款联调验收。
+
+## 2026-12-04 恢复小程序邀请好友入口及后端邀请接口
+
+状态：待回归。
+
+- 恢复小程序分销中心入口与页面：
+  - [center/index.js](../../mp-weixin-rewrite/pages/distribution/center/index.js) `ACTION_ENTRIES` 恢复「邀请好友」（`/pages/distribution/invite/index`）。
+  - [invite/index.js](../../mp-weixin-rewrite/pages/distribution/invite/index.js) 与 [invite/index.wxml](../../mp-weixin-rewrite/pages/distribution/invite/index.wxml) 从 `25b9ec1` 恢复（保留 `<hj-privacy-popup id="privacyPopup" />` 隐私确认组件）。
+  - [team/index.js](../../mp-weixin-rewrite/pages/distribution/team/index.js) 与 [team/index.wxml](../../mp-weixin-rewrite/pages/distribution/team/index.wxml) 恢复 `level2Count` 及「一级成员 / 二级成员」统计展示。
+- 恢复后端分销邀请与二级汇总接口（[routes/client.js](../../hanjing-clinic-backend/routes/client.js)）：
+  - 恢复 `toAbsoluteAssetUrl`、`createInviteQrCache` 与 `ensureDistributionInviteQrUrl`。
+  - `getDistributionSummary` 恢复 `teamLevel2Count`、`totalInvites`、`inviteCode`、`inviteQrCode`、`inviteQrReason`；恢复 `GET /api/v1/distribution/invite-info`；`GET /api/v1/distribution/team` 恢复返回两级下级关系；`GET /api/v1/distribution/rules` 恢复两级分佣与邀请规则说明。
+- 开发自测：`node --check` 4 个改动 JS 文件均通过；[review-readiness-2026-11-27.test.mjs](review-readiness-2026-11-27.test.mjs) 5/5 通过；隔离真实 MySQL [distribution.integration.test.js](../../hanjing-clinic-backend/tests/distribution.integration.test.js) 18/18 通过；真机邀请页海报生成/保存及转发绑定待真机端到端回归。

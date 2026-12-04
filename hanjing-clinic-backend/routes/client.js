@@ -4,6 +4,8 @@ import {
 import { resolveImPatient, validateImText } from '../im-access.js';
 import { recordCommunityLike } from '../community-notifications.js';
 import { writeNotification, notifyBusiness, runAndNotify, installNotificationRoutes } from '../notification-center.js';
+import { toAbsoluteAssetUrl } from '../public-urls.js';
+import { createInviteQrCache } from '../distribution-invite-qr.js';
 import { publicAvatar } from '../brand-avatar.js';
 import { recordReschedule } from '../appointment-reschedule-history.js';
 import { nextAppointmentNumber } from '../appointment-number.js';
@@ -1366,7 +1368,17 @@ async function settleEligibleDistributionCommissions(userId) {
   return settleCommissions(userId);
 }
 
-async function getDistributionSummary(userId) {
+const getCachedDistributionQr = createInviteQrCache({
+  getToken: getWechatMiniAccessToken,
+  saveUrl: (url, id) => run('UPDATE distributors SET invite_qr_url = ? WHERE id = ?', [url, id])
+});
+
+async function ensureDistributionInviteQrUrl(distributor, req) {
+  const result = await getCachedDistributionQr(distributor);
+  return { ...result, url: result.url ? toAbsoluteAssetUrl(req, result.url) : '' };
+}
+
+async function getDistributionSummary(userId, req = null) {
   await settleEligibleDistributionCommissions(userId);
   const featureConfig = await getDistributionFeatureConfig();
   const membership = await getCurrentUserMembership(userId);
@@ -1376,8 +1388,13 @@ async function getDistributionSummary(userId) {
     throw new Error('生成分销身份失败');
   }
 
-  const [lv1, orderStats, pendingStats] = await Promise.all([
+  const inviteQrResult = await ensureDistributionInviteQrUrl(distributor, req);
+  const inviteQrCode = inviteQrResult.url || '';
+  const inviteQrReason = inviteQrResult.reason || '';
+
+  const [lv1, lv2, orderStats, pendingStats] = await Promise.all([
     get(`SELECT COUNT(*) as count FROM distribution_relationships WHERE parent_user_id = ? AND level = 1`, [userId]),
+    get(`SELECT COUNT(*) as count FROM distribution_relationships WHERE parent_user_id = ? AND level = 2`, [userId]),
     get(
       `SELECT COUNT(DISTINCT order_id) as total_orders, COALESCE(SUM(order_amount), 0) as total_sales
        FROM distribution_orders
@@ -1393,6 +1410,7 @@ async function getDistributionSummary(userId) {
   ]);
 
   const directTeamCount = Number(lv1?.count || 0);
+  const secondTeamCount = Number(lv2?.count || 0);
   if (directTeamCount > 0 && distributor.status === 'pending') {
     const activation = await runAndNotify(`UPDATE distributors SET status = 'active' WHERE id = ? AND status = 'pending'`, [distributor.id], 'promoter',distributor.id,'status');
     if (activation.changes) distributor.status = 'active';
@@ -1403,7 +1421,8 @@ async function getDistributionSummary(userId) {
     isDistributor: distributor.status === 'active' && directTeamCount > 0,
     memberLevel,
     teamCount: directTeamCount,
-    totalInvites: directTeamCount,
+    teamLevel2Count: secondTeamCount,
+    totalInvites: directTeamCount + secondTeamCount,
     totalOrders: Number(orderStats?.total_orders || 0),
     totalSales: Number(orderStats?.total_sales || 0),
     availableCommission: Number(distributor.available_commission || 0),
@@ -1412,6 +1431,9 @@ async function getDistributionSummary(userId) {
     frozenCommission: Number(pendingStats?.frozen_commission || 0),
     level: distributor.level,
     levelLabel: getDistributorLevelLabel(distributor.level),
+    inviteCode: distributor.invite_code,
+    inviteQrCode,
+    inviteQrReason,
     settleDays: featureConfig.settleDays,
     minWithdrawAmount: featureConfig.minWithdrawAmount,
     withdrawFeeRates: featureConfig.withdrawFeeRates,
@@ -7696,7 +7718,7 @@ app.post('/api/v1/distribution/bind', authenticateWxToken, async (req, res) => {
 // 21b. WeChat Client Distribution (分销管理)
 app.get('/api/v1/distribution/info', authenticateWxToken, async (req, res) => {
   try {
-    const summary = await getDistributionSummary(req.user.id);
+    const summary = await getDistributionSummary(req.user.id, req);
     res.json({ code: 0, data: summary });
   } catch (error) {
     console.error('Get distribution info error:', error);
@@ -7707,7 +7729,7 @@ app.get('/api/v1/distribution/info', authenticateWxToken, async (req, res) => {
 app.post('/api/v1/distribution/open', authenticateWxToken, async (req, res) => {
   try {
     await ensureDistributor(req.user.id);
-    const latestSummary = await getDistributionSummary(req.user.id);
+    const latestSummary = await getDistributionSummary(req.user.id, req);
     res.json({ code: 0, message: '推广资料已建立，请联系诊所确认推广资格', data: latestSummary });
   } catch (error) {
     console.error('Open distribution error:', error);
@@ -7717,7 +7739,7 @@ app.post('/api/v1/distribution/open', authenticateWxToken, async (req, res) => {
 
 app.get('/api/v1/distribution/commission-stats', authenticateWxToken, async (req, res) => {
   try {
-    const summary = await getDistributionSummary(req.user.id);
+    const summary = await getDistributionSummary(req.user.id, req);
     res.json({
       code: 0,
       message: 'success',
@@ -7735,8 +7757,25 @@ app.get('/api/v1/distribution/commission-stats', authenticateWxToken, async (req
   }
 });
 
-app.get('/api/v1/distribution/invite-info', authenticateWxToken, (_req, res) => {
-  res.status(410).json({ code: 410, message: '小程序推广分享已停用' });
+app.get('/api/v1/distribution/invite-info', authenticateWxToken, async (req, res) => {
+  try {
+    const summary = await getDistributionSummary(req.user.id, req);
+    res.json({
+      code: 0,
+      message: 'success',
+      data: {
+        isDistributor: summary.isDistributor,
+        inviteCode: summary.inviteCode,
+        inviteQrCode: summary.inviteQrCode,
+        inviteQrReason: summary.inviteQrReason || '',
+        sharePath: `/pages/index/index?inviteCode=${summary.inviteCode}`,
+        shareTitle: '邀请你体验兴康明诊所，扫码下单可享专业睡眠健康服务'
+      }
+    });
+  } catch (error) {
+    console.error('Get distribution invite info error:', error);
+    res.status(500).json({ code: 500, message: '获取邀请信息失败' });
+  }
 });
 
 app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
@@ -7751,7 +7790,7 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
        FROM distribution_relationships r
        JOIN users u ON r.child_user_id = u.id
        LEFT JOIN distributors d ON u.id = d.user_id
-       WHERE r.parent_user_id = ? AND r.level = 1`,
+       WHERE r.parent_user_id = ?`,
       [parentUserId]
     );
 
@@ -8001,15 +8040,18 @@ app.get('/api/v1/distribution/rules', async (req, res, next) => {
     message: 'success',
     data: {
       enabled: featureConfig.enableDistribution,
-      qualificationText: '推广资格及结算规则请向诊所客服查询。',
+      qualificationText: '在分销中心打开邀请好友页面，即可获取你的专属邀请码。将邀请码分享给好友，成功绑定至少 1 位下级好友后，即可成为正式分销员，开启佣金收益资格。',
       levels: [],
       commissionRules: [
         '只有标注支持推广佣金的商品才会产生收益，其余商品不参与分佣。',
-        '符合条件的直接推广订单按商品预设比例结算。',
+        '收益分为两级：好友下单，你拿一级佣金；好友的下级下单，你拿二级佣金。佣金比例以该商品预设比例为准，不会随分销等级额外上浮。',
         `订单确认完成后，佣金会先进入冻结保护期，等待 ${featureConfig.settleDays} 天，到期自动变为可提现余额。`,
         '如果订单发生退款、撤单，这笔订单对应的佣金会直接取消；已经结算到余额里的佣金，也会从可提现余额中扣除。'
       ],
-      promotionWays: [],
+      promotionWays: [
+        '分享你的专属邀请页面到微信好友或微信群，好友通过你分享的邀请链接首次进入兴康明小程序并完成绑定，后续其订单都会归属到你的推广关系中，持续产生收益。',
+        '保存邀请好友页面自带的专属推广海报，发给别人扫码绑定。'
+      ],
       notices: [
         '禁止虚假宣传、夸大疗效或承诺治疗结果。',
         '禁止诱导用户进行不必要的消费。',
