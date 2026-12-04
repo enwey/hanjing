@@ -9,7 +9,10 @@ const router = useRouter()
 const rows = ref<any[]>([])
 const keyword = ref('')
 const loading = ref(false)
-const filtered = computed(() => rows.value.filter(r => !keyword.value || [r.name, r.appointment_no].some(v => String(v || '').includes(keyword.value))))
+const filtered = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  return rows.value.filter(r => !kw || [r.name, r.appointment_no, r.phone].some(v => String(v || '').toLowerCase().includes(kw)))
+})
 const statusLabels: Record<string, string> = { pending: '待确认', confirmed: '已确认', checked_in: '已签到', completed: '已完成', cancelled: '已取消', no_show: '未到诊' }
 
 async function loadData() {
@@ -51,6 +54,7 @@ onMounted(loadData)
               <tr>
                 <th>预约编号</th>
                 <th>患者</th>
+                <th>手机号</th>
                 <th>预约日期</th>
                 <th>时段</th>
                 <th>预约状态</th>
@@ -62,6 +66,7 @@ onMounted(loadData)
               <tr v-for="row in filtered" :key="row.id">
                 <td>{{ row.appointment_no }}</td>
                 <td>{{ row.name }}</td>
+                <td>{{ row.phone || '未记录' }}</td>
                 <td>{{ formatShanghaiDateOnly(row.appointment_date) }}</td>
                 <td>{{ row.appointment_time }}</td>
                 <td>{{ statusLabels[row.status] || row.status }}</td>
@@ -71,7 +76,7 @@ onMounted(loadData)
                 </td>
               </tr>
               <tr v-if="!loading && !filtered.length">
-                <td colspan="7" class="empty-cell">暂无推荐预约</td>
+                <td colspan="8" class="empty-cell">暂无推荐预约</td>
               </tr>
             </tbody>
           </table>

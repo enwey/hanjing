@@ -18,7 +18,9 @@ async function submitWithdrawal() {
     applyVisible.value = false
     form.value = {amount:0,bankName:'',accountName:'',account:''}
     await loadData()
-  } catch { MessagePlugin.error('申请未完成，请检查金额和收款信息') }
+  } catch (error: any) {
+    MessagePlugin.error(error?.response?.data?.message || error?.message || '申请未完成，请检查金额和收款信息')
+  }
   finally { submitting.value = false }
 }
 const statusOptions = [
@@ -34,7 +36,7 @@ const filteredRows = computed(() => {
 })
 
 function yuan(value: number) {
-  return (Number(value || 0) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })
+  return (Number(value || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 function statusLabel(value: string) {

@@ -13,9 +13,10 @@ const promoter = ref({
 })
 
 const overview = ref({
-  teamCount: 0,
-  teamLevel2Count: 0,
-  totalInvites: 0,
+  referredPatientCount: 0,
+  referredAppointmentCount: 0,
+  referralNewCount: 0,
+  referralExistingCount: 0,
   totalOrders: 0,
   totalSales: 0,
   availableCommission: 0,
@@ -32,6 +33,19 @@ const loadError = ref(false)
 const qrImage = ref('')
 const qrLoading = ref(false)
 const qrError = ref('')
+const showPhone = ref(false)
+
+function commissionStatusLabel(status: string) {
+  if (status === 'settled') return '已结算'
+  if (status === 'refunded') return '已退款'
+  return '待结算'
+}
+
+function maskPhone(phone: string) {
+  const cleaned = String(phone || '').trim()
+  if (!cleaned) return '未绑定手机号'
+  return cleaned.length >= 7 ? `${cleaned.slice(0, 3)}****${cleaned.slice(-4)}` : cleaned
+}
 
 async function loadQr() {
   if (qrLoading.value) return
@@ -60,7 +74,7 @@ function downloadQr() {
 }
 
 function yuan(value: number) {
-  return (Number(value || 0) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })
+  return (Number(value || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 async function loadData() {
@@ -94,9 +108,34 @@ onMounted(() => {
     <t-alert v-if="overview.reconciliationRequired" theme="warning" message="佣金账务待核对，提现暂不可用，请联系运营人员。" />
     <div class="hero-card">
       <div class="hero-profile">
-        <div class="hero-title">{{ promoter.nickname || '推广员' }}</div>
+        <div class="hero-title-row">
+          <div class="hero-title">{{ promoter.nickname || '推广员' }}</div>
+          <span class="hero-role-badge">{{ promoter.levelLabel || '推广员' }}</span>
+        </div>
         <div class="hero-sub">
-          {{ promoter.levelLabel || '推广员' }} · 邀请码 {{ promoter.inviteCode || '—' }} · {{ promoter.phone || '未绑定手机号' }}
+          邀请码 {{ promoter.inviteCode || '—' }}
+        </div>
+        <div class="hero-phone-row">
+          <span class="hero-phone-text">{{ showPhone ? promoter.phone : maskPhone(promoter.phone) }}</span>
+          <button
+            v-if="promoter.phone"
+            type="button"
+            class="phone-toggle-btn"
+            :aria-label="showPhone ? '隐藏手机号' : '查看手机号'"
+            :title="showPhone ? '隐藏手机号' : '查看手机号'"
+            @click="showPhone = !showPhone"
+          >
+            <svg v-if="showPhone" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+              <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+              <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>
+              <line x1="1" y1="1" x2="23" y2="23"/>
+            </svg>
+            <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
         </div>
       </div>
       <div class="hero-qr" aria-label="预约推广小程序码">
@@ -111,27 +150,27 @@ onMounted(() => {
         <div class="qr-actions">
           <strong>预约推广小程序码</strong>
           <span>患者扫码后进入预约流程</span>
-          <t-button size="small" variant="outline" :disabled="!qrImage" @click="downloadQr">下载小程序码</t-button>
+          <t-button class="qr-download-btn" size="small" variant="outline" :disabled="!qrImage" @click="downloadQr">下载小程序码</t-button>
         </div>
-      </div>
-      <div class="hero-income">
-        <span>可提现佣金</span>
-        <strong>¥{{ yuan(overview.availableCommission) }}</strong>
       </div>
     </div>
 
     <div class="stat-grid">
-      <div class="stat-card">
-        <div class="stat-card-label">一级团队</div>
-        <div class="stat-card-value">{{ overview.teamCount }}</div>
+      <div class="stat-card stat-card--highlight">
+        <div class="stat-card-label">可提现佣金</div>
+        <div class="stat-card-value">¥{{ yuan(overview.availableCommission) }}</div>
       </div>
       <div class="stat-card">
-        <div class="stat-card-label">二级团队</div>
-        <div class="stat-card-value">{{ overview.teamLevel2Count }}</div>
+        <div class="stat-card-label">推荐患者数</div>
+        <div class="stat-card-value">{{ overview.referredPatientCount }}</div>
       </div>
       <div class="stat-card">
-        <div class="stat-card-label">累计订单</div>
+        <div class="stat-card-label">累计推广订单</div>
         <div class="stat-card-value">{{ overview.totalOrders }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-label">累计销售额</div>
+        <div class="stat-card-value">¥{{ yuan(overview.totalSales) }}</div>
       </div>
       <div class="stat-card">
         <div class="stat-card-label">累计佣金</div>
@@ -146,12 +185,16 @@ onMounted(() => {
         </div>
         <div class="summary-grid">
           <div class="summary-item">
-            <span>累计邀请人数</span>
-            <strong>{{ overview.totalInvites }}</strong>
+            <span>推荐预约数</span>
+            <strong>{{ overview.referredAppointmentCount }}</strong>
           </div>
           <div class="summary-item">
-            <span>累计销售额</span>
-            <strong>¥{{ yuan(overview.totalSales) }}</strong>
+            <span>新客推荐成单</span>
+            <strong>{{ overview.referralNewCount }}</strong>
+          </div>
+          <div class="summary-item">
+            <span>老客推荐成单</span>
+            <strong>{{ overview.referralExistingCount }}</strong>
           </div>
           <div class="summary-item">
             <span>冻结佣金</span>
@@ -181,6 +224,7 @@ onMounted(() => {
                 <th>订单号</th>
                 <th>订单金额</th>
                 <th>佣金</th>
+                <th>状态</th>
               </tr>
             </thead>
             <tbody>
@@ -189,10 +233,11 @@ onMounted(() => {
                 <td>{{ item.patient_name || '—' }}</td>
                 <td>{{ item.order_no || '—' }}</td>
                 <td>¥{{ yuan(item.order_amount) }}</td>
-                <td style="color: #1a9d5c; font-weight: 700;">+¥{{ yuan(item.commission_amount) }}</td>
+                <td :style="{ color: item.status === 'refunded' ? '#9ca3af' : '#1a9d5c', fontWeight: 700, textDecoration: item.status === 'refunded' ? 'line-through' : 'none' }">+¥{{ yuan(item.commission_amount) }}</td>
+                <td>{{ commissionStatusLabel(item.status) }}</td>
               </tr>
               <tr v-if="commissions.length === 0">
-                <td colspan="5" class="empty-cell">暂无佣金流水</td>
+                <td colspan="6" class="empty-cell">暂无佣金流水</td>
               </tr>
             </tbody>
           </table>
@@ -215,9 +260,26 @@ onMounted(() => {
   color: #fff;
 }
 
+.hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .hero-title {
   font-size: 20px;
   font-weight: 700;
+}
+
+.hero-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .hero-profile {
@@ -229,6 +291,49 @@ onMounted(() => {
   margin-top: 8px;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.78);
+}
+
+.hero-phone-row {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.phone-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.phone-toggle-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.qr-download-btn {
+  background: #ffffff !important;
+  color: #1d4ed8 !important;
+  border-color: rgba(255, 255, 255, 0.9) !important;
+  font-weight: 600;
+}
+
+.qr-download-btn:hover:not(:disabled) {
+  background: #eff6ff !important;
+  color: #1e40af !important;
+}
+
+.qr-download-btn:disabled {
+  background: rgba(255, 255, 255, 0.65) !important;
+  color: rgba(29, 78, 216, 0.6) !important;
 }
 
 .hero-income {
@@ -320,8 +425,12 @@ onMounted(() => {
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
+}
+
+.stat-card--highlight .stat-card-value {
+  color: #1d4ed8;
 }
 
 .stat-card {

@@ -7,7 +7,7 @@ const rows = ref<any[]>([])
 const brandLogoUrl = `${import.meta.env.BASE_URL}brand-logo.png`
 
 function yuan(value: number) {
-  return (Number(value || 0) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })
+  return (Number(value || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 async function loadData() {
@@ -40,8 +40,7 @@ onMounted(loadData)
           <span>库存 {{ item.stock || 0 }}</span>
         </div>
         <div class="product-commission">
-          <div v-if="item.backend_referral_enabled">无上级首次成单 X：{{item.backend_rate_x}}% / 已有上级本次推荐 Y：{{item.backend_rate_y}}%</div>
-          一级佣金 {{ item.commission_rate_level1 ?? item.commission_rate ?? 0 }}% / 二级佣金 {{ item.commission_rate_level2 || 0 }}%
+          <div>新客推荐佣金 {{ item.backend_rate_x ?? 0 }}% / 老客推荐佣金 {{ item.backend_rate_y ?? 0 }}%</div>
         </div>
       </div>
     </article>

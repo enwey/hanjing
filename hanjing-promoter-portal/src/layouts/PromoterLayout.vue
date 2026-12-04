@@ -23,7 +23,6 @@ const menuGroups = [
     title: '推广工作台',
     items: [
       { path: '/dashboard', label: '推广概览', icon: 'chart' },
-      { path: '/promoters', label: '我的团队', icon: 'team' },
       { path: '/patients', label: '我的患者', icon: 'patient' },
       { path: '/commissions', label: '我的佣金', icon: 'money' },
       { path: '/withdraws', label: '我的提现', icon: 'card' }
@@ -308,10 +307,6 @@ async function handleSavePassword() {
         <div class="dialog-field">
           <span>角色</span>
           <t-input :value="profileForm.role_name" readonly />
-        </div>
-        <div class="dialog-field">
-          <span>推广等级</span>
-          <t-input :value="profileForm.levelLabel" readonly />
         </div>
         <div class="dialog-field">
           <span>邀请码</span>

@@ -24,7 +24,7 @@ const filteredRows = computed(() => {
 })
 
 function yuan(value: number) {
-  return (Number(value || 0) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })
+  return (Number(value || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 async function loadData() {

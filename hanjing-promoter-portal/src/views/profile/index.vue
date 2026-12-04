@@ -82,10 +82,6 @@ onMounted(loadProfile)
         <input :value="form.role_name" readonly />
       </label>
       <label class="profile-field is-readonly">
-        <span>推广等级</span>
-        <input :value="form.levelLabel" readonly />
-      </label>
-      <label class="profile-field is-readonly">
         <span>邀请码</span>
         <input :value="form.inviteCode" readonly />
       </label>

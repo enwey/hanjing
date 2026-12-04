@@ -15,20 +15,21 @@ const statusOptions = [
 ]
 
 const filteredRows = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
   return rows.value.filter((item) => {
     const statusMatch = status.value === '全部' || item.status === status.value
-    const keywordMatch = !keyword.value || [
+    const keywordMatch = !kw || [
       item.promoter_name,
       item.patient_name,
       item.order_no,
       item.product_names
-    ].some((field) => String(field || '').includes(keyword.value))
+    ].some((field) => String(field || '').toLowerCase().includes(kw))
     return statusMatch && keywordMatch
   })
 })
 
 function yuan(value: number) {
-  return (Number(value || 0) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })
+  return (Number(value || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 function statusLabel(value: string) {
@@ -93,7 +94,7 @@ onMounted(loadData)
               <td>{{ item.product_names || '—' }}</td>
               <td>¥{{ yuan(item.order_amount) }}</td>
               <td style="font-weight:700;color:#1a9d5c;">+¥{{ yuan(item.commission_amount) }}</td>
-              <td>{{ item.commission_kind === 'referral_new' ? '无上级推荐 X' : item.commission_kind === 'referral_existing' ? '有上级推荐 Y' : item.commission_level === 2 ? '二级分销' : '一级分销' }}</td>
+              <td>{{ item.commission_kind === 'referral_new' ? '新客推荐' : item.commission_kind === 'referral_existing' ? '老客推荐' : '后台推荐佣金' }}</td>
               <td>{{ statusLabel(item.status || 'pending') }}</td>
             </tr>
             <tr v-if="filteredRows.length === 0">

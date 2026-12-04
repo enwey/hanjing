@@ -7,7 +7,7 @@ import { createRateLimiter } from '../runtime-safety.js';
 import { readCommissionLedger,settleCommissions,publicWithdrawAccount,withdrawStatus,getDistributionFeatureConfig } from '../distribution-ledger.js';
 import { promoterQr } from '../backend-promoter-admin.js';
 const app=createAsyncRouter(),dummy=hashPassword('unavailable-promoter-credential');
-const identity=row=>({id:String(row.id),nickname:row.nickname,phone:decryptPII(row.contact_phone)||'',login_name:row.login_name,role_name:'推广员',role_code:'promoter',level:row.level,levelLabel:{silver:'银牌',gold:'金牌',diamond:'钻石'}[row.level]||'推广员',inviteCode:row.invite_code,avatar_url:row.avatar_url||'',hasPassword:true,createdAt:row.created_at});
+const identity=row=>({id:String(row.id),nickname:row.nickname,phone:decryptPII(row.contact_phone)||'',login_name:row.login_name,role_name:'推广员',role_code:'promoter',level:'',levelLabel:'推广员',inviteCode:row.invite_code,avatar_url:row.avatar_url||'',hasPassword:true,createdAt:row.created_at});
 const needsReconciliation=(row,ledger)=>Number(row.total_commission)!==ledger.total||Number(row.available_commission)!==ledger.available||Number(row.withdrawn_amount)!==ledger.withdrawn;
 app.post('/api/promoter/login',createRateLimiter({limit:process.env.NODE_ENV==='production'?15:100,windowMs:15*60*1000}),async(req,res)=>{
   const login=String(req.body.account||req.body.phone||'').trim(),password=String(req.body.password||'');
@@ -34,16 +34,25 @@ app.put('/api/promoter/password',async(req,res)=>{
 });
 const commissions=id=>query(`SELECT c.*,o.order_no,d.nickname AS promoter_name,c.buyer_name AS patient_name,
   (SELECT GROUP_CONCAT(product_name SEPARATOR '、') FROM order_items WHERE order_id=o.id) AS product_names
-  FROM distribution_orders c JOIN orders o ON o.id=c.order_id JOIN distributors d ON d.id=c.distributor_id WHERE c.distributor_id=? ORDER BY c.id DESC`,[id]);
+  FROM distribution_orders c JOIN orders o ON o.id=c.order_id JOIN distributors d ON d.id=c.distributor_id WHERE c.distributor_id=? AND c.commission_kind IN ('referral_new','referral_existing') ORDER BY c.id DESC`,[id]);
 app.get('/api/promoter/commissions',async(req,res)=>{await settleCommissions(null,req.user.promoter_id);res.json({code:200,data:await commissions(req.user.promoter_id)})});
 app.get('/api/promoter/qr',async(req,res)=>res.json({code:200,data:await promoterQr(req.user.promoter_id)}));
 app.get('/api/promoter/dashboard',async(req,res)=>{
   const id=req.user.promoter_id;await settleCommissions(null,id);
   const row=await context(req),ledger=await transaction(conn=>readCommissionLedger(conn,id,null));
   const teams=await query('SELECT level,COUNT(*) AS n FROM distribution_relationships WHERE parent_distributor_id=? GROUP BY level',[id]);
-  const orders=await get(`SELECT COUNT(*) AS n,COALESCE(SUM(pay_amount),0) AS total FROM orders WHERE id IN(SELECT order_id FROM distribution_orders WHERE distributor_id=? AND status!='refunded')`,[id]);
+  const orders=await get(`SELECT COUNT(*) AS n,COALESCE(SUM(pay_amount),0) AS total FROM orders WHERE id IN(SELECT order_id FROM distribution_orders WHERE distributor_id=? AND status!='refunded' AND commission_kind IN ('referral_new','referral_existing'))`,[id]);
+  const referralPatients=await get(`SELECT COUNT(DISTINCT COALESCE(patient_id,user_id)) AS patient_count,COUNT(*) AS appointment_count FROM appointments WHERE referral_promoter_id=?`,[id]);
+  const referralStats=await get(`SELECT
+    COALESCE(SUM(CASE WHEN status!='refunded' THEN commission_amount ELSE 0 END),0) AS total_commission,
+    COALESCE(SUM(CASE WHEN status='settled' THEN commission_amount ELSE 0 END),0) AS settled_commission,
+    COALESCE(SUM(CASE WHEN status='pending' THEN commission_amount ELSE 0 END),0) AS frozen_commission,
+    COUNT(DISTINCT CASE WHEN status!='refunded' AND commission_kind='referral_new' THEN order_id END) AS referral_new_count,
+    COUNT(DISTINCT CASE WHEN status!='refunded' AND commission_kind='referral_existing' THEN order_id END) AS referral_existing_count
+    FROM distribution_orders WHERE distributor_id=? AND commission_kind IN ('referral_new','referral_existing')`,[id]);
   const l1=Number(teams.find(x=>x.level===1)?.n||0),l2=Number(teams.find(x=>x.level===2)?.n||0);
-  res.json({code:200,data:{promoter:identity(row),summary:{teamCount:l1,teamLevel2Count:l2,totalInvites:l1+l2,totalOrders:orders.n,totalSales:orders.total,availableCommission:Math.max(0,ledger.available),totalCommission:ledger.total,withdrawnAmount:ledger.withdrawn,frozenCommission:ledger.frozen,pendingWithdrawAmount:ledger.reserved,reconciliationRequired:needsReconciliation(row,ledger)},recentCommissions:(await commissions(id)).slice(0,10)}});
+  const settledCommission=Number(referralStats?.settled_commission||0);
+  res.json({code:200,data:{promoter:identity(row),summary:{teamCount:l1,teamLevel2Count:l2,totalInvites:l1+l2,referredPatientCount:Number(referralPatients?.patient_count||0),referredAppointmentCount:Number(referralPatients?.appointment_count||0),referralNewCount:Number(referralStats?.referral_new_count||0),referralExistingCount:Number(referralStats?.referral_existing_count||0),totalOrders:orders.n,totalSales:orders.total,availableCommission:Math.max(0,settledCommission-ledger.withdrawn-ledger.reserved),totalCommission:Number(referralStats?.total_commission||0),withdrawnAmount:ledger.withdrawn,frozenCommission:Number(referralStats?.frozen_commission||0),pendingWithdrawAmount:ledger.reserved,reconciliationRequired:needsReconciliation(row,ledger)},recentCommissions:(await commissions(id)).slice(0,10)}});
 });
 app.get('/api/promoter/team',async(req,res)=>{
   const search=String(req.query.search||'').trim().toLowerCase();
@@ -71,13 +80,14 @@ const mask=value=>{const s=decryptPII(value)||'';return s.length>=7?s.slice(0,3)
 // Referral accounts see appointment conversion and patient detail.
 app.get('/api/promoter/patients',async(req,res)=>{
   const list=await query(`SELECT a.id,a.appointment_no,a.appointment_date,a.appointment_time,a.status,p.name AS patient_name,
+    p.phone AS patient_phone,u.phone AS user_phone,
     a.user_id,a.patient_id,(SELECT COUNT(*) FROM orders o WHERE o.appointment_id=a.id AND o.pay_at IS NOT NULL
       AND o.status IN ('paid','processing','shipping','shipped','delivered','completed')
       AND o.type <> 'appointment_deposit'
       AND o.total_amount > COALESCE(JSON_EXTRACT(o.cashier_context,'$.appointment_fees.consult_fee') + 0,0)
         + COALESCE(JSON_EXTRACT(o.cashier_context,'$.appointment_fees.deposit_amount') + 0,0)) AS order_count
-    FROM appointments a JOIN patients p ON p.id=a.patient_id WHERE a.referral_promoter_id=? ORDER BY a.id DESC`,[req.user.promoter_id]);
-  res.json({code:200,data:{list:list.map(r=>({...r,id:String(r.id),patient_id:String(r.patient_id),name:r.patient_name,patientName:r.patient_name,progressCode:r.order_count?'purchased':'appointed',progressLabel:r.order_count?'已成单':'已预约',orderCount:r.order_count,appointmentCount:1})),total:list.length}});
+    FROM appointments a JOIN patients p ON p.id=a.patient_id LEFT JOIN users u ON u.id=COALESCE(p.user_id,a.user_id) WHERE a.referral_promoter_id=? ORDER BY a.id DESC`,[req.user.promoter_id]);
+  res.json({code:200,data:{list:list.map(r=>({...r,id:String(r.id),patient_id:String(r.patient_id),name:r.patient_name,patientName:r.patient_name,phone:mask(r.patient_phone)||mask(r.user_phone),progressCode:r.order_count?'purchased':'appointed',progressLabel:r.order_count?'已成单':'已预约',orderCount:r.order_count,appointmentCount:1})),total:list.length}});
 });
 app.get('/api/promoter/patients/:id',async(req,res)=>{
   const promoterId=req.user.promoter_id;
@@ -225,7 +235,7 @@ app.get('/api/promoter/patients/:id',async(req,res)=>{
       });
     }
 
-    patient.phone=mask(patient.phone);
+    patient.phone=mask(patient.phone)||mask(patient.user_phone);
     patient.user_phone=mask(patient.user_phone);
 
     res.json({
@@ -255,7 +265,7 @@ app.get('/api/promoter/patients/:id',async(req,res)=>{
     res.status(500).json({code:500,message:'获取患者详情失败'});
   }
 });
-app.get('/api/promoter/products',async(_req,res)=>res.json({code:200,data:await query("SELECT id,name,description,image_url,price,stock,commission_rate_level1,commission_rate_level2,backend_referral_enabled,backend_rate_x,backend_rate_y FROM products WHERE status='on' AND deleted_at IS NULL AND (is_distribution=1 OR backend_referral_enabled=1)")}));
+app.get('/api/promoter/products',async(_req,res)=>res.json({code:200,data:await query("SELECT id,name,description,image_url,price,stock,backend_referral_enabled,backend_rate_x,backend_rate_y FROM products WHERE status='on' AND deleted_at IS NULL AND backend_referral_enabled=1")}));
 app.get('/api/promoter/withdraws',async(req,res)=>{const rows=await query('SELECT * FROM withdraw_records WHERE distributor_id=? ORDER BY id DESC',[req.user.promoter_id]);res.json({code:200,data:rows.map(r=>({id:String(r.id),amount:r.amount,fee:r.fee,actualAmount:r.actual_amount,status:withdrawStatus(r.status),accountInfo:publicWithdrawAccount(r.account_info),createdAt:r.created_at,completedAt:r.completed_at}))})});
 app.post('/api/promoter/withdraws',async(req,res)=>{
   const config=await getDistributionFeatureConfig(),amount=Number(req.body.amount),account=String(req.body.account||'').trim();
