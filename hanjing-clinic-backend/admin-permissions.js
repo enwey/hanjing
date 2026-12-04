@@ -19,7 +19,9 @@ export function requiredAdminPermissions(method, route, context = {}) {
   if (path === 'after-sales/options/cases') return ['after_sales:add'];
   if (path === 'after-sales/options/technicians') return ['after_sales:view','after_sales:add','after_sales:edit'];
   if (path === 'patients/registration-stores') return ['patient:add'];
-  if (path === 'patients/options/followers') return ['patient:view','medical_record:view','medical_record:followup'];
+  if (path === 'patients/options/followers') return ['patient:view','patient_followup:view','medical_record:view','medical_record:followup'];
+  if (path === 'patients/follow-up-board') return ['patient_followup:view'];
+  if (path === 'patients/follow-up-assign') return ['patient_followup:assign'];
   if (path === 'appointments/options/products') return ['medical_record:view'];
   if (['orders/options/products','orders/options/patients','orders/cashier-stores'].includes(path)) return ['order:add','order:charge','order:view'];
   if (path === 'content/options/products') return ['content:add','content:edit','live:add','live:edit'];
@@ -50,7 +52,7 @@ export function requiredAdminPermissions(method, route, context = {}) {
   }
   if (/^patients\/[^/]+\/phone$/.test(path)) return ['patient:phone:view'];
   if (/^patients\/[^/]+\/bind-promoter$/.test(path)) return ['patient:bind_promoter'];
-  if (/^patients\/[^/]+\/crm-records$/.test(path)) return [read ? 'patient:view' : 'patient:crm'];
+  if (/^patients\/[^/]+\/crm-records$/.test(path)) return read ? ['patient:view','patient_followup:view'] : ['patient:crm','patient_followup:crm'];
   if (/^patients\/[^/]+\/(medical-records|treatment|follow-ups|sleep-diagnostics)/.test(path) || /^assessments/.test(path)) {
     if (read) return ['medical_record:view'];
     return [/attachments/.test(path) ? 'medical_record:attachment' : /follow-ups/.test(path) ? 'medical_record:followup' : /adjustments/.test(path) ? 'medical_record:adjustment' : /treatment/.test(path) ? 'medical_record:treatment' : 'medical_record:edit'];

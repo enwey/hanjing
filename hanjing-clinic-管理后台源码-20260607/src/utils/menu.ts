@@ -3,12 +3,12 @@ export interface MenuItem { path: string; label: string; icon: string; permissio
 export function getMenuGroups(activeCount = 0, withdrawCount = 0): Array<{ title: string; items: MenuItem[] }> {
   const groups = [
     { title: '概览', modules: ['dashboard'] },
-    { title: '业务管理', modules: ['appointment','queue','workbench','patient','doctor','store','order','fulfillment','after_sales'] },
+    { title: '业务管理', modules: ['appointment','queue','workbench','patient','patient_followup','doctor','store','order','fulfillment','after_sales'] },
     { title: '分销管理', modules: ['distribution','promoter','withdraw','product','product_category'] },
     { title: '内容', modules: ['content','content_category','live','banner'] },
     { title: '系统', modules: ['settings','wechat_notification','member','role','audit_log','mini_log','database'] }
   ]
-  const icons: Record<string,string> = { dashboard:'📊',appointment:'📅',queue:'📣',workbench:'🩺',patient:'🧑‍⚕️',doctor:'👨‍⚕️',store:'🏥',order:'📦',fulfillment:'🧰',after_sales:'🛠️',distribution:'💰',promoter:'👥',withdraw:'💳',product:'🛍️',product_category:'🏷️',content:'📝',content_category:'🏷️',live:'video',banner:'🎨',settings:'⚙️',wechat_notification:'bell',member:'team',role:'🔐',audit_log:'📋',mini_log:'📱',database:'🗄️' }
+  const icons: Record<string,string> = { dashboard:'📊',appointment:'📅',queue:'📣',workbench:'🩺',patient:'🧑‍⚕️',patient_followup:'📋',doctor:'👨‍⚕️',store:'🏥',order:'📦',fulfillment:'🧰',after_sales:'🛠️',distribution:'💰',promoter:'👥',withdraw:'💳',product:'🛍️',product_category:'🏷️',content:'📝',content_category:'🏷️',live:'video',banner:'🎨',settings:'⚙️',wechat_notification:'bell',member:'team',role:'🔐',audit_log:'📋',mini_log:'📱',database:'🗄️' }
   return groups.map(group => ({title:group.title,items:group.modules.filter(module => catalog.some(entry => entry.module === module)).map(module => {
     const entry = catalog.find(g => g.module === module)!
     const count = module === 'appointment' ? activeCount : module === 'withdraw' ? withdrawCount : 0

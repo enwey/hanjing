@@ -7,7 +7,7 @@ import { formatShanghaiDateTime, formatShanghaiDateOnly } from '@/utils/dateTime
 import { appointmentTimeline } from '@/utils/appointmentTimeline'
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { MessagePlugin, QRCode } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { createCheckoutLifecycle, type CheckoutAttempt } from '@/utils/checkoutLifecycle'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
@@ -1135,7 +1135,7 @@ function handleViewProfile() {
             <div class="invoice-payment-footer">
               <div class="invoice-payment-copy"><strong>微信扫码支付</strong><span>等待用户完成支付</span></div>
               <div class="invoice-payment-qr">
-                <img :src="nativePayInfo.qrCodeImageUrl" alt="微信扫码支付二维码">
+                <QRCode v-if="nativePayInfo.codeUrl" :value="nativePayInfo.codeUrl" :size="200" type="svg" aria-label="微信扫码支付二维码" />
                 <span>请使用微信扫码支付</span>
               </div>
             </div>

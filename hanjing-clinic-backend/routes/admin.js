@@ -10,7 +10,7 @@ import { readDistributionTrends } from '../distribution-trends.js';
 import { installTemporaryRuntimeCleanup } from '../temporary-runtime-cleanup/index.js';
 import { recordReschedule, parseRescheduleHistory } from '../appointment-reschedule-history.js';
 import { nextAppointmentNumber } from '../appointment-number.js';
-import { readScopedPromoters, promoterReadScope, commissionReadScope, relationReadScope, withdrawalReadScope } from '../distribution-read-scope.js';
+import { readScopedPromoters, promoterReadScope, commissionReadScope, relationReadScope, withdrawalReadScope, wholeWalletScope } from '../distribution-read-scope.js';
 import { appointmentReadScope, patientReadScope, orderReadScope, dataStoreScope, medicalReadScope, treatmentReadScope, followupReadScope, doctorReadScope, storeReadScope, userReadScope, auditReadScope } from '../data-read-scope.js';
 import { attachDataScope, validateDataScope, parseDataScope, personalScope } from '../data-scope.js';
 import { dashboardScope, dashboardAppointmentScope, dashboardOrderScope } from '../dashboard-scope.js';
@@ -36,7 +36,7 @@ import { readPatientActivity } from '../patient-activity.js';
 import express from 'express';
 import { createAsyncRouter } from '../async-router.js';
 import jwt from 'jsonwebtoken';
-import { publicWithdrawAccount, withdrawStatus, businessError } from '../distribution-ledger.js';
+import { publicWithdrawAccount, withdrawStatus, businessError, settleCommissions, readCommissionLedger } from '../distribution-ledger.js';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -2276,6 +2276,167 @@ app.post('/api/admin/patients/:id/crm-records', authenticateToken, async (req, r
     console.error(error);
     await logAdminAction(req.user.id, 'create_crm_record', 'patient', id, { stage }, req.ip || null, 'fail', error.message || '添加跟进记录失败');
     res.status(500).json({ code: 500, message: '添加跟进记录失败' });
+  }
+});
+
+// Patient follow-up board (assigned & unassigned) without altering /api/admin/patients
+app.get('/api/admin/patients/follow-up-board', authenticateToken, async (req, res) => {
+  try {
+    const scope = patientReadScope(req.user, 'p');
+    const tab = req.query.tab === 'unassigned' ? 'unassigned' : 'assigned';
+    const onlyMine = req.query.only_mine === '1' || req.query.only_mine === 'true';
+    const followerIdFilter = req.query.follower_id ? Number(req.query.follower_id) : null;
+    const keyword = String(req.query.keyword || '').trim();
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(req.query.pageSize, 10) || 20));
+
+    const latestFollowerIdExpr = `(SELECT r.follower_id FROM patient_crm_records r WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1)`;
+    const baseWhere = [`(${scope.sql})`];
+    const baseParams = [...scope.params];
+
+    if (keyword) {
+      const hashes = phoneLookupHashes(keyword);
+      const phoneClause = hashes.length
+        ? ` OR p.phone_hash IN (${hashes.map(() => '?').join(',')}) OR u.phone_hash IN (${hashes.map(() => '?').join(',')})`
+        : '';
+      baseWhere.push(`(p.name LIKE ? OR p.patient_no LIKE ? OR u.nickname LIKE ?${phoneClause})`);
+      baseParams.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`, ...hashes, ...hashes);
+    }
+
+    const baseWhereSql = baseWhere.join(' AND ');
+    const tabWhere = [...baseWhere];
+    const tabParams = [...baseParams];
+
+    if (tab === 'unassigned') {
+      tabWhere.push(`${latestFollowerIdExpr} IS NULL`);
+    } else {
+      tabWhere.push(`${latestFollowerIdExpr} IS NOT NULL`);
+      if (onlyMine) {
+        tabWhere.push(`${latestFollowerIdExpr} = ?`);
+        tabParams.push(Number(req.user.id) || 0);
+      } else if (Number.isInteger(followerIdFilter) && followerIdFilter > 0) {
+        tabWhere.push(`${latestFollowerIdExpr} = ?`);
+        tabParams.push(followerIdFilter);
+      }
+    }
+
+    const tabWhereSql = tabWhere.join(' AND ');
+    const [statsRow, countRow, rows] = await Promise.all([
+      get(
+        `SELECT
+           SUM(CASE WHEN ${latestFollowerIdExpr} IS NOT NULL THEN 1 ELSE 0 END) AS assigned_count,
+           SUM(CASE WHEN ${latestFollowerIdExpr} IS NULL THEN 1 ELSE 0 END) AS unassigned_count,
+           SUM(CASE WHEN ${latestFollowerIdExpr} = ? THEN 1 ELSE 0 END) AS my_assigned_count
+         FROM patients p
+         JOIN users u ON p.user_id = u.id
+         WHERE ${baseWhereSql}`,
+        [Number(req.user.id) || 0, ...baseParams]
+      ),
+      get(
+        `SELECT COUNT(*) AS total
+         FROM patients p
+         JOIN users u ON p.user_id = u.id
+         WHERE ${tabWhereSql}`,
+        tabParams
+      ),
+      query(
+        `SELECT p.id, p.user_id, p.name, p.patient_no, p.gender, p.age, p.phone, p.created_at,
+                u.nickname AS user_nickname, u.avatar_url AS user_avatar, u.phone AS user_phone,
+                ${latestFollowerIdExpr} AS follower_id,
+                (SELECT au.name FROM patient_crm_records r JOIN admin_users au ON au.id = r.follower_id WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1) AS follower_name,
+                (SELECT r.stage FROM patient_crm_records r WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1) AS crm_stage,
+                (SELECT r.content FROM patient_crm_records r WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1) AS last_follow_content,
+                (SELECT r.created_at FROM patient_crm_records r WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1) AS last_follow_at,
+                (SELECT COUNT(*) FROM follow_up_tasks ft WHERE ft.patient_id = p.id AND ft.status <> 'completed') AS pending_task_count
+         FROM patients p
+         JOIN users u ON p.user_id = u.id
+         WHERE ${tabWhereSql}
+         ORDER BY COALESCE((SELECT r.created_at FROM patient_crm_records r WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1), p.created_at) DESC, p.id DESC
+         LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+        tabParams
+      )
+    ]);
+
+    const list = rows.map(item => ({
+      ...item,
+      phone: formatAdminPhone(item.phone) || formatAdminPhone(item.user_phone),
+      user_phone: formatAdminPhone(item.user_phone),
+      pending_task_count: Number(item.pending_task_count || 0),
+    }));
+
+    const total = Number(countRow?.total || 0);
+    res.json({
+      code: 200,
+      data: {
+        list,
+        pagination: {
+          total,
+          page,
+          pageSize,
+          totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        },
+        stats: {
+          assignedCount: Number(statsRow?.assigned_count || 0),
+          unassignedCount: Number(statsRow?.unassigned_count || 0),
+          myAssignedCount: Number(statsRow?.my_assigned_count || 0),
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Get follow-up board failed:', error);
+    res.status(500).json({ code: 500, message: '获取患者跟进列表失败' });
+  }
+});
+
+app.post('/api/admin/patients/follow-up-assign', authenticateToken, async (req, res) => {
+  const rawIds = Array.isArray(req.body?.patientIds) ? req.body.patientIds : [];
+  const followerId = Number(req.body?.follower_id);
+  const stage = String(req.body?.stage || '').trim().slice(0, 50) || '已分配跟进';
+  const content = String(req.body?.content || '').trim().slice(0, 500) || '运营后台分配跟进人';
+
+  const patientIds = [...new Set(rawIds.map(Number).filter(id => Number.isInteger(id) && id > 0))];
+  if (!patientIds.length) {
+    return res.status(400).json({ code: 400, message: '请至少选择一位患者' });
+  }
+  const follower = await getActiveFollower(followerId);
+  if (!follower) {
+    return res.status(400).json({ code: 400, message: '跟进人不存在或已停用' });
+  }
+
+  try {
+    const scope = patientReadScope(req.user, 'p');
+    const placeholders = patientIds.map(() => '?').join(',');
+    const visible = await query(
+      `SELECT p.id FROM patients p WHERE p.id IN (${placeholders}) AND (${scope.sql})`,
+      [...patientIds, ...scope.params]
+    );
+    if (visible.length !== patientIds.length) {
+      return res.status(403).json({ code: 403, message: '包含无权操作或不存在的患者' });
+    }
+
+    await transaction(async (conn) => {
+      for (const patientId of patientIds) {
+        await conn.execute(
+          'INSERT INTO patient_crm_records (patient_id, follower_id, content, stage) VALUES (?, ?, ?, ?)',
+          [patientId, follower.id, content, stage]
+        );
+      }
+    });
+
+    await logAdminAction(req.user.id, 'assign_patient_follower', 'patient', null, {
+      patientIds,
+      follower_id: follower.id,
+      follower_name: follower.name,
+    }).catch(() => {});
+
+    res.json({
+      code: 200,
+      message: `已为 ${patientIds.length} 位患者分配跟进人「${follower.name}」`,
+      data: { count: patientIds.length, follower_id: follower.id, follower_name: follower.name }
+    });
+  } catch (error) {
+    console.error('Assign patient follower failed:', error);
+    res.status(500).json({ code: 500, message: '分配跟进人失败' });
   }
 });
 
@@ -5942,6 +6103,141 @@ app.put('/api/admin/distribution/withdraws/:id/paid', authenticateToken, async (
   }
 });
 
+app.get('/api/admin/distribution/withdraws/manual/candidates', authenticateToken, async (req, res) => {
+  if (!requireWithdrawalAdmin(req, res)) return;
+  try {
+    await settleCommissions(null, null);
+    const promoters = await readScopedPromoters(req.user);
+    const candidates = promoters
+      .filter(d => d.complete_wallet && d.status === 'active' && Number(d.available_commission || 0) > 0)
+      .map(d => ({
+        id: String(d.id),
+        nickname: d.nickname || '推广员',
+        source_type: d.source_type || 'mini_program',
+        phone: formatAdminPhone(d.user_phone) || '',
+        level: d.level || '',
+        available_commission: Number(d.available_commission || 0),
+        total_commission: Number(d.total_commission || 0),
+        withdrawn_amount: Number(d.withdrawn_amount || 0)
+      }));
+    res.json({ code: 200, data: candidates });
+  } catch (error) {
+    console.error('Load manual withdraw candidates failed:', error);
+    res.status(500).json({ code: 500, message: '获取可提现推广员列表失败' });
+  }
+});
+
+app.post('/api/admin/distribution/withdraws/manual', authenticateToken, async (req, res) => {
+  if (!requireWithdrawalAdmin(req, res)) return;
+  const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+  const mode = req.body?.mode === 'paid' ? 'paid' : 'pending';
+  const remark = String(req.body?.remark || '').trim().slice(0, 500) || (mode === 'paid' ? '官方手动提现（直接通过并打款）' : '官方手动提现（待审核）');
+
+  if (!rawItems.length) {
+    return res.status(400).json({ code: 400, message: '请至少选择一位推广员' });
+  }
+  if (mode === 'paid' && !hasAdminPermission(req.user, ['withdraw:paid'])) {
+    return res.status(403).json({ code: 403, message: '直接通过并打款需要打款权限' });
+  }
+
+  const seenIds = new Set();
+  const normalizedItems = [];
+  for (const item of rawItems) {
+    const distributorId = Number(item?.distributorId);
+    const amount = Number(item?.amount);
+    if (!Number.isInteger(distributorId) || distributorId <= 0) {
+      return res.status(400).json({ code: 400, message: '推广员参数无效' });
+    }
+    if (seenIds.has(distributorId)) {
+      return res.status(400).json({ code: 400, message: '存在重复选择的推广员' });
+    }
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      return res.status(400).json({ code: 400, message: '提现金额必须大于 0' });
+    }
+    seenIds.add(distributorId);
+    normalizedItems.push({ distributorId, amount });
+  }
+
+  try {
+    await settleCommissions(null, null);
+    const walletScope = wholeWalletScope(req.user, 'd');
+    const summary = await transaction(async (conn) => {
+      const createdIds = [];
+      let totalAmount = 0;
+      const batchStamp = Date.now();
+      for (const { distributorId, amount } of normalizedItems) {
+        const [[distributor]] = await conn.execute(
+          `SELECT * FROM distributors d WHERE d.id = ? AND ${walletScope.sql} FOR UPDATE`,
+          [distributorId, ...walletScope.params]
+        );
+        if (!distributor) {
+          throw businessError(`推广员 #${distributorId} 不存在或无权操作`, 404);
+        }
+        const ledger = await readCommissionLedger(conn, distributor.id, distributor.user_id || null);
+        if (
+          Number(distributor.total_commission) !== ledger.total ||
+          Number(distributor.available_commission) !== ledger.available ||
+          Number(distributor.withdrawn_amount) !== ledger.withdrawn
+        ) {
+          throw businessError(`推广员「${distributor.nickname || distributor.id}」佣金账务待核对，暂不可手动提现`, 409);
+        }
+        if (amount > ledger.available) {
+          throw businessError(`推广员「${distributor.nickname || distributor.id}」可提现余额不足`, 400);
+        }
+
+        const accountInfo = JSON.stringify({
+          method: 'manual',
+          methodLabel: '官方手动提现',
+          label: '官方手动提现',
+          operatorId: req.user.id,
+          remark
+        });
+
+        let insertResult;
+        if (mode === 'paid') {
+          const payoutRef = `MANUAL_${batchStamp}_${distributor.id}`;
+          [insertResult] = await conn.execute(
+            `INSERT INTO withdraw_records (user_id, distributor_id, amount, fee, actual_amount, status, account_info, remark, payout_reference, reviewed_at, completed_at)
+             VALUES (?, ?, ?, 0, ?, 'paid', ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+            [distributor.user_id || null, distributor.id, amount, amount, accountInfo, remark, payoutRef]
+          );
+          await conn.execute(
+            'UPDATE distributors SET available_commission = available_commission - ?, withdrawn_amount = withdrawn_amount + ? WHERE id = ?',
+            [amount, amount, distributor.id]
+          );
+        } else {
+          [insertResult] = await conn.execute(
+            `INSERT INTO withdraw_records (user_id, distributor_id, amount, fee, actual_amount, status, account_info, remark)
+             VALUES (?, ?, ?, 0, ?, 'pending', ?, ?)`,
+            [distributor.user_id || null, distributor.id, amount, amount, accountInfo, remark]
+          );
+          await conn.execute(
+            'UPDATE distributors SET available_commission = available_commission - ? WHERE id = ?',
+            [amount, distributor.id]
+          );
+        }
+        createdIds.push(insertResult.insertId);
+        totalAmount += amount;
+      }
+      return { count: createdIds.length, totalAmount, mode, recordIds: createdIds };
+    });
+
+    await logAdminAction(req.user.id, 'manual_batch_withdraw', 'withdraw', null, summary)
+      .catch(error => console.warn('[Manual Batch Withdraw] Audit log failed:', error.message || error));
+
+    res.json({
+      code: 200,
+      message: mode === 'paid'
+        ? `已完成 ${summary.count} 位推广员的手动提现并直接通过打款`
+        : `已为 ${summary.count} 位推广员提交手动提现（待审核）`,
+      data: summary
+    });
+  } catch (error) {
+    const code = error.statusCode || 500;
+    res.status(code).json({ code, message: code === 500 ? '手动提现失败' : error.message });
+  }
+});
+
 // Leaderboard
 app.get('/api/admin/distribution/leaderboard', authenticateToken, async (req,res) => {
   const list=(await readScopedPromoters(req.user)).sort((a,b)=>b.total_commission-a.total_commission || Number(a.id)-Number(b.id)).slice(0,5)
@@ -7642,8 +7938,7 @@ app.post('/api/admin/pay/native', authenticateToken, async (req, res) => {
         orderId: order.id,
         orderNo: order.order_no,
         payAmount: order.pay_amount,
-        codeUrl: result.code_url,
-        qrCodeImageUrl: `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(result.code_url)}`
+        codeUrl: result.code_url
       }
     });
   } catch (error) {

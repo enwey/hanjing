@@ -17,7 +17,7 @@ interface WithdrawApply {
   actualAmount: number;
   reviewedAt?: string;
   completedAt?: string;
-  method: 'wechat' | 'bank';
+  method: 'wechat' | 'bank' | 'manual';
   account: string;
   bankName?: string;
   time: string;
@@ -56,9 +56,9 @@ async function fetchWithdraws() {
         actualAmount: Number(item.actual_amount) / 100,
         reviewedAt: item.reviewed_at,
         completedAt: item.completed_at,
-        method: account.method === 'bank' ? 'bank' : 'wechat',
+        method: account.method === 'bank' ? 'bank' : account.method === 'manual' ? 'manual' : 'wechat',
         bankName: account.bankName || '',
-        account: account.accountNo || account.label || '',
+        account: account.accountNo || account.label || account.methodLabel || '',
         time: item.created_at,
         status: item.status,
         wechatPayoutState: item.wechat_payout_state,
@@ -100,7 +100,7 @@ async function openAccount(record: WithdrawApply) {
 async function openPaid(record: WithdrawApply) {
   try {
     transferAccount.value = null
-    if (hasPermission('withdraw:account')) {
+    if (record.method === 'bank' && hasPermission('withdraw:account')) {
       const result = await request.get(`/api/admin/distribution/withdraws/${record.id}/account`)
       transferAccount.value = result.data
     }
@@ -108,6 +108,216 @@ async function openPaid(record: WithdrawApply) {
     transferReference.value = ''
     paidVisible.value = true
   } catch {}
+}
+
+/* ---- 手动批量提现 ---- */
+interface ManualCandidate {
+  id: string;
+  nickname: string;
+  source_type: string;
+  phone: string;
+  level: string;
+  available_commission: number;
+  total_commission: number;
+  withdrawn_amount: number;
+  withdrawYuan: number;
+}
+const manualVisible = ref(false)
+const manualLoading = ref(false)
+const manualSubmitting = ref(false)
+const manualSearch = ref('')
+const manualCandidates = ref<ManualCandidate[]>([])
+const manualSelectedIds = ref<string[]>([])
+const manualRemark = ref('')
+const manualResult = ref<{
+  count: number;
+  totalYuan: number;
+  mode: 'pending' | 'paid';
+  remark: string;
+  items: Array<{
+    id: string;
+    nickname: string;
+    source_type: string;
+    phone: string;
+    available_commission: number;
+    withdrawYuan: number;
+  }>;
+} | null>(null)
+
+const filteredManualCandidates = computed(() => {
+  const kw = manualSearch.value.trim().toLowerCase()
+  if (!kw) return manualCandidates.value
+  return manualCandidates.value.filter(item =>
+    item.nickname.toLowerCase().includes(kw) ||
+    item.phone.toLowerCase().includes(kw) ||
+    item.id.includes(kw)
+  )
+})
+
+const manualSelectedItems = computed(() =>
+  manualCandidates.value.filter(item => manualSelectedIds.value.includes(item.id))
+)
+
+const manualTotalYuan = computed(() =>
+  manualSelectedItems.value.reduce((sum, item) => sum + Math.max(0, Number(item.withdrawYuan || 0)), 0)
+)
+
+const isAllManualSelected = computed(() =>
+  filteredManualCandidates.value.length > 0 &&
+  filteredManualCandidates.value.every(item => manualSelectedIds.value.includes(item.id))
+)
+
+function toggleManualSelectAll(e: Event) {
+  const checked = (e.target as HTMLInputElement).checked
+  const visibleIds = filteredManualCandidates.value.map(item => item.id)
+  if (checked) {
+    manualSelectedIds.value = Array.from(new Set([...manualSelectedIds.value, ...visibleIds]))
+  } else {
+    manualSelectedIds.value = manualSelectedIds.value.filter(id => !visibleIds.includes(id))
+  }
+}
+
+function toggleManualSelect(id: string) {
+  if (manualSelectedIds.value.includes(id)) {
+    manualSelectedIds.value = manualSelectedIds.value.filter(k => k !== id)
+  } else {
+    manualSelectedIds.value.push(id)
+  }
+}
+
+async function openManualWithdraw() {
+  manualVisible.value = true
+  manualSearch.value = ''
+  manualSelectedIds.value = []
+  manualRemark.value = ''
+  manualResult.value = null
+  manualLoading.value = true
+  try {
+    const res: any = await request.get('/api/admin/distribution/withdraws/manual/candidates')
+    if (res?.code === 200 && Array.isArray(res.data)) {
+      manualCandidates.value = res.data.map((item: any) => ({
+        ...item,
+        withdrawYuan: Number((Number(item.available_commission || 0) / 100).toFixed(2))
+      }))
+    } else {
+      manualCandidates.value = []
+    }
+  } catch (err: any) {
+    manualCandidates.value = []
+    MessagePlugin.error(err?.response?.data?.message || '获取可提现推广员失败')
+  } finally {
+    manualLoading.value = false
+  }
+}
+
+async function exportManualExcel() {
+  const result = manualResult.value
+  if (!result || result.items.length === 0) {
+    MessagePlugin.warning('暂无可导出的提现明细')
+    return
+  }
+  const { default: ExcelJS } = await import('exceljs')
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet('手动提现明细')
+  sheet.columns = [
+    { header: '推广员ID', key: 'id', width: 12 },
+    { header: '推广员姓名', key: 'nickname', width: 20 },
+    { header: '推广员类型', key: 'sourceLabel', width: 16 },
+    { header: '手机号', key: 'phone', width: 16 },
+    { header: '提现前可提现余额（元）', key: 'availableYuan', width: 22 },
+    { header: '本次手动提现金额（元）', key: 'withdrawYuan', width: 22 },
+    { header: '处理结果', key: 'modeLabel', width: 18 },
+    { header: '备注', key: 'remark', width: 28 },
+  ]
+  const modeLabel = result.mode === 'paid' ? '直接通过并打款' : '待审核'
+  const remarkText = result.remark || `官方手动提现（${modeLabel}）`
+  for (const item of result.items) {
+    sheet.addRow({
+      id: item.id,
+      nickname: item.nickname,
+      sourceLabel: item.source_type === 'backend' ? '后台推广员' : '小程序推广员',
+      phone: item.phone || '—',
+      availableYuan: Number((item.available_commission / 100).toFixed(2)),
+      withdrawYuan: Number(Number(item.withdrawYuan || 0).toFixed(2)),
+      modeLabel,
+      remark: remarkText,
+    })
+  }
+  sheet.addRow({
+    id: '合计',
+    nickname: `共 ${result.count} 人`,
+    sourceLabel: '',
+    phone: '',
+    availableYuan: '',
+    withdrawYuan: Number(result.totalYuan.toFixed(2)),
+    modeLabel: '',
+    remark: '',
+  })
+  const buffer = await workbook.xlsx.writeBuffer()
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `官方手动提现明细-${getShanghaiTodayString()}.xlsx`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+  MessagePlugin.success('手动提现明细表已导出')
+}
+
+async function submitManualWithdraw(mode: 'pending' | 'paid') {
+  if (manualSubmitting.value) return
+  if (manualSelectedItems.value.length === 0) {
+    MessagePlugin.warning('请至少选择一位可提现推广员')
+    return
+  }
+  const items: Array<{ distributorId: number; amount: number }> = []
+  const snapshotItems: NonNullable<typeof manualResult.value>['items'] = []
+  let totalYuan = 0
+  for (const row of manualSelectedItems.value) {
+    const cents = Math.round(Number(row.withdrawYuan || 0) * 100)
+    if (!Number.isFinite(cents) || cents <= 0) {
+      MessagePlugin.warning(`推广员「${row.nickname}」的提现金额必须大于 0`)
+      return
+    }
+    if (cents > row.available_commission) {
+      MessagePlugin.warning(`推广员「${row.nickname}」本次提现金额不能超过可提现余额`)
+      return
+    }
+    items.push({ distributorId: Number(row.id), amount: cents })
+    snapshotItems.push({
+      id: row.id,
+      nickname: row.nickname,
+      source_type: row.source_type,
+      phone: row.phone,
+      available_commission: row.available_commission,
+      withdrawYuan: Number((cents / 100).toFixed(2)),
+    })
+    totalYuan += cents / 100
+  }
+  manualSubmitting.value = true
+  try {
+    const remark = manualRemark.value.trim()
+    const res: any = await request.post('/api/admin/distribution/withdraws/manual', {
+      items,
+      mode,
+      remark,
+    })
+    MessagePlugin.success(res?.message || '手动提现成功')
+    manualResult.value = {
+      count: snapshotItems.length,
+      totalYuan: Number(totalYuan.toFixed(2)),
+      mode,
+      remark,
+      items: snapshotItems,
+    }
+    await fetchWithdraws()
+  } catch (err: any) {
+    MessagePlugin.error(err?.response?.data?.message || '手动提现失败')
+  } finally {
+    manualSubmitting.value = false
+  }
 }
 async function confirmPaid() {
   if (!selectedRecord.value || !transferReference.value.trim()) return
@@ -325,7 +535,7 @@ function handleExport() {
     escapeCsv(row.name),
     escapeCsv(row.phone),
     escapeCsv(`¥${row.amount.toFixed(2)}`),
-    escapeCsv(row.method === 'wechat' ? '微信支付' : '银行卡'),
+    escapeCsv(row.method === 'wechat' ? '微信支付' : row.method === 'manual' ? '官方手动提现' : '银行卡'),
     escapeCsv(row.account),
     escapeCsv(row.time),
     escapeCsv(payoutLabel(row) || (row.status === 'paid' ? '已打款' : row.status === 'approved' ? '待打款' : row.status === 'rejected' ? '已驳回' : '待审核')),
@@ -370,6 +580,9 @@ function formatAccount(row: WithdrawApply) {
   if (row.method === 'wechat') {
     return row.name
   }
+  if (row.method === 'manual') {
+    return '无需银行卡信息'
+  }
   const bank = row.bankName || '银行卡'
   const acc = row.account
   const last4 = acc.substring(acc.length - 4)
@@ -399,6 +612,12 @@ watch(operationColumnWidth, () => {
         <div class="page-title-sub">审核推广员提现申请</div>
       </div>
       <div style="display: flex; gap: 8px; align-items: center;">
+        <button v-permission="'withdraw:audit'"
+          class="btn btn-primary"
+          @click="openManualWithdraw"
+        >
+          手动提现
+        </button>
         <button v-permission="'withdraw:audit'"
           class="btn btn-success"
           @click="handleBatchApprove"
@@ -540,7 +759,7 @@ watch(operationColumnWidth, () => {
               <td style="font-weight: 700; color: #16A34A;">¥{{ row.actualAmount.toFixed(2) }}</td>
               <td>
                 <div style="font-size: 12px;">
-                  <div style="font-weight: 500; color: #374151;">{{ row.method === 'wechat' ? '微信零钱' : '银行卡' }}</div>
+                  <div style="font-weight: 500; color: #374151;">{{ row.method === 'wechat' ? '微信零钱' : row.method === 'manual' ? '官方手动提现' : '银行卡' }}</div>
                   <div style="color: #9CA3AF;">{{ formatAccount(row) }}</div>
                 </div>
               </td>
@@ -556,8 +775,8 @@ watch(operationColumnWidth, () => {
                       <span class="status-tag" :class="row.status === 'paid' ? 'green' : row.status === 'rejected' ? 'red' : 'gray'">{{ payoutLabel(row) }}</span>
                     </t-tooltip>
                   </template>
-                  <template v-else-if="row.status === 'approved' && row.method === 'bank'">
-                    <button v-permission="'withdraw:account'" class="btn btn-xs btn-outline" @click="openAccount(row)">收款账户</button>
+                  <template v-else-if="row.status === 'approved' && (row.method === 'bank' || row.method === 'manual')">
+                    <button v-if="row.method === 'bank'" v-permission="'withdraw:account'" class="btn btn-xs btn-outline" @click="openAccount(row)">收款账户</button>
                     <button v-permission="'withdraw:paid'" class="btn btn-xs btn-outline" @click="openPaid(row)">登记打款</button>
                   </template>
                   <template v-else-if="row.status === 'paid'">
@@ -638,6 +857,145 @@ watch(operationColumnWidth, () => {
         />
       </div>
     </t-dialog>
+    <!-- Manual Batch Withdraw Dialog -->
+    <t-dialog
+      v-model:visible="manualVisible"
+      header="官方手动提现"
+      width="860px"
+      :footer="false"
+    >
+      <div v-if="manualResult" class="manual-result-body">
+        <div class="manual-result-summary">
+          <div class="manual-result-title">
+            {{ manualResult.mode === 'paid' ? '手动提现已直接通过并打款' : '手动提现已提交为待审核' }}
+          </div>
+          <div class="manual-summary-bar" style="margin-top: 12px;">
+            <div class="manual-summary-stat">
+              <span>提现人数</span>
+              <strong>{{ manualResult.count }} 人</strong>
+            </div>
+            <div class="manual-summary-stat manual-summary-stat--highlight">
+              <span>本次提现总额</span>
+              <strong>¥{{ manualResult.totalYuan.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</strong>
+            </div>
+          </div>
+        </div>
+        <div class="manual-footer" style="justify-content: flex-end;">
+          <button type="button" class="btn btn-outline" @click="exportManualExcel">
+            导出表格 (.xlsx)
+          </button>
+          <button type="button" class="btn btn-primary" @click="manualVisible = false">
+            完成
+          </button>
+        </div>
+      </div>
+
+      <div v-else class="manual-withdraw-body">
+        <div class="manual-summary-bar">
+          <div class="manual-summary-stat">
+            <span>已选推广员</span>
+            <strong>{{ manualSelectedItems.length }} 人</strong>
+          </div>
+          <div class="manual-summary-stat manual-summary-stat--highlight">
+            <span>本次提现总额</span>
+            <strong>¥{{ manualTotalYuan.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</strong>
+          </div>
+        </div>
+
+        <div class="manual-toolbar">
+          <t-input
+            v-model="manualSearch"
+            placeholder="搜索推广员姓名 / 手机号 / ID"
+            clearable
+            style="width: 260px;"
+          />
+          <t-input
+            v-model="manualRemark"
+            placeholder="备注（可选）"
+            :maxlength="200"
+            style="flex: 1;"
+          />
+        </div>
+
+        <div class="manual-table-wrap">
+          <t-loading :loading="manualLoading">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width: 44px; text-align: center;">
+                    <input type="checkbox" :checked="isAllManualSelected" @change="toggleManualSelectAll">
+                  </th>
+                  <th>推广员</th>
+                  <th>类型</th>
+                  <th>手机号</th>
+                  <th>可提现余额</th>
+                  <th style="width: 170px;">本次提现金额（元）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in filteredManualCandidates" :key="item.id">
+                  <td style="text-align: center;">
+                    <input
+                      type="checkbox"
+                      :checked="manualSelectedIds.includes(item.id)"
+                      @change="toggleManualSelect(item.id)"
+                    >
+                  </td>
+                  <td>
+                    <div style="font-weight: 600; color: #1F2937;">{{ item.nickname }}</div>
+                    <div style="font-size: 11px; color: #9CA3AF;">ID: {{ item.id }}</div>
+                  </td>
+                  <td>
+                    <span class="status-tag" :class="item.source_type === 'backend' ? 'blue' : 'gray'">
+                      {{ item.source_type === 'backend' ? '后台推广员' : '小程序推广员' }}
+                    </span>
+                  </td>
+                  <td>{{ item.phone || '—' }}</td>
+                  <td style="font-weight: 600; color: #16A34A;">¥{{ (item.available_commission / 100).toFixed(2) }}</td>
+                  <td>
+                    <t-input-number
+                      v-model="item.withdrawYuan"
+                      size="small"
+                      :min="0.01"
+                      :max="Number((item.available_commission / 100).toFixed(2))"
+                      :decimal-places="2"
+                      theme="normal"
+                      style="width: 140px;"
+                    />
+                  </td>
+                </tr>
+                <tr v-if="!manualLoading && filteredManualCandidates.length === 0">
+                  <td colspan="6" style="text-align: center; color: #9CA3AF; padding: 32px 0;">
+                    暂无可提现余额大于 0 的推广员
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </t-loading>
+        </div>
+
+        <div class="manual-footer" style="justify-content: flex-end;">
+          <button type="button" class="btn btn-outline" @click="manualVisible = false">取消</button>
+          <button
+            type="button"
+            class="btn btn-outline"
+            :disabled="manualSubmitting || manualSelectedItems.length === 0"
+            @click="submitManualWithdraw('pending')"
+          >
+            {{ manualSubmitting ? '提交中...' : '提交为待审核' }}
+          </button>
+          <button
+            v-if="hasPermission('withdraw:paid')"
+            type="button"
+            class="btn btn-primary"
+            :disabled="manualSubmitting || manualSelectedItems.length === 0"
+            @click="submitManualWithdraw('paid')"
+          >
+            {{ manualSubmitting ? '提交中...' : '直接通过提现' }}
+          </button>
+        </div>
+      </div>
+    </t-dialog>
   </div>
 </template>
 
@@ -683,6 +1041,77 @@ watch(operationColumnWidth, () => {
 .btn-outline:hover {
   border-color: #BCCFFF;
   color: #3B6BF5;
+}
+.btn-primary {
+  background: #3B6BF5;
+  color: #fff;
+}
+.btn-primary:hover:not(:disabled) {
+  background: #2554DB;
+}
+.btn-primary:disabled {
+  background: #93C5FD;
+  color: #fff;
+  cursor: not-allowed;
+}
+.manual-withdraw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.manual-summary-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+}
+.manual-result-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.manual-result-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #16A34A;
+}
+.manual-summary-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.manual-summary-stat span {
+  font-size: 12px;
+  color: #64748B;
+}
+.manual-summary-stat strong {
+  font-size: 20px;
+  font-weight: 700;
+  color: #0F172A;
+}
+.manual-summary-stat--highlight strong {
+  color: #2563EB;
+}
+.manual-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.manual-table-wrap {
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+}
+.manual-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 6px;
 }
 .btn-success {
   background: #16A34A;

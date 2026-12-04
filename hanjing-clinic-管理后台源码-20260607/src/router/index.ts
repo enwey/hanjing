@@ -69,6 +69,12 @@ const router = createRouter({
           meta: { title: '患者管理' }
         },
         {
+          path: 'patient-followups',
+          name: 'patient-followups',
+          component: () => import('@/views/patient/followups.vue'),
+          meta: { title: '患者跟进' }
+        },
+        {
           path: 'patient/detail/:id',
           name: 'patient-detail',
           component: () => import('@/views/patient/detail.vue'),

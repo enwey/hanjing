@@ -143,6 +143,25 @@
     ]
   },
   {
+    "module": "patient_followup",
+    "label": "患者跟进",
+    "path": "/patient-followups",
+    "actions": [
+      {
+        "code": "patient_followup:view",
+        "label": "查看跟进列表"
+      },
+      {
+        "code": "patient_followup:assign",
+        "label": "分配跟进人"
+      },
+      {
+        "code": "patient_followup:crm",
+        "label": "写跟进"
+      }
+    ]
+  },
+  {
     "module": "medical_record",
     "label": "诊疗病历",
     "path": "",

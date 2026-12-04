@@ -5,7 +5,7 @@ import AppointmentTerminalDialog from '@/components/AppointmentTerminalDialog.vu
 import AppointmentChargeDialog from '@/components/AppointmentChargeDialog.vue'
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { MessagePlugin, QRCode } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { createCheckoutLifecycle, type CheckoutAttempt } from '@/utils/checkoutLifecycle'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
@@ -1157,7 +1157,7 @@ async function submitCheckout() {
               <span>{{ payWaiting ? '等待用户完成支付' : '支付状态待确认' }}</span>
             </div>
             <div class="invoice-payment-qr">
-              <img :src="nativePayInfo.qrCodeImageUrl" alt="微信扫码支付二维码">
+              <QRCode v-if="nativePayInfo.codeUrl" :value="nativePayInfo.codeUrl" :size="200" type="svg" aria-label="微信扫码支付二维码" />
               <span>请使用微信扫码支付</span>
             </div>
           </div>

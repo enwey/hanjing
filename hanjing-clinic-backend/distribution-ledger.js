@@ -137,7 +137,7 @@ export async function confirmWithdrawalPaid(id, reference) {
     if (!record || record.status !== 'approved') throw businessError('只有审核通过且尚未打款的记录可以确认', 409);
     let account;
     try { account = JSON.parse(record.account_info); } catch {}
-    if (account?.method !== 'bank') throw businessError('此处仅可登记实际完成的银行转账', 503);
+    if (!['bank', 'manual'].includes(account?.method)) throw businessError('此处仅可登记实际完成的银行转账或手动打款', 503);
     await conn.execute(
       "UPDATE withdraw_records SET status = 'paid', payout_reference = ?, completed_at = CURRENT_TIMESTAMP WHERE id = ?",
       [receipt, id]

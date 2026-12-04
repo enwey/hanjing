@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { MessagePlugin, QRCode } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { createNativePay, submitMicropay, getAdminPayStatus, cancelAdminPayOrder } from '@/utils/wechatCashier'
 
@@ -52,7 +52,7 @@ function continuePayment() {
   return perform(async () => {
     if (props.order.pay_method === 'wechat_native') {
       const result = await createNativePay(props.order.id)
-      qr.value = result.qrCodeImageUrl || ''
+      qr.value = result.codeUrl || result.qrCodeImageUrl || ''
       if (result.paid) await refreshPayment()
     } else {
       if (!/^\d{18}$/.test(authCode.value.trim())) throw new Error('请输入18位微信付款码')
@@ -124,7 +124,7 @@ function handleWechatRefund() {
       <div>订单号：{{ order.order_no }}</div>
       <div>应付：¥{{ (Number(order.pay_amount) / 100).toFixed(2) }}</div>
       <label v-if="order.pay_method === 'wechat_micropay'">微信付款码<input v-model="authCode" aria-label="微信付款码" inputmode="numeric" autocomplete="off" maxlength="18" :disabled="busy"></label>
-      <img v-if="qr" :src="qr" alt="原订单支付二维码" class="payment-qr">
+      <QRCode v-if="qr" :value="qr" :size="200" type="svg" class="payment-qr" aria-label="原订单支付二维码" />
       <p v-if="error" class="payment-error" role="alert">{{ error }}</p>
       <div class="payment-actions">
         <t-button theme="primary" :loading="busy" @click="continuePayment">{{ order.pay_method === 'wechat_native' ? '获取原单二维码' : '提交付款码' }}</t-button>

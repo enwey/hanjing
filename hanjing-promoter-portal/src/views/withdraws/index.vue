@@ -6,9 +6,19 @@ import { formatShanghaiDateTime } from '@/utils/dateTime'
 
 const status = ref('全部')
 const rows = ref<any[]>([])
+const summary = ref({
+  availableCommission: 0,
+  pendingWithdrawAmount: 0,
+  withdrawnAmount: 0,
+  frozenCommission: 0,
+})
 const applyVisible = ref(false)
 const submitting = ref(false)
 const form = ref({amount:0,bankName:'',accountName:'',account:''})
+
+function fillAllAvailable() {
+  form.value.amount = Number((Number(summary.value.availableCommission || 0) / 100).toFixed(2))
+}
 async function submitWithdrawal() {
   if (submitting.value) return
   submitting.value = true
@@ -45,8 +55,19 @@ function statusLabel(value: string) {
 
 async function loadData() {
   try {
-    const res: any = await request.get('/api/promoter/withdraws')
-    rows.value = res.data || []
+    const [withdrawRes, dashboardRes]: any[] = await Promise.all([
+      request.get('/api/promoter/withdraws'),
+      request.get('/api/promoter/dashboard').catch(() => null),
+    ])
+    rows.value = withdrawRes.data || []
+    if (dashboardRes?.data?.summary) {
+      summary.value = {
+        availableCommission: Number(dashboardRes.data.summary.availableCommission || 0),
+        pendingWithdrawAmount: Number(dashboardRes.data.summary.pendingWithdrawAmount || 0),
+        withdrawnAmount: Number(dashboardRes.data.summary.withdrawnAmount || 0),
+        frozenCommission: Number(dashboardRes.data.summary.frozenCommission || 0),
+      }
+    }
   } catch (_error) {
     MessagePlugin.error('加载提现记录失败')
   }
@@ -58,6 +79,20 @@ onMounted(loadData)
 <template>
   <div class="page-container">
     <t-dialog v-model:visible="applyVisible" header="申请提现" :confirm-btn="{content:'提交申请',loading:submitting}" @confirm="submitWithdrawal">
+      <div class="dialog-balance-bar">
+        <div>
+          <span class="dialog-balance-label">当前可提现金额</span>
+          <strong class="dialog-balance-value">¥{{ yuan(summary.availableCommission) }}</strong>
+        </div>
+        <button
+          v-if="summary.availableCommission > 0"
+          type="button"
+          class="dialog-fill-btn"
+          @click="fillAllAvailable"
+        >
+          全部提现
+        </button>
+      </div>
       <t-form label-width="90px">
         <t-form-item label="金额（元）"><t-input-number v-model="form.amount" :min="0.01" :decimal-places="2" /></t-form-item>
         <t-form-item label="开户银行"><t-input v-model="form.bankName" :maxlength="100" /></t-form-item>
@@ -71,6 +106,25 @@ onMounted(loadData)
         <div class="page-title-sub">展示当前推广员本人历史提现记录与处理状态</div>
       </div>
       <t-button @click="applyVisible=true">申请提现</t-button>
+    </div>
+
+    <div class="withdraw-stats">
+      <div class="withdraw-stat withdraw-stat--highlight">
+        <span>可提现金额</span>
+        <strong>¥{{ yuan(summary.availableCommission) }}</strong>
+      </div>
+      <div class="withdraw-stat">
+        <span>提现处理中</span>
+        <strong>¥{{ yuan(summary.pendingWithdrawAmount) }}</strong>
+      </div>
+      <div class="withdraw-stat">
+        <span>累计已提现</span>
+        <strong>¥{{ yuan(summary.withdrawnAmount) }}</strong>
+      </div>
+      <div class="withdraw-stat">
+        <span>冻结佣金</span>
+        <strong>¥{{ yuan(summary.frozenCommission) }}</strong>
+      </div>
     </div>
 
     <section class="panel">
@@ -118,6 +172,75 @@ onMounted(loadData)
 </template>
 
 <style scoped>
+.withdraw-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.withdraw-stat {
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  padding: 18px 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.withdraw-stat span {
+  display: block;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.withdraw-stat strong {
+  display: block;
+  margin-top: 10px;
+  font-size: 24px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.withdraw-stat--highlight strong {
+  color: #1d4ed8;
+}
+
+.dialog-balance-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: #f0f7ff;
+  border: 1px solid #dbeafe;
+}
+
+.dialog-balance-label {
+  font-size: 13px;
+  color: #475569;
+  margin-right: 8px;
+}
+
+.dialog-balance-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1d4ed8;
+}
+
+.dialog-fill-btn {
+  border: 0;
+  background: transparent;
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.dialog-fill-btn:hover {
+  text-decoration: underline;
+}
+
 .panel {
   background: #fff;
   border-radius: 12px;
