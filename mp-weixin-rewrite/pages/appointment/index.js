@@ -25,10 +25,7 @@ function unwrapList(response) {
 }
 
 function isExpertPost(post) {
-  return (post.category === '专家' && post.role !== 'patient')
-    || post.role === 'doctor'
-    || post.role === 'expert'
-    || post.hasRelatedDoctor === true;
+  return post.hasRelatedDoctor === true;
 }
 
 function getCategoryClass(name) {

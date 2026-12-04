@@ -7890,11 +7890,12 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
       return res.json({ code: 0, message: 'success', data: { list: [], total: 0 } });
     }
     const relationships = await query(
-      `SELECT r.child_user_id, u.nickname, u.avatar_url, u.created_at as joined_at, d.level, d.id as distributor_id
+      `SELECT r.child_user_id, r.level as relation_level, u.nickname, u.avatar_url, u.created_at as joined_at, d.level, d.id as distributor_id
        FROM distribution_relationships r
        JOIN users u ON r.child_user_id = u.id
        LEFT JOIN distributors d ON u.id = d.user_id
-       WHERE r.parent_user_id = ?`,
+       WHERE r.parent_user_id = ?
+       ORDER BY r.level ASC, r.id DESC`,
       [parentUserId]
     );
 
@@ -7974,6 +7975,7 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
         nickname: rel.nickname,
         avatar: publicAvatar(rel.avatar_url),
         level: rel.level || 'member',
+        relationLevel: Number(rel.relation_level || 0),
         orderCount: orderCount,
         totalSales: totalSales,
         joinedAt: formatDate(rel.joined_at),

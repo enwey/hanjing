@@ -1,11 +1,11 @@
 const api = require('../../../api/index');
 const { formatChinaDate } = require('../../../common/utils/date-time');
+const { normalizeImageUrl } = require('../../../common/utils/image-url');
 
 const LEVEL_LABEL_MAP = {
   gold: '金牌',
   silver: '银牌',
   diamond: '钻石',
-  member: '成员',
 };
 
 function formatSalesAmountLabel(amountInCents) {
@@ -55,19 +55,27 @@ Page({
         api.getDistributorInfo(),
       ]);
       if (requestId !== this._loadRequestId) return;
-      const members = unwrapList(membersResponse).map((member) => ({
-        id: String(member.id || ''),
-        avatarText: (member.nickname || member.name || LEVEL_LABEL_MAP[member.level] || '成').slice(0, 1),
-        nickname: member.nickname || member.name || '',
-        orderCount: Number(member.orderCount || 0),
-        totalSalesAmount: Number(member.totalSales || 0),
-        levelLabel: LEVEL_LABEL_MAP[member.level] || '成员',
-        levelClass: member.level || 'member',
-        totalSalesLabel: formatSalesAmountLabel(member.totalSales || 0),
-        joinedAtText: formatChinaDate(member.joinedAt || ''),
-        statusLabel: member.statusText || '',
-        statusClass: member.statusClass || '',
-      }));
+      const members = unwrapList(membersResponse).map((member) => {
+        const relationLevel = Number(member.relationLevel || 0);
+        const levelLabel = LEVEL_LABEL_MAP[member.level] || '';
+        return {
+          id: String(member.id || ''),
+          avatar: normalizeImageUrl(member.avatar || member.avatarUrl || member.avatar_url),
+          avatarLoaded: false,
+          avatarText: (member.nickname || member.name || levelLabel || '友').slice(0, 1),
+          nickname: member.nickname || member.name || '',
+          orderCount: Number(member.orderCount || 0),
+          totalSalesAmount: Number(member.totalSales || 0),
+          relationLabel: relationLevel === 1 ? '一级' : relationLevel === 2 ? '二级' : '',
+          relationClass: relationLevel === 1 ? 'l1' : relationLevel === 2 ? 'l2' : '',
+          levelLabel,
+          levelClass: member.level || '',
+          totalSalesLabel: formatSalesAmountLabel(member.totalSales || 0),
+          joinedAtText: formatChinaDate(member.joinedAt || ''),
+          statusLabel: member.statusText || '',
+          statusClass: member.statusClass || '',
+        };
+      });
       const info = (infoResponse && infoResponse.data) || infoResponse || {};
       const totalSalesAmount = info.totalSales !== undefined && info.totalSales !== null
         ? Number(info.totalSales || 0)
@@ -94,5 +102,23 @@ Page({
       this.setData({ loading: false });
       wx.showToast({ title: (error && error.message) || '加载团队成员失败', icon: 'none' });
     }
+  },
+
+  handleAvatarLoad(event) {
+    const memberId = String(event.currentTarget.dataset.memberId || '');
+    if (!memberId) return;
+    const members = (this.data.members || []).map((item) =>
+      item.id === memberId ? Object.assign({}, item, { avatarLoaded: true }) : item
+    );
+    this.setData({ members });
+  },
+
+  handleAvatarError(event) {
+    const memberId = String(event.currentTarget.dataset.memberId || '');
+    if (!memberId) return;
+    const members = (this.data.members || []).map((item) =>
+      item.id === memberId ? Object.assign({}, item, { avatarLoaded: false, avatar: '' }) : item
+    );
+    this.setData({ members });
   },
 });

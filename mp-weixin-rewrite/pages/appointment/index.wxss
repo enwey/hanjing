@@ -27,6 +27,8 @@
 .post-author__role.role--doctor { background: #eef4ff; color: #3b6bf5; }
 .post-author__role.role--expert { background: #f5f3ff; color: #8b5cf6; }
 .post-author__role.role--patient { background: #f0fdf4; color: #1a9d5c; }
+.official-badge { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4rpx; padding: 2rpx 10rpx; border-radius: 8rpx; background: #eef4ff; color: #2a52d4; font-size: 22rpx; line-height: 30rpx; font-weight: 600; }
+.official-badge__icon { display: block; width: 22rpx; height: 22rpx; }
 .post-author__time { font-size: 22rpx; color: #9ca3af; display: block; margin-top: 4rpx; }
 .post-title { font-size: 32rpx; font-weight: 600; color: #1f2937; display: block; margin-bottom: 8rpx; line-height: 1.5; }
 .post-content { font-size: 26rpx; color: #4b5563; line-height: 1.75; display: block; margin-bottom: 12rpx; }

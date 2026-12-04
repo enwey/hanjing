@@ -35,16 +35,18 @@
         <view wx:for="{{members}}" wx:key="id" class="member-card">
           <view class="member-card__avatar">
             <image class="member-card__avatar-placeholder" src="/static/images/brand-logo-v20261105.png" mode="aspectFill"></image>
+            <image wx:if="{{item.avatar}}" class="member-card__avatar-image {{item.avatarLoaded ? 'member-card__avatar-image--loaded' : ''}}" src="{{item.avatar}}" mode="aspectFill" data-member-id="{{item.id}}" bindload="handleAvatarLoad" binderror="handleAvatarError"></image>
           </view>
           <view class="member-card__body">
             <view class="member-card__name-row">
               <text class="member-card__name">{{item.nickname}}</text>
+              <text wx:if="{{item.relationLabel}}" class="member-card__tier member-card__tier--{{item.relationClass}}">{{item.relationLabel}}</text>
               <text wx:if="{{item.statusLabel}}" class="member-card__status member-card__status--{{item.statusClass}}">{{item.statusLabel}}</text>
             </view>
             <text class="member-card__meta">{{item.orderCount}}单 · 加入{{item.joinedAtText}}</text>
           </view>
           <view class="member-card__aside">
-            <text class="member-card__level member-card__level--{{item.levelClass}}">{{item.levelLabel}}</text>
+            <text wx:if="{{item.levelLabel}}" class="member-card__level member-card__level--{{item.levelClass}}">{{item.levelLabel}}</text>
             <text class="member-card__sales">{{item.totalSalesLabel}}</text>
           </view>
         </view>
