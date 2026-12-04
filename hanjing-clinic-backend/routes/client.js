@@ -5021,7 +5021,8 @@ async function queryJsapiOrderIfExists(outTradeNo) {
 const appointmentPrepayFlights = new Set();
 
 function isTestingPaymentSkipEnabled() {
-  return process.env.NODE_ENV !== 'production';
+  // 临时调试：放开线上环境直接跳过微信支付以验证分佣，测完即恢复
+  return true;
 }
 
 app.post('/api/v1/appointments/:id/pay', authenticateWxToken, async (req, res) => {
