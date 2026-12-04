@@ -6308,11 +6308,44 @@ app.delete('/api/admin/content/live-rooms/:id', authenticateToken, async (req, r
 // Articles (健康科普)
 installCommunityReportRoutes(app, authenticateToken);
 
+async function resolveRelatedDoctor(relatedDoctorIdInput, relatedDoctorNameInput) {
+  if (relatedDoctorIdInput !== undefined) {
+    if (relatedDoctorIdInput === null || relatedDoctorIdInput === '' || Number(relatedDoctorIdInput) === 0) {
+      return { id: null, name: null };
+    }
+    const doctorId = Number(relatedDoctorIdInput);
+    if (!Number.isInteger(doctorId) || doctorId <= 0) {
+      throw Object.assign(new Error('关联医生参数不合法'), { statusCode: 400 });
+    }
+    const doctor = await get('SELECT id, name, title FROM doctors WHERE id = ?', [doctorId]);
+    if (!doctor) {
+      throw Object.assign(new Error('关联医生不存在'), { statusCode: 400 });
+    }
+    const displayName = doctor.title ? `${doctor.name} ${doctor.title}` : doctor.name;
+    return { id: doctor.id, name: displayName };
+  }
+  const normalizedName = String(relatedDoctorNameInput || '').trim();
+  if (!normalizedName) {
+    return { id: null, name: null };
+  }
+  const matched = await get(
+    `SELECT id, name, title FROM doctors
+     WHERE TRIM(name) = ?
+        OR TRIM(CONCAT_WS(' ', NULLIF(TRIM(name), ''), NULLIF(TRIM(title), ''))) = ?
+     LIMIT 1`,
+    [normalizedName, normalizedName]
+  );
+  if (matched) {
+    return { id: matched.id, name: matched.title ? `${matched.name} ${matched.title}` : matched.name };
+  }
+  return { id: null, name: normalizedName };
+}
+
 app.get('/api/admin/content/articles', authenticateToken, async (req, res) => {
   try {
     const list = await query(
       `SELECT p.id, p.title, p.summary, p.content, p.cover_url, p.tags,
-              p.related_product_name, p.related_doctor_name, p.publish_at, p.sort_weight,
+              p.related_product_name, p.related_doctor_name, p.related_doctor_id, p.publish_at, p.sort_weight,
               p.likes_count, p.comments_count, p.is_top, p.status, p.created_at,
               CASE WHEN p.user_role='admin' THEN '兴康明诊所' ELSE u.nickname END AS nickname, u.phone
        FROM community_posts p
@@ -6355,6 +6388,7 @@ app.post('/api/admin/content/articles', authenticateToken, async (req, res) => {
     tags = [],
     related_product_name,
     related_doctor_name,
+    related_doctor_id,
     publish_at,
     sort_weight,
     status = 'draft'
@@ -6373,7 +6407,7 @@ app.post('/api/admin/content/articles', authenticateToken, async (req, res) => {
       : [];
     const normalizedSummary = String(summary || '').trim() || null;
     const normalizedRelatedProduct = String(related_product_name || '').trim() || null;
-    const normalizedRelatedDoctor = String(related_doctor_name || '').trim() || null;
+    const resolvedDoctor = await resolveRelatedDoctor(related_doctor_id, related_doctor_name);
     const normalizedPublishAt = publish_at ? new Date(publish_at) : null;
     const publishAtValue = normalizedPublishAt && !Number.isNaN(normalizedPublishAt.getTime())
       ? normalizedPublishAt
@@ -6384,9 +6418,9 @@ app.post('/api/admin/content/articles', authenticateToken, async (req, res) => {
     const result = await run(
       `INSERT INTO community_posts (
         user_id, user_role, title, summary, content, cover_url, tags,
-        related_product_name, related_doctor_name, publish_at, sort_weight, status
+        related_product_name, related_doctor_name, related_doctor_id, publish_at, sort_weight, status
       )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         author.id,
         author.role,
@@ -6396,7 +6430,8 @@ app.post('/api/admin/content/articles', authenticateToken, async (req, res) => {
         cover_url || null,
         JSON.stringify(normalizedTags),
         normalizedRelatedProduct,
-        normalizedRelatedDoctor,
+        resolvedDoctor.name,
+        resolvedDoctor.id,
         publishAtValue,
         normalizedSortWeight,
         status
@@ -6423,6 +6458,7 @@ app.put('/api/admin/content/articles/:id', authenticateToken, async (req, res) =
     tags,
     related_product_name,
     related_doctor_name,
+    related_doctor_id,
     publish_at,
     sort_weight,
     status,
@@ -6469,9 +6505,12 @@ app.put('/api/admin/content/articles/:id', authenticateToken, async (req, res) =
     const resolvedRelatedProduct = hasField('related_product_name')
       ? (String(related_product_name || '').trim() || null)
       : (post.related_product_name || null);
-    const resolvedRelatedDoctor = hasField('related_doctor_name')
-      ? (String(related_doctor_name || '').trim() || null)
-      : (post.related_doctor_name || null);
+    const resolvedDoctor = (hasField('related_doctor_id') || hasField('related_doctor_name'))
+      ? await resolveRelatedDoctor(
+          hasField('related_doctor_id') ? related_doctor_id : undefined,
+          hasField('related_doctor_name') ? related_doctor_name : undefined
+        )
+      : { id: post.related_doctor_id ?? null, name: post.related_doctor_name || null };
     const resolvedSortWeight = hasField('sort_weight')
       ? (Number.isFinite(Number(sort_weight)) ? Number(sort_weight) : 100)
       : Number(post.sort_weight ?? 100);
@@ -6487,6 +6526,7 @@ app.put('/api/admin/content/articles/:id', authenticateToken, async (req, res) =
            tags = ?,
            related_product_name = ?,
            related_doctor_name = ?,
+           related_doctor_id = ?,
            publish_at = ?,
            sort_weight = ?,
            status = ?,
@@ -6501,7 +6541,8 @@ app.put('/api/admin/content/articles/:id', authenticateToken, async (req, res) =
         resolvedCoverUrl,
         resolvedTags,
         resolvedRelatedProduct,
-        resolvedRelatedDoctor,
+        resolvedDoctor.name,
+        resolvedDoctor.id,
         publishAtValue,
         resolvedSortWeight,
         resolvedStatus,

@@ -61,7 +61,7 @@ async function fetchArticle() {
       editorHtml.value = data.content || ''
       coverUrl.value = data.cover_url || ''
       relatedProduct.value = data.related_product_name || ''
-      relatedDoctor.value = data.related_doctor_name || ''
+      relatedDoctor.value = data.related_doctor_id ? String(data.related_doctor_id) : ''
       sortWeight.value = Number(data.sort_weight ?? 100)
       
       let tagList: string[] = []
@@ -110,7 +110,7 @@ function buildPayload(status: string) {
     tags: list,
     cover_url: normalizeTextInput(coverUrl.value),
     related_product_name: normalizeTextInput(relatedProduct.value),
-    related_doctor_name: normalizeTextInput(relatedDoctor.value),
+    related_doctor_id: relatedDoctor.value ? Number(relatedDoctor.value) : null,
     sort_weight: Number.isFinite(Number(sortWeight.value)) ? Number(sortWeight.value) : 100,
     status
   }
@@ -193,10 +193,10 @@ async function fetchDoctors() {
     const res: any = await request.get('/api/admin/doctors')
     if (res.code === 200 && Array.isArray(res.data)) {
       doctorOptions.value = res.data
-        .filter((item: any) => String(item.name || '').trim())
+        .filter((item: any) => item.id && String(item.name || '').trim())
         .map((item: any) => ({
           label: item.title ? `${item.name} ${item.title}` : item.name,
-          value: item.title ? `${item.name} ${item.title}` : item.name
+          value: String(item.id)
         }))
     }
   } catch (error) {

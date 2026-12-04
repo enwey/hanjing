@@ -1624,6 +1624,7 @@ export const initDB = async () => {
       tags JSON,
       related_product_name VARCHAR(255),
       related_doctor_name VARCHAR(255),
+      related_doctor_id INT DEFAULT NULL,
       publish_at DATETIME NULL,
       sort_weight INT DEFAULT 100,
       likes_count INT DEFAULT 0,
@@ -1654,6 +1655,25 @@ export const initDB = async () => {
     await query(`ALTER TABLE community_posts ADD COLUMN related_doctor_name VARCHAR(255) DEFAULT NULL AFTER related_product_name;`);
   } catch (err) {
     // Ignore error if column already exists
+  }
+  try {
+    await query(`ALTER TABLE community_posts ADD COLUMN related_doctor_id INT DEFAULT NULL AFTER related_doctor_name;`);
+  } catch (err) {
+    // Ignore error if column already exists
+  }
+  try {
+    await query(`
+      UPDATE community_posts p
+      JOIN doctors d
+        ON TRIM(d.name) = TRIM(p.related_doctor_name)
+        OR TRIM(CONCAT_WS(' ', NULLIF(TRIM(d.name), ''), NULLIF(TRIM(d.title), ''))) = TRIM(p.related_doctor_name)
+      SET p.related_doctor_id = d.id
+      WHERE p.related_doctor_id IS NULL
+        AND p.related_doctor_name IS NOT NULL
+        AND TRIM(p.related_doctor_name) <> '';
+    `);
+  } catch (err) {
+    // Ignore backfill error
   }
   try {
     await query(`ALTER TABLE community_posts ADD COLUMN publish_at DATETIME DEFAULT NULL AFTER related_doctor_name;`);
