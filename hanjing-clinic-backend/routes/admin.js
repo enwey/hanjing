@@ -106,6 +106,48 @@ const formatAdminPhone = (phone, showFull = false) => {
   return showFull ? decrypted : maskPhone(decrypted);
 };
 
+async function buildPatientPhoneSearchClause(searchText, { patientAlias = 'p', userAlias = 'u', includeUserPhone = true, scope = { sql: '1=1', params: [] } } = {}) {
+  const raw = String(searchText || '').trim();
+  if (!raw) return { sql: '1=1', params: [] };
+  const digits = raw.replace(/[\s-]/g, '');
+  const clauses = [];
+  const params = [];
+  if (digits.length === 11 && /^\d{11}$/.test(digits)) {
+    const encrypted = encryptPII(digits);
+    clauses.push(`${patientAlias}.phone = ?`);
+    params.push(encrypted);
+    if (includeUserPhone) {
+      clauses.push(`${userAlias}.phone = ?`);
+      params.push(encrypted);
+    }
+  }
+  if (/^\d{3,11}$/.test(digits)) {
+    const rows = await query(
+      `SELECT ${patientAlias}.id, ${patientAlias}.phone${includeUserPhone ? `, ${userAlias}.phone AS user_phone` : ''}
+       FROM patients ${patientAlias}
+       ${includeUserPhone ? `LEFT JOIN users ${userAlias} ON ${patientAlias}.user_id = ${userAlias}.id` : ''}
+       WHERE ${scope.sql}`,
+      scope.params
+    );
+    const matchedIds = rows
+      .filter(r => decryptPII(r.phone || '').includes(digits) || (includeUserPhone && decryptPII(r.user_phone || '').includes(digits)))
+      .map(r => r.id);
+    if (matchedIds.length > 0) {
+      clauses.push(`${patientAlias}.id IN (${matchedIds.map(() => '?').join(',')})`);
+      params.push(...matchedIds);
+    }
+  } else {
+    const like = `%${raw}%`;
+    clauses.push(`(${patientAlias}.phone NOT LIKE 'det:%' AND ${patientAlias}.phone LIKE ?)`);
+    params.push(like);
+    if (includeUserPhone) {
+      clauses.push(`(${userAlias}.phone NOT LIKE 'det:%' AND ${userAlias}.phone LIKE ?)`);
+      params.push(like);
+    }
+  }
+  return { sql: clauses.length ? `(${clauses.join(' OR ')})` : '1=0', params };
+}
+
 const normalizeAppointmentType = (type) => {
   const value = String(type || 'first').trim();
   return APPOINTMENT_TYPES.has(value) ? value : null;
@@ -1225,7 +1267,8 @@ app.get('/api/admin/orders/options/patients', authenticateToken, async (req, res
   const scope = patientReadScope(req.user, 'p');
   const search = String(req.query.search || '').trim();
   if (!search) return res.json({ code: 200, data: [] });
-  const rows = await query(`SELECT p.id, p.name, p.phone FROM patients p WHERE ${scope.sql} AND (p.name LIKE ? OR p.phone LIKE ?) ORDER BY p.id DESC LIMIT 30`, [...scope.params, '%' + search + '%', '%' + search + '%']);
+  const phoneClause = await buildPatientPhoneSearchClause(search, { includeUserPhone: false, scope });
+  const rows = await query(`SELECT p.id, p.name, p.phone FROM patients p WHERE ${scope.sql} AND (p.name LIKE ? OR ${phoneClause.sql}) ORDER BY p.id DESC LIMIT 30`, [...scope.params, '%' + search + '%', ...phoneClause.params]);
   res.json({ code: 200, data: rows.map(p => ({ ...p, phone: formatAdminPhone(p.phone || '') })) });
 });
 
@@ -1286,10 +1329,11 @@ app.get('/api/admin/appointments', authenticateToken, async (req, res) => {
     baseParams.push(req.query.doctor_name);
   }
 
+  const apptPhoneClause = search ? await buildPatientPhoneSearchClause(String(search).trim(), { includeUserPhone: false }) : null;
   if (search) {
-    baseWhere += ` AND (p.name LIKE ? OR p.phone LIKE ? OR a.doctor_name LIKE ? OR a.appointment_no LIKE ? OR a.referral_code LIKE ? OR EXISTS (SELECT 1 FROM distributors d WHERE d.id = a.referral_promoter_id AND (d.nickname LIKE ? OR d.invite_code LIKE ?)))`;
+    baseWhere += ` AND (p.name LIKE ? OR ${apptPhoneClause.sql} OR a.doctor_name LIKE ? OR a.appointment_no LIKE ? OR a.referral_code LIKE ? OR EXISTS (SELECT 1 FROM distributors d WHERE d.id = a.referral_promoter_id AND (d.nickname LIKE ? OR d.invite_code LIKE ?)))`;
     const searchParam = `%${search}%`;
-    baseParams.push(searchParam, searchParam, searchParam, searchParam, searchParam, searchParam, searchParam);
+    baseParams.push(searchParam, ...apptPhoneClause.params, searchParam, searchParam, searchParam, searchParam, searchParam);
   }
 
   const scope = appointmentReadScope(req.user, 'a');
@@ -1348,9 +1392,9 @@ app.get('/api/admin/appointments', authenticateToken, async (req, res) => {
       if (req.query.store_name) { todayWhere += ` AND a.store_name = ?`; todayParams.push(req.query.store_name); }
       if (req.query.doctor_name) { todayWhere += ` AND a.doctor_name = ?`; todayParams.push(req.query.doctor_name); }
       if (search) {
-        todayWhere += ` AND (p.name LIKE ? OR p.phone LIKE ? OR a.doctor_name LIKE ? OR a.appointment_no LIKE ? OR a.referral_code LIKE ? OR EXISTS (SELECT 1 FROM distributors d WHERE d.id = a.referral_promoter_id AND (d.nickname LIKE ? OR d.invite_code LIKE ?)))`;
+        todayWhere += ` AND (p.name LIKE ? OR ${apptPhoneClause.sql} OR a.doctor_name LIKE ? OR a.appointment_no LIKE ? OR a.referral_code LIKE ? OR EXISTS (SELECT 1 FROM distributors d WHERE d.id = a.referral_promoter_id AND (d.nickname LIKE ? OR d.invite_code LIKE ?)))`;
         const searchParam = `%${search}%`;
-        todayParams.push(searchParam, searchParam, searchParam, searchParam, searchParam, searchParam, searchParam);
+        todayParams.push(searchParam, ...apptPhoneClause.params, searchParam, searchParam, searchParam, searchParam, searchParam);
       }
       const todayScope = appointmentReadScope(req.user, 'a');
       todayWhere += ` AND ${todayScope.sql}`;
@@ -1969,17 +2013,14 @@ app.get('/api/admin/patients', authenticateToken, async (req, res) => {
   let whereClause = '';
   const params = [];
 
+  const scope = patientReadScope(req.user, 'p');
   const searchText = typeof search === 'string' ? search.trim() : '';
   if (searchText) {
-    // Mini-program phone numbers are encrypted; keep legacy plaintext and account contact searches.
-    whereClause += ` AND (p.name LIKE ? OR (p.phone NOT LIKE 'det:%' AND p.phone LIKE ?)
-      OR (u.phone NOT LIKE 'det:%' AND u.phone LIKE ?) OR p.phone = ? OR u.phone = ?)`;
-    const searchParam = `%${searchText}%`;
-    const encryptedPhone = encryptPII(searchText);
-    params.push(searchParam, searchParam, searchParam, encryptedPhone, encryptedPhone);
+    const phoneClause = await buildPatientPhoneSearchClause(searchText, { scope });
+    whereClause += ` AND (p.name LIKE ? OR ${phoneClause.sql})`;
+    params.push(`%${searchText}%`, ...phoneClause.params);
   }
 
-  const scope = patientReadScope(req.user, 'p');
   whereClause += ` AND ${scope.sql}`;
   params.push(...scope.params);
 
@@ -2569,6 +2610,9 @@ app.get('/api/admin/patients/:id', authenticateToken, async (req, res) => {
 
     patient.phone = formatAdminPhone(patient.phone);
     patient.user_phone = formatAdminPhone(patient.user_phone);
+    if (patient.referrer_name && String(patient.referrer_name).startsWith('det:')) {
+      patient.referrer_name = formatAdminPhone(patient.referrer_name);
+    }
 
     // Fetch family members with their latest ESS and Snore results
     const familyMembers = await query(
@@ -2683,6 +2727,7 @@ app.get('/api/admin/patients/:id/orders', authenticateToken, async (req, res) =>
     });
 
     for (const order of list) {
+      order.buyer_phone = formatAdminPhone(order.buyer_phone);
       order.items = orderItemsMap[order.id] || [];
       try {
         order.shipping_address = typeof order.shipping_address === 'string' ? JSON.parse(order.shipping_address) : order.shipping_address;
@@ -4953,6 +4998,7 @@ app.get('/api/admin/orders', authenticateToken, async (req, res) => {
           }];
         }
       }
+      order.buyer_phone = formatAdminPhone(order.buyer_phone);
       order.items = items;
       order.commissions = commissionsMap[order.id] || [];
       order.commission_total = order.commissions.reduce((sum, commission) => {
@@ -4998,7 +5044,7 @@ app.get('/api/admin/orders/refunds', authenticateToken, async (req, res) => {
           id: order.id,
           refundNo: order.wechat_refund_no || `申请-${order.id}`,
           orderNo: order.order_no,
-          patient: addr.receiver || order.buyer_nickname || order.buyer_phone || '患者',
+          patient: addr.receiver || order.buyer_nickname || formatAdminPhone(order.buyer_phone) || '患者',
           product: order.product_names || '订单商品',
           amount: order.pay_amount,
           commissionTotal: Number(order.refund_commission_total || 0),
@@ -5029,6 +5075,7 @@ app.get('/api/admin/orders/:id', authenticateToken, async (req, res) => {
     params.push(...scope.params);
     const order = await get(sql, params);
     if (!order) return res.status(404).json({ code: 404, message: '订单不存在' });
+    order.user_phone = formatAdminPhone(order.user_phone);
     const items = await query('SELECT * FROM order_items WHERE order_id = ?', [id]);
     const commissions = await query(
       `SELECT do.*, d.nickname as promoter_name
@@ -5398,7 +5445,7 @@ app.get('/api/admin/distribution/promoters/:id/team', authenticateToken, async (
         level1: l1.map(item => ({
           userId: item.user_id,
           name: item.name,
-          phone: item.phone,
+          phone: formatAdminPhone(item.phone),
           level: item.level || 'customer',
           distributorId: item.distributor_id,
           joinDate: item.created_at
@@ -5406,7 +5453,7 @@ app.get('/api/admin/distribution/promoters/:id/team', authenticateToken, async (
         level2: l2.map(item => ({
           userId: item.user_id,
           name: item.name,
-          phone: item.phone,
+          phone: formatAdminPhone(item.phone),
           level: item.level || 'customer',
           distributorId: item.distributor_id,
           joinDate: item.created_at
@@ -6274,7 +6321,7 @@ app.get('/api/admin/content/articles', authenticateToken, async (req, res) => {
        ORDER BY p.is_top DESC, p.sort_weight DESC, COALESCE(p.publish_at, p.created_at) DESC, p.id DESC
        LIMIT 500`
     );
-    res.json({ code: 200, data: list });
+    res.json({ code: 200, data: list.map(row => ({ ...row, phone: formatAdminPhone(row.phone) })) });
   } catch (error) {
     res.status(500).json({ code: 500, message: '获取内容列表失败' });
   }
@@ -7658,15 +7705,16 @@ app.get('/api/admin/global-search', authenticateToken, async (req, res) => {
     const scope = patientScope(req.user);
     const orderFilter = orderScope(req.user);
     const appointmentFilter = appointmentReadScope(req.user, 'a');
-    const patients = hasAdminPermission(req.user, ['patient:view']) ? await query(
+    const phoneClause = await buildPatientPhoneSearchClause(q, { scope });
+    const patients = hasAdminPermission(req.user, ['patient:view']) ? (await query(
       `SELECT p.id, p.name, p.phone, p.gender, p.age, COALESCE(ml.code, 'normal') AS member_level
        FROM patients p
        LEFT JOIN users u ON p.user_id = u.id
        LEFT JOIN user_memberships um ON um.user_id = u.id
        LEFT JOIN member_levels ml ON ml.id = um.level_id
-       WHERE (p.name LIKE ? OR p.phone LIKE ?) AND ${scope.sql} LIMIT 5`,
-      [kw, kw, ...scope.params]
-    ) : [];
+       WHERE (p.name LIKE ? OR ${phoneClause.sql}) AND ${scope.sql} LIMIT 5`,
+      [kw, ...phoneClause.params, ...scope.params]
+    )).map(row => ({ ...row, phone: formatAdminPhone(row.phone) })) : [];
     const appointments = hasAdminPermission(req.user, ['appointment:view']) ? await query(
       `SELECT a.id, a.appointment_no, p.name as patient_name, a.appointment_date, a.status 
        FROM appointments a
@@ -7728,7 +7776,7 @@ app.get('/api/admin/im/users', authenticateToken, async (req, res) => {
       WHERE EXISTS (SELECT 1 FROM im_messages WHERE patient_id = p.id) AND ${scope.sql}
       ORDER BY (SELECT created_at FROM im_messages WHERE patient_id = p.id ORDER BY created_at DESC LIMIT 1) DESC
     `, scope.params);
-    res.json({ code: 200, data: users });
+    res.json({ code: 200, data: users.map(u => ({ ...u, phone: formatAdminPhone(u.phone) })) });
   } catch (error) {
     console.error('Admin Get IM Users Error:', error);
     res.status(500).json({ code: 500, message: '获取会话列表失败' });

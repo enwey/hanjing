@@ -46,6 +46,8 @@ app.get('/api/promoter/dashboard',async(req,res)=>{
   res.json({code:200,data:{promoter:identity(row),summary:{teamCount:l1,teamLevel2Count:l2,totalInvites:l1+l2,totalOrders:orders.n,totalSales:orders.total,availableCommission:Math.max(0,ledger.available),totalCommission:ledger.total,withdrawnAmount:ledger.withdrawn,frozenCommission:ledger.frozen,pendingWithdrawAmount:ledger.reserved,reconciliationRequired:needsReconciliation(row,ledger)},recentCommissions:(await commissions(id)).slice(0,10)}});
 });
 app.get('/api/promoter/team',async(req,res)=>{
+  const search=String(req.query.search||'').trim().toLowerCase();
+  const digits=search.replace(/[\s-]/g,'');
   const list=await query(`SELECT r.child_user_id AS id,u.nickname,u.phone,r.level AS relationLevel,r.created_at AS joinedAt,
     COALESCE(upperUser.nickname,upperPromoter.nickname) AS upperName,
     IF(member.id IS NULL,'小程序用户','小程序推广员') AS levelLabel,
@@ -59,7 +61,11 @@ app.get('/api/promoter/team',async(req,res)=>{
     LEFT JOIN users upperUser ON upperUser.id=direct.parent_user_id
     LEFT JOIN distributors upperPromoter ON upperPromoter.id=direct.parent_distributor_id
     WHERE r.parent_distributor_id=? ORDER BY r.level,r.id DESC`,[req.user.promoter_id]);
-  res.json({code:200,data:{list:list.map(r=>({...r,phone:mask(r.phone),statusText:r.orderCount?'已成单':'已绑定'})),total:list.length}});
+  const filtered=search?list.filter(r=>{
+    const fullPhone=decryptPII(r.phone)||'';
+    return String(r.nickname||'').toLowerCase().includes(search)||String(r.upperName||'').toLowerCase().includes(search)||(/^\d{3,}$/.test(digits)&&fullPhone.includes(digits));
+  }):list;
+  res.json({code:200,data:{list:filtered.map(r=>({...r,phone:mask(r.phone),statusText:r.orderCount?'已成单':'已绑定'})),total:filtered.length}});
 });
 const mask=value=>{const s=decryptPII(value)||'';return s.length>=7?s.slice(0,3)+'****'+s.slice(-4):''};
 // Referral accounts see appointment conversion and patient detail.

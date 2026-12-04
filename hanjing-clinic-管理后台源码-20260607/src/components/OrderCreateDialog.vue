@@ -110,7 +110,7 @@ async function submit() {
       <fieldset :disabled="busy || uncertain || loading || failed">
         <div class="order-fields">
         <label>患者
-          <t-select v-model="patient" filterable placeholder="输入姓名或手机号搜索" :options="patients" @search="searchPatients" />
+          <t-select v-model="patient" filterable :filter="() => true" placeholder="输入姓名或手机号搜索" :options="patients" @search="searchPatients" />
         </label>
         <label>收款门店
           <t-select v-model="store" placeholder="请选择收款门店">

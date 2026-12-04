@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { formatShanghaiDateOnly } from '@/utils/dateTime'
@@ -15,7 +15,8 @@ const filteredRows = computed(() => {
     const levelMatch = level.value === '全部层级'
       || (level.value === '一级团队' && item.relationLevel === 1)
       || (level.value === '二级团队' && item.relationLevel === 2)
-    const keywordMatch = !keyword.value || [item.nickname, item.phone, item.upperName, item.upperPhone].some((field) =>
+    const digits = keyword.value.trim().replace(/[\s-]/g, '')
+    const keywordMatch = !keyword.value || /^\d{3,}$/.test(digits) || [item.nickname, item.phone, item.upperName, item.upperPhone].some((field) =>
       String(field || '').includes(keyword.value)
     )
     return levelMatch && keywordMatch
@@ -28,12 +29,19 @@ function yuan(value: number) {
 
 async function loadData() {
   try {
-    const res: any = await request.get('/api/promoter/team')
+    const q = keyword.value.trim()
+    const res: any = await request.get('/api/promoter/team', { params: q ? { search: q } : undefined })
     rows.value = res.data?.list || []
   } catch (_error) {
     MessagePlugin.error('加载团队数据失败')
   }
 }
+
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+watch(keyword, () => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { loadData() }, 250)
+})
 
 onMounted(loadData)
 </script>

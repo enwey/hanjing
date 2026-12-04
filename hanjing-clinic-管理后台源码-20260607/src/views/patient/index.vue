@@ -144,7 +144,8 @@ function getSnoreText(item: any) {
 /* ---- Backend Data Loader ---- */
 const fetchPatients = async () => {
   try {
-    const res: any = await request.get('/api/admin/patients')
+    const q = searchKeyword.value.trim()
+    const res: any = await request.get('/api/admin/patients', { params: q ? { search: q } : undefined })
     const list = Array.isArray(res.data) ? res.data : res.data?.list || []
     totalPatients.value = Array.isArray(res.data) ? list.length : Number(res.data?.pagination?.total || list.length)
     avatarLoadErrors.value = {}
@@ -320,10 +321,19 @@ const filteredPatients = computed(() => {
   }
 
   if (searchKeyword.value) {
-    const kw = searchKeyword.value.toLowerCase()
-    list = list.filter(p => p.name.includes(kw) || p.no.toLowerCase().includes(kw) || p.phone.includes(kw))
+    const kw = searchKeyword.value.trim().toLowerCase()
+    const digits = kw.replace(/[\s-]/g, '')
+    if (!/^\d{3,}$/.test(digits)) {
+      list = list.filter(p => p.name.toLowerCase().includes(kw) || p.no.toLowerCase().includes(kw) || p.phone.includes(kw))
+    }
   }
   return list
+})
+
+let patientSearchTimer: ReturnType<typeof setTimeout> | null = null
+watch(searchKeyword, () => {
+  if (patientSearchTimer) clearTimeout(patientSearchTimer)
+  patientSearchTimer = setTimeout(() => { fetchPatients() }, 250)
 })
 
 watch([searchKeyword, filterGender, filterLevel, filterTag, filterEssLevel, filterSnoreHasApnea, filterSnoreNoise, filterFollower, filterCrmStage], () => {

@@ -179,3 +179,15 @@ SCOPE-01 至 SCOPE-03 本机回归通过。专项 12/12，送审和社区相关�
 - 修复管理后台推广明细比例显示 `0%`：
   - [routes/admin.js](../../hanjing-clinic-backend/routes/admin.js) `GET /api/admin/distribution/promoters/:id/commissions` 新增 `resolveDistributionOrderRate`，优先读取 `calculation_snapshot` 费率（或按 `commission_amount / order_amount * 100` 计算）返回 `commission_rate`。
 - 开发自测：`admin.js`、`client.js`、`invite/index.js` 语法检查通过；[review-readiness-2026-11-27.test.mjs](review-readiness-2026-11-27.test.mjs) 5/5 通过；隔离真实 MySQL [distribution.integration.test.js](../../hanjing-clinic-backend/tests/distribution.integration.test.js) 18/18 通过。真机保存海报/分享按需建档与后台明细比例待实测。
+
+## 2026-12-04 全端手机号显示与搜索排查修复
+
+状态：待回归。
+
+- 运营后台 + 后端（[routes/admin.js](../../hanjing-clinic-backend/routes/admin.js)）：
+  - 新增统一 `buildPatientPhoneSearchClause`，支持 11 位加密精确匹配、3～10 位部分号段与带空格/横杠手机号检索，接入 `/api/admin/patients`、`/api/admin/orders/options/patients`、`/api/admin/appointments`（含今日统计）及 `/api/admin/global-search`。
+  - 修复以下接口手机号返回未解密（`det:...`）问题：`/api/admin/distribution/promoters/:id/team`（一/二级下级）、`/api/admin/patients/:id`（上级推荐人 `referrer_name`）、`/api/admin/patients/:id/orders`、`/api/admin/orders`、`/api/admin/orders/refunds`、`/api/admin/orders/:id`、`/api/admin/content/posts`、`/api/admin/global-search`（患者结果）及 `/api/admin/im/users`。
+  - [OrderCreateDialog.vue](../../hanjing-clinic-管理后台源码-20260607/src/components/OrderCreateDialog.vue) 补充 `:filter="() => true"`；[patient/index.vue](../../hanjing-clinic-管理后台源码-20260607/src/views/patient/index.vue) 改为向后端传递 `search` 并在纯数字检索时跳过前端脱敏字符串误过滤。
+- 推广后台 + 后端（[routes/backend-promoter.js](../../hanjing-clinic-backend/routes/backend-promoter.js)、[promoters/index.vue](../../hanjing-promoter-portal/src/views/promoters/index.vue)）：`GET /api/promoter/team` 支持按完整/部分手机号在后端解密匹配，前端输入手机号不再被脱敏字段拦截。
+- PC 患者端与小程序端：核查 [routes/client.js](../../hanjing-clinic-backend/routes/client.js) 及两端页面，个人资料、家庭成员、预约/订单电话及分销团队均已正确解密或脱敏。
+- 开发自测：`admin.js`、`backend-promoter.js` `node --check` 通过；隔离真实 MySQL 7 组全链路手机号搜索与脱敏展示验证通过；管理后台 `vue-tsc --noEmit && vite build` 与推广后台 `vite build` 均通过。各端真机与网页端交互待回归。
