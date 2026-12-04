@@ -8,9 +8,12 @@ const LEVEL_LABEL_MAP = {
   member: '成员',
 };
 
-function formatWanAmountLabel(amountInCents) {
-  const amount = Number(amountInCents || 0) / 10000;
-  return amount.toFixed(1) + 'w';
+function formatSalesAmountLabel(amountInCents) {
+  const yuan = Number(amountInCents || 0) / 100;
+  if (!Number.isFinite(yuan) || yuan <= 0) return '0.00';
+  if (yuan >= 10000) return (yuan / 10000).toFixed(2) + 'w';
+  if (yuan >= 1000) return (yuan / 1000).toFixed(2) + 'k';
+  return yuan.toFixed(2);
 }
 
 function unwrapList(response) {
@@ -28,7 +31,7 @@ Page({
     loadError: '',
     teamCount: 0,
     level2Count: 0,
-    totalSalesLabel: '0.0w',
+    totalSalesLabel: '0.00',
     members: [],
   },
 
@@ -60,20 +63,22 @@ Page({
         totalSalesAmount: Number(member.totalSales || 0),
         levelLabel: LEVEL_LABEL_MAP[member.level] || '成员',
         levelClass: member.level || 'member',
-        totalSalesLabel: formatWanAmountLabel(member.totalSales || 0),
+        totalSalesLabel: formatSalesAmountLabel(member.totalSales || 0),
         joinedAtText: formatChinaDate(member.joinedAt || ''),
         statusLabel: member.statusText || '',
         statusClass: member.statusClass || '',
       }));
       const info = (infoResponse && infoResponse.data) || infoResponse || {};
-      const totalSalesAmount = members.reduce((sum, item) => sum + Number(item.totalSalesAmount || 0), 0);
+      const totalSalesAmount = info.totalSales !== undefined && info.totalSales !== null
+        ? Number(info.totalSales || 0)
+        : members.reduce((sum, item) => sum + Number(item.totalSalesAmount || 0), 0);
 
       this.setData({
         hasLoaded: true,
         loading: false,
         teamCount: Number(info.teamCount || 0),
         level2Count: Number(info.teamLevel2Count || 0),
-        totalSalesLabel: formatWanAmountLabel(totalSalesAmount),
+        totalSalesLabel: formatSalesAmountLabel(totalSalesAmount),
         members,
       });
     } catch (error) {

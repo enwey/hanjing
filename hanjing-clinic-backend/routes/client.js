@@ -7740,7 +7740,7 @@ app.post('/api/v1/distribution/bind', authenticateWxToken, async (req, res) => {
       if (String(parentUserId) === String(childUserId)) return { status: 'ignored_self', activatedUserId: null };
 
       // Lock the child even when it has no relationship row yet.
-      await readOne('SELECT id FROM users WHERE id = ? FOR UPDATE', [childUserId]);
+      const childUser = await readOne('SELECT id, nickname FROM users WHERE id = ? FOR UPDATE', [childUserId]);
       const existing = await readOne(
         'SELECT id FROM distribution_relationships WHERE child_user_id = ? LIMIT 1', [childUserId]);
       if (existing) return { status: 'already_bound', activatedUserId: null };
@@ -7778,7 +7778,11 @@ app.post('/api/v1/distribution/bind', authenticateWxToken, async (req, res) => {
           [grandParent.parent_user_id, grandParent.parent_distributor_id || null, childUserId]);
       }
       await syncDirectChildrenSecondLevel(conn, childUserId, parentUserId);
-      return { status: 'bound', activatedUserId: promoter.status === 'pending' ? parentUserId : null };
+      const childPatient = promoter.status === 'pending'
+        ? await readOne('SELECT name FROM patients WHERE user_id = ? ORDER BY id ASC LIMIT 1', [childUserId])
+        : null;
+      const referredName = String(childPatient?.name || childUser?.nickname || `用户${childUserId}`).trim();
+      return { status: 'bound', activatedUserId: promoter.status === 'pending' ? parentUserId : null, referredName };
     });
     const messages = {
       bound: '推荐关系绑定成功',
@@ -7792,7 +7796,12 @@ app.post('/api/v1/distribution/bind', authenticateWxToken, async (req, res) => {
         event: 'promoter_activated',
         businessId: `promoter_activated:${result.activatedUserId}`,
         page: 'pages/distribution/center/index',
-        payload: { title: '推广资格已生效', remark: '首位邀请用户已绑定，可开始获得推广收益', activatedAt: formatShanghaiDateTime(new Date()) }
+        payload: {
+          title: '推广资格已生效',
+          remark: '首位邀请用户已绑定，可开始获得推广收益',
+          referredName: result.referredName,
+          activatedAt: formatShanghaiDateTime(new Date())
+        }
       }));
     }
   } catch (error) {
@@ -7891,25 +7900,26 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
 
     const list = [];
 
-    const distributorIds = relationships.map(r => r.distributor_id).filter(Boolean);
     const childUserIds = relationships.map(r => r.child_user_id);
 
-    let allStats = [];
-    if (distributorIds.length > 0) {
-      const placeholders = distributorIds.map(() => '?').join(',');
-      allStats = await query(
-        `SELECT distributor_id, COUNT(*) as count, SUM(order_amount) as sales
-         FROM distribution_orders
-         WHERE distributor_id IN (${placeholders})
-         GROUP BY distributor_id`,
-        distributorIds
+    const memberSalesMap = {};
+    if (childUserIds.length > 0) {
+      const placeholders = childUserIds.map(() => '?').join(',');
+      const memberStats = await query(
+        `SELECT o.user_id, COUNT(DISTINCT dc.order_id) as count, COALESCE(SUM(dc.order_amount), 0) as sales
+         FROM distribution_orders dc
+         JOIN orders o ON o.id = dc.order_id
+         WHERE dc.distributor_id = ? AND dc.status != 'refunded' AND o.user_id IN (${placeholders})
+         GROUP BY o.user_id`,
+        [currentDistributor.id, ...childUserIds]
       );
+      memberStats.forEach(s => {
+        memberSalesMap[String(s.user_id)] = {
+          count: Number(s.count || 0),
+          sales: Number(s.sales || 0)
+        };
+      });
     }
-
-    const statsMap = {};
-    allStats.forEach(s => {
-      statsMap[s.distributor_id] = { count: s.count, sales: s.sales };
-    });
     let paidOrdersSet = new Set();
     let completedAptsSet = new Set();
     let anyAptsSet = new Set();
@@ -7918,7 +7928,7 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
       const placeholders = childUserIds.map(() => '?').join(',');
 
       const paidOrders = await query(
-        `SELECT DISTINCT user_id FROM orders WHERE user_id IN (${placeholders}) AND pay_at IS NOT NULL`,
+        `SELECT DISTINCT user_id FROM orders WHERE user_id IN (${placeholders}) AND pay_at IS NOT NULL AND status != 'refunded'`,
         childUserIds
       );
       paidOrders.forEach(o => paidOrdersSet.add(o.user_id));
@@ -7937,12 +7947,9 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
     }
 
     for (const rel of relationships) {
-      let orderCount = 0;
-      let totalSales = 0;
-      if (rel.distributor_id && statsMap[rel.distributor_id]) {
-        orderCount = statsMap[rel.distributor_id].count || 0;
-        totalSales = statsMap[rel.distributor_id].sales || 0;
-      }
+      const memberStat = memberSalesMap[String(rel.child_user_id)] || { count: 0, sales: 0 };
+      const orderCount = memberStat.count;
+      const totalSales = memberStat.sales;
 
       let status = null;
       let statusText = '';

@@ -7341,7 +7341,7 @@ app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req,
       const rejectBinding = (message, statusCode = 400) => {
         throw Object.assign(new Error(message), { bindingStatus: statusCode });
       };
-      const patient = await readOne('SELECT user_id FROM patients WHERE id = ? FOR UPDATE', [id]);
+      const patient = await readOne('SELECT user_id, name FROM patients WHERE id = ? FOR UPDATE', [id]);
       if (!patient) rejectBinding('患者不存在', 404);
       if (!patient.user_id) rejectBinding('患者尚未关联小程序账号');
       const promoter = await readOne(
@@ -7356,7 +7356,7 @@ app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req,
 
       // Match the client bind protocol: lock the user whose parent edge changes,
       // then every ancestor before reading that ancestor's parent edge.
-      await readOne('SELECT id FROM users WHERE id = ? FOR UPDATE', [childUserId]);
+      const childUser = await readOne('SELECT id, nickname FROM users WHERE id = ? FOR UPDATE', [childUserId]);
       const visited = new Set([String(childUserId)]);
       let ancestor = parentUserId;
       let grandParent = null;
@@ -7389,7 +7389,8 @@ app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req,
         { const [[activated]] = await conn.execute('SELECT id FROM distributors WHERE user_id=?', [parentUserId]); if(activated) await notifyBusiness(conn,'promoter',activated.id,'status'); }
       }
       await syncDirectChildrenSecondLevel(conn, childUserId, parentUserId);
-      return { activatedUserId: promoter.status === 'pending' ? parentUserId : null };
+      const referredName = String(patient.name || childUser?.nickname || `用户${childUserId}`).trim();
+      return { activatedUserId: promoter.status === 'pending' ? parentUserId : null, referredName };
     });
     res.json({ code: 200, message: '绑定推广人成功' });
     if (bindResult.activatedUserId) {
@@ -7398,7 +7399,12 @@ app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req,
         event: 'promoter_activated',
         businessId: `promoter_activated:${bindResult.activatedUserId}`,
         page: 'pages/distribution/center/index',
-        payload: { title: '推广资格已生效', remark: '首位邀请用户已绑定，可开始获得推广收益', activatedAt: formatShanghaiDateTime(new Date()) }
+        payload: {
+          title: '推广资格已生效',
+          remark: '首位邀请用户已绑定，可开始获得推广收益',
+          referredName: bindResult.referredName,
+          activatedAt: formatShanghaiDateTime(new Date())
+        }
       }));
     }
     await logAdminAction(req.user.id, 'bind_patient_promoter', 'patient', id, { promoter_user_id })

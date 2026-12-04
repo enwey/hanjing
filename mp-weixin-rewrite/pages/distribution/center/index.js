@@ -98,12 +98,16 @@ Page({
       const orderList = unwrapList(distributionOrdersResponse).slice(0, 5).map(normalizeDistributionOrder);
       const rulesPayload = normalizeDistributionRules(distributionRulesResponse);
 
+      const totalTeamCount = distributorInfo.totalInvites !== undefined && distributorInfo.totalInvites !== null
+        ? Number(distributorInfo.totalInvites || 0)
+        : Number(distributorInfo.teamCount || 0) + Number(distributorInfo.teamLevel2Count || 0);
+
       this.setData({
         hasLoaded: true,
         loading: false,
         totalCommissionLabel: formatAmountYuan(distributorInfo.totalCommission || 0),
         availableCommissionLabel: formatAmountYuan(distributorInfo.availableCommission || 0),
-        teamCountLabel: String(distributorInfo.teamCount || 0),
+        teamCountLabel: String(totalTeamCount),
         recentOrders: orderList,
         qualificationText: rulesPayload.qualificationText || '',
         commissionRules: rulesPayload.commissionRules || [],

@@ -104,7 +104,7 @@ export function buildTemplateData(event, payload = {}) {
   return {
     thing1: thing(payload.title || '服务通知'),
     thing2: thing(payload.remark || payload.content || ''),
-    thing3: thing(payload.promoterName || ''),
+    thing3: thing(payload.referredName || payload.inviteeName || payload.promoterName || ''),
     time3: date(payload.activatedAt || '')
   };
 }
@@ -286,7 +286,9 @@ export async function sendWechatSubscribeMessage({ userId, event, businessId = '
       authorizationId = latest?.id;
     }
 
-    const defaultData = buildTemplateData(event, event === 'promoter_activated' ? { ...payload, promoterName: payload.promoterName || user.nickname } : payload);
+    const defaultData = buildTemplateData(event, event === 'promoter_activated'
+      ? { ...payload, referredName: payload.referredName || payload.inviteeName || payload.promoterName || '新邀请用户' }
+      : payload);
     const data = config?.mapping
       ? Object.fromEntries(Object.entries(config.mapping).map(([target, source]) => [target, defaultData[source]]))
       : ['visit_reminder', 'withdraw_result', 'order_shipped', 'promoter_activated'].includes(event)

@@ -8,7 +8,9 @@ test('selected shipment and activation templates map independent values', () => 
     ['order_shipped', { character_string3: 'character_string7', thing5: 'thing6', character_string1: 'character_string6', time2: 'time7' },
       { trackingNo: 'SF123456', carrier: '顺丰', orderNo: 'ORDER123', shippedAt: '2026-11-25 12:30:00' }, ['SF123456', '顺丰', 'ORDER123', '2026-11-25 12:30:00']],
     ['promoter_activated', { thing4: 'thing3', time2: 'time3', thing5: 'thing2' },
-      { promoterName: '李四', activatedAt: '2026-11-25 12:30:00', remark: '资格已生效' }, ['李四', '2026-11-25 12:30:00', '资格已生效']]
+      { promoterName: '李四', activatedAt: '2026-11-25 12:30:00', remark: '资格已生效' }, ['李四', '2026-11-25 12:30:00', '资格已生效']],
+    ['promoter_activated', { thing4: 'thing3', time2: 'time3', thing5: 'thing2' },
+      { referredName: '王五', promoterName: '李四', activatedAt: '2026-11-25 12:30:00', remark: '资格已生效' }, ['王五', '2026-11-25 12:30:00', '资格已生效']]
   ]) {
     validateNotificationConfig(event, { enabled: true, templateId: 'valid_template_id', mapping });
     const data = buildTemplateData(event, payload);
