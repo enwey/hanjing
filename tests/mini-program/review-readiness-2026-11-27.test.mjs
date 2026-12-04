@@ -25,7 +25,7 @@ test('privacy consent resolves concurrent requests only from the matching author
   assert.equal(results.at(-1), 'disagree');
 });
 
-test('commission calculation ignores old second-tier order rates and still grants the direct rate', async () => {
+test('commission calculation grants both direct (level 1) and second-tier (level 2) order rates', async () => {
   const js = source('hanjing-clinic-backend/backend-referrals.js').split('export async function createReferralCommissions')[1];
   const run = runInNewContext('(async function createReferralCommissions' + js.trim() + ')', {
     getDistributionFeatureConfig: async () => ({ enableDistribution: true })
@@ -34,13 +34,14 @@ test('commission calculation ignores old second-tier order rates and still grant
   await run({ execute: async (sql, args) => {
     if (sql.includes('FROM orders WHERE')) return [[{ id: 1, pay_at: 'now', pay_amount: 10000 }]];
     if (sql.includes('FROM order_items')) return [[{ id: 1, price: 10000, quantity: 1, is_distribution_snapshot: 1, commission_rate_level1_snapshot: 10, commission_rate_level2_snapshot: 5 }]];
-    if (sql.includes('FROM distribution_relationships')) return [[{ parent_user_id: 5 }]];
-    if (sql.includes("FROM distributors WHERE user_id=")) return [[{ id: 7 }]];
+    if (sql.includes('FROM distribution_relationships') && sql.includes('level=1')) return [[{ parent_user_id: 5 }]];
+    if (sql.includes('FROM distribution_relationships') && sql.includes('level=2')) return [[{ parent_user_id: 4 }]];
+    if (sql.includes('FROM distributors WHERE user_id=')) return [[{ id: args[0] === 5 ? 7 : 9, user_id: args[0] }]];
     if (sql.includes('INSERT INTO distribution_orders')) grants.push([args[1], args[4], args[5]]);
     if (sql.includes('COUNT(DISTINCT order_id)')) return [[{ n: 1 }]];
     return [[]];
   } }, { id: 1 }, 8);
-  assert.deepEqual(grants, [[7, 1000, 1]]);
+  assert.deepEqual(grants, [[7, 1000, 1], [9, 500, 2]]);
 });
 
 test('an image message stores only its owned private path and never a signed URL', async () => {

@@ -119,3 +119,18 @@ SCOPE-01 至 SCOPE-03 本机回归通过。专项 12/12，送审和社区相关�
   - 专项验证脚本通过：游客医生详情与登录回退 6/6、游客社区/首页/个人中心 3/3、头像兜底 2/2、多微信绑定 `OAUTH-01`～`02`（2/2）。
   - 既有回归套件通过：[community-content-security-2026-11-27.test.mjs](community-content-security-2026-11-27.test.mjs) 17/17、[review-defects-2026-11-27.test.mjs](review-defects-2026-11-27.test.mjs) 12/12、[review-readiness-2026-11-27.test.mjs](review-readiness-2026-11-27.test.mjs) 5/5、[wechat-notification-config.test.js](../../hanjing-clinic-backend/tests/wechat-notification-config.test.js) 7/7、[wechat-v2.test.js](../../hanjing-clinic-backend/tests/wechat-v2.test.js) 3/3、[backend-referral-mini.test.js](../../hanjing-clinic-backend/tests/backend-referral-mini.test.js) 1/1、[schema-sync.test.js](../../hanjing-clinic-backend/tests/schema-sync.test.js) 8/8，以及 [login-comprehensive.cjs](login-comprehensive.cjs)、[appointment-flow-round3-2026-11-18.cjs](appointment-flow-round3-2026-11-18.cjs)、[appointment-flow-round4-2026-11-18.cjs](appointment-flow-round4-2026-11-18.cjs)、[community-composer-2026-11-25.test.cjs](community-composer-2026-11-25.test.cjs)、[community-expert-doctor-2026-11-25.test.cjs](community-expert-doctor-2026-11-25.test.cjs) 均以退出码 0 通过；管理后台 `npm --prefix hanjing-clinic-管理后台源码-20260607 run build`（`vue-tsc --noEmit && vite build`）构建通过。
 - 受限项：微信开发者工具 CLI 访问应用数据目录 `.cli` 报错 `EPERM`，本机 3306 无 MySQL 实例，真实 MySQL 外键与双微信真机登录续签、支付及提现尚未执行端到端集成回归。
+
+## 2026-12-04 恢复二级推广分佣及全场景验证
+
+状态：待回归。
+
+- 恢复二级分佣计算与配置：
+  - [backend-referrals.js](../../hanjing-clinic-backend/backend-referrals.js) `createReferralCommissions` 恢复读取 `level=2` 关系，使用 `commission_rate_level2_snapshot` 发放二级佣金，并校验 `l2Raw.id !== l1?.id` 与 `l2Raw.user_id !== userId` 防重复与防自购。
+  - [routes/client.js](../../hanjing-clinic-backend/routes/client.js) `GET /api/v1/distribution/products` 恢复返回 `commissionRateLevel2`。
+  - 管理后台 [edit.vue](../../hanjing-clinic-管理后台源码-20260607/src/views/distribution/edit.vue) 恢复 `二级推广佣金比例 (%)`（`commission_rate_level2`）表单项（默认 5%）。
+  - [review-readiness-2026-11-27.test.mjs](review-readiness-2026-11-27.test.mjs) 同步恢复一级 + 二级佣金发放断言。
+- 本轮验证结果（均在最近一次代码修改后执行）：
+  - 二级分佣 9 组核心边界矩阵自测全部通过（9/9）：标准 A->B->C 二级与幂等防重、仅一级/无上级、禁用一级仍发放有效二级、优惠券按实付比例折算与混合购物车、`commission_rate_level2=0` 不写空行、后台推广员老客 `Y%+L1+L2` 与新客 `X%` 去重、`validateProduct` 费率合计 ≤100% 校验、奇数分摊余数逐分归属、自购/同人防重，以及 [refunds.js](../../hanjing-clinic-backend/refunds.js) `settleRefund` 对待结算（`pending`）与已结算（`settled`）二级佣金及等级重算的退款扣减。
+  - 既有套件：[review-readiness-2026-11-27.test.mjs](review-readiness-2026-11-27.test.mjs) 5/5 通过；[backend-referral-mini.test.js](../../hanjing-clinic-backend/tests/backend-referral-mini.test.js) 1/1 通过；隔离真实 MySQL 集成测试 [distribution.integration.test.js](../../hanjing-clinic-backend/tests/distribution.integration.test.js) 18/18 通过；管理后台 `npm --prefix hanjing-clinic-管理后台源码-20260607 run build`（`vue-tsc --noEmit && vite build`）通过。
+  - 未通过的旧脚本说明：[two-level-commission.cjs](../backend-api/two-level-commission.cjs) 与 [two-level-commission-regression.cjs](../backend-api/two-level-commission-regression.cjs) 因沿用旧版内联 `createPendingDistributionCommission` 与旧绑定替身抽取方式（现已委托 `createReferralCommissions`），执行报错退出，未计为通过。
+  - 待回归项：真机小程序下单、管理后台商品编辑保存及生产环境端到端分佣/退款联调验收。

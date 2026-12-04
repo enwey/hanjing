@@ -7981,7 +7981,7 @@ app.get('/api/v1/distribution/products', async (req, res) => {
           originalPrice: p.original_price,
           commissionRate: p.commission_rate_level1 ?? p.commission_rate,
           commissionRateLevel1: p.commission_rate_level1 ?? p.commission_rate,
-          commissionRateLevel2: 0,
+          commissionRateLevel2: Number(p.commission_rate_level2 || 0),
           commission: Math.round(p.price * ((p.commission_rate_level1 ?? p.commission_rate ?? 0) / 100)),
           sales: p.sales_count
         })),
