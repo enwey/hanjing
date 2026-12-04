@@ -136,27 +136,59 @@ Page({
     if (!this.data.inviteCode) { wx.showToast({ title: '邀请码加载中', icon: 'none' }); return; }
     wx.setClipboardData({ data: this.data.inviteCode });
   },
+  async ensureInviteReady() {
+    if (this.data.inviteCode && this.data.inviteQrCode) {
+      return {
+        inviteCode: this.data.inviteCode,
+        inviteQrCode: this.data.inviteQrCode,
+        sharePath: this.data.sharePath || `/pages/index/index?inviteCode=${this.data.inviteCode}`,
+      };
+    }
+    if (this.ensureInviteFlight) {
+      return this.ensureInviteFlight;
+    }
+    const generation = sessionStore.getLoginGeneration();
+    this.ensureInviteFlight = (async () => {
+      const response = await api.openDistribution();
+      const payload = (response && response.data) || response || {};
+      const inviteCode = String(payload.inviteCode || '');
+      const remoteQr = String(payload.inviteQrCode || '');
+      const localQr = remoteQr ? await this.resolvePosterQrImage(remoteQr) : '';
+      if (this._unloaded || generation !== sessionStore.getLoginGeneration()) {
+        throw new Error('登录状态已变更');
+      }
+      const sharePath = inviteCode ? `/pages/index/index?inviteCode=${inviteCode}` : '/pages/index/index';
+      this.inviteGeneration = generation;
+      this.qrRemoteSource = remoteQr;
+      this.setData({
+        isDistributor: Boolean(payload.isDistributor),
+        hasLoaded: true,
+        inviteCode,
+        inviteQrCode: localQr,
+        sharePath,
+        shareTitle: copy.shareTitle,
+      });
+      return { inviteCode, inviteQrCode: localQr, sharePath };
+    })().finally(() => {
+      this.ensureInviteFlight = null;
+    });
+    return this.ensureInviteFlight;
+  },
   async handleSavePoster() {
     if (this.data.isSavingPoster) {
       return;
     }
-    if (!this.data.inviteCode) {
-      wx.showToast({ title: '邀请码加载中', icon: 'none' });
-      return;
-    }
-    const generation = sessionStore.getLoginGeneration();
-    const inviteCode = this.data.inviteCode;
-    const isCurrent = () => !this._unloaded && generation === sessionStore.getLoginGeneration() &&
-      generation === this.inviteGeneration && inviteCode === this.data.inviteCode;
-    if (!isCurrent()) return;
     this.setData({ isSavingPoster: true });
-    await this.requestPromotionReminder();
-    if (!isCurrent()) {
-      if (!this._unloaded) this.setData({ isSavingPoster: false });
-      return;
-    }
     wx.showLoading({ title: '生成海报中', mask: true });
     try {
+      await this.ensureInviteReady();
+      const generation = sessionStore.getLoginGeneration();
+      const inviteCode = this.data.inviteCode;
+      const isCurrent = () => !this._unloaded && generation === sessionStore.getLoginGeneration() &&
+        generation === this.inviteGeneration && inviteCode === this.data.inviteCode;
+      if (!isCurrent()) return;
+      await this.requestPromotionReminder();
+      if (!isCurrent()) return;
       const posterImagePath = await this.prepareInviteImage();
       await this.ensureAlbumPermission();
       if (!isCurrent()) return;
@@ -165,7 +197,6 @@ Page({
       wx.hideLoading();
       await this.showPosterSavedNotice();
     } catch (error) {
-      if (!isCurrent()) return;
       const message = error && error.message ? error.message : '保存海报失败';
       wx.showToast({ title: message, icon: 'none' });
     } finally {
@@ -375,10 +406,29 @@ Page({
     return this.promotionReminderFlight;
   },
   onShareAppMessage() {
+    if (this.data.inviteCode) {
+      return {
+        title: copy.shareTitle,
+        path: this.data.sharePath || '/pages/index/index',
+        imageUrl: this.data.shareImagePath || '/static/images/distribution-invite-share-v20261105.jpg',
+      };
+    }
+    const promise = this.ensureInviteReady()
+      .then((info) => ({
+        title: copy.shareTitle,
+        path: (info && info.sharePath) || '/pages/index/index',
+        imageUrl: '/static/images/distribution-invite-share-v20261105.jpg',
+      }))
+      .catch(() => ({
+        title: copy.shareTitle,
+        path: '/pages/index/index',
+        imageUrl: '/static/images/distribution-invite-share-v20261105.jpg',
+      }));
     return {
       title: copy.shareTitle,
-      path: this.data.sharePath || '/pages/index/index',
-      imageUrl: this.data.shareImagePath || '/static/images/distribution-invite-share-v20261105.jpg',
+      path: '/pages/index/index',
+      imageUrl: '/static/images/distribution-invite-share-v20261105.jpg',
+      promise,
     };
   },
 });

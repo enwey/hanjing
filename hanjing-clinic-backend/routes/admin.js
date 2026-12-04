@@ -5317,6 +5317,26 @@ app.get('/api/admin/distribution/promoters/:id', authenticateToken, async (req, 
   }
 });
 
+function resolveDistributionOrderRate(row) {
+  try {
+    const snap = typeof row.calculation_snapshot === 'string'
+      ? JSON.parse(row.calculation_snapshot)
+      : row.calculation_snapshot;
+    if (Array.isArray(snap)) {
+      const positiveRates = [...new Set(
+        snap.map(item => Number(item?.rate || 0)).filter(rate => Number.isFinite(rate) && rate > 0)
+      )];
+      if (positiveRates.length === 1) {
+        return positiveRates[0];
+      }
+    }
+  } catch {}
+  const orderAmount = Number(row.order_amount || 0);
+  const commissionAmount = Number(row.commission_amount || 0);
+  if (orderAmount <= 0 || commissionAmount <= 0) return 0;
+  return Number(((commissionAmount / orderAmount) * 100).toFixed(2));
+}
+
 app.get('/api/admin/distribution/promoters/:id/commissions', authenticateToken, async (req, res) => {
   const { id } = req.params;
   try {
@@ -5334,7 +5354,13 @@ app.get('/api/admin/distribution/promoters/:id/commissions', authenticateToken, 
        ORDER BY do.created_at DESC`,
       [id,...scope.params]
     );
-    res.json({ code: 200, data: list });
+    res.json({
+      code: 200,
+      data: list.map(row => ({
+        ...row,
+        commission_rate: row.commission_rate ?? resolveDistributionOrderRate(row)
+      }))
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ code: 500, message: '获取佣金流水失败' });

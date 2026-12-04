@@ -1379,14 +1379,43 @@ async function ensureDistributionInviteQrUrl(distributor, req) {
   return { ...result, url: result.url ? toAbsoluteAssetUrl(req, result.url) : '' };
 }
 
-async function getDistributionSummary(userId, req = null) {
+async function getDistributionSummary(userId, req = null, { createIfMissing = false } = {}) {
   await settleEligibleDistributionCommissions(userId);
   const featureConfig = await getDistributionFeatureConfig();
   const membership = await getCurrentUserMembership(userId);
   const memberLevel = String(membership?.level || 'normal');
-  const distributor = await ensureDistributor(userId);
+  const distributor = createIfMissing
+    ? await ensureDistributor(userId)
+    : await get(`SELECT * FROM distributors WHERE user_id = ?`, [userId]);
+  const wechatWithdraw = featureConfig.enableDistribution ? await getWechatWithdrawalConfig() : null;
+
   if (!distributor) {
-    throw new Error('生成分销身份失败');
+    if (createIfMissing) {
+      throw new Error('生成分销身份失败');
+    }
+    return {
+      isDistributor: false,
+      memberLevel,
+      teamCount: 0,
+      teamLevel2Count: 0,
+      totalInvites: 0,
+      totalOrders: 0,
+      totalSales: 0,
+      availableCommission: 0,
+      totalCommission: 0,
+      withdrawnAmount: 0,
+      frozenCommission: 0,
+      level: 'silver',
+      levelLabel: getDistributorLevelLabel('silver'),
+      inviteCode: '',
+      inviteQrCode: '',
+      inviteQrReason: '',
+      settleDays: featureConfig.settleDays,
+      minWithdrawAmount: featureConfig.minWithdrawAmount,
+      withdrawFeeRates: featureConfig.withdrawFeeRates,
+      wechatWithdrawEnabled: Boolean(wechatWithdraw),
+      ...(wechatWithdraw ? { wechatWithdrawMin: wechatWithdraw.minAmount, wechatWithdrawMax: wechatWithdraw.maxAmount } : {})
+    };
   }
 
   const inviteQrResult = await ensureDistributionInviteQrUrl(distributor, req);
@@ -1417,7 +1446,6 @@ async function getDistributionSummary(userId, req = null) {
     if (activation.changes) distributor.status = 'active';
   }
 
-  const wechatWithdraw = featureConfig.enableDistribution ? await getWechatWithdrawalConfig() : null;
   return {
     isDistributor: distributor.status === 'active' && directTeamCount > 0,
     memberLevel,
@@ -7797,8 +7825,7 @@ app.get('/api/v1/distribution/info', authenticateWxToken, async (req, res) => {
 
 app.post('/api/v1/distribution/open', authenticateWxToken, async (req, res) => {
   try {
-    await ensureDistributor(req.user.id);
-    const latestSummary = await getDistributionSummary(req.user.id, req);
+    const latestSummary = await getDistributionSummary(req.user.id, req, { createIfMissing: true });
     res.json({ code: 0, message: '推广资料已建立，请联系诊所确认推广资格', data: latestSummary });
   } catch (error) {
     console.error('Open distribution error:', error);

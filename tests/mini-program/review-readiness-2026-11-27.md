@@ -168,3 +168,14 @@ SCOPE-01 至 SCOPE-03 本机回归通过。专项 12/12，送审和社区相关�
   - 清理「患者管理」改为 `['patients', 'users']`，连带整条删除 `users`、`user_oauth_bindings`、`wechat_withdraw_authorizations`、`withdraw_bank_cards`、`wechat_withdraw_transfers`、`order_wechat_payment_claims`、`wechat_subscribe_logs`、`mini_program_logs`、`private_uploads`、`notification_outbox`、`notification_event_states`、`notification_like_actors` 及全量订单/预约/诊疗/社区/推广记录。
   - 清理「预约管理」同步纳入 `appointment_number_sequences`。
 - 开发自测：更新并执行隔离真实 MySQL 集成测试 [temporary-runtime-cleanup.integration.mjs](../admin/temporary-runtime-cleanup.integration.mjs) 通过，验证清理后 `patients`、`users`、`user_oauth_bindings`、`mini_program_logs`、`orders`、`order_wechat_payment_claims` 均整条归零，同时系统配置/医生/门店/商品/管理员表保持完整。
+
+## 2026-12-04 延迟推广员建档与修复推广明细比例显示
+
+状态：待回归。
+
+- 延迟推广员建档时机：
+  - [routes/client.js](../../hanjing-clinic-backend/routes/client.js) `getDistributionSummary` 默认改为 `createIfMissing = false`，使 `GET /api/v1/distribution/info`、`/commission-stats`、`/invite-info` 仅读取不建档，仅在 `POST /api/v1/distribution/open` 时按需建档。
+  - [invite/index.js](../../mp-weixin-rewrite/pages/distribution/invite/index.js) 与 [invite/index.wxml](../../mp-weixin-rewrite/pages/distribution/invite/index.wxml) 新增 `ensureInviteReady()`：解除未建档时按钮禁用，仅在点击「保存海报」或触发「分享」时调用 `openDistribution()` 建档并生成邀请码/海报。
+- 修复管理后台推广明细比例显示 `0%`：
+  - [routes/admin.js](../../hanjing-clinic-backend/routes/admin.js) `GET /api/admin/distribution/promoters/:id/commissions` 新增 `resolveDistributionOrderRate`，优先读取 `calculation_snapshot` 费率（或按 `commission_amount / order_amount * 100` 计算）返回 `commission_rate`。
+- 开发自测：`admin.js`、`client.js`、`invite/index.js` 语法检查通过；[review-readiness-2026-11-27.test.mjs](review-readiness-2026-11-27.test.mjs) 5/5 通过；隔离真实 MySQL [distribution.integration.test.js](../../hanjing-clinic-backend/tests/distribution.integration.test.js) 18/18 通过。真机保存海报/分享按需建档与后台明细比例待实测。
