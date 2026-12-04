@@ -7855,7 +7855,7 @@ app.get('/api/v1/distribution/commission-stats', authenticateWxToken, async (req
 
 app.get('/api/v1/distribution/invite-info', authenticateWxToken, async (req, res) => {
   try {
-    const summary = await getDistributionSummary(req.user.id, req);
+    const summary = await getDistributionSummary(req.user.id, req, { createIfMissing: true });
     res.json({
       code: 0,
       message: 'success',

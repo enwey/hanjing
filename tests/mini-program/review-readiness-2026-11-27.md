@@ -174,7 +174,7 @@ SCOPE-01 至 SCOPE-03 本机回归通过。专项 12/12，送审和社区相关�
 状态：待回归。
 
 - 延迟推广员建档时机：
-  - [routes/client.js](../../hanjing-clinic-backend/routes/client.js) `getDistributionSummary` 默认改为 `createIfMissing = false`，使 `GET /api/v1/distribution/info`、`/commission-stats`、`/invite-info` 仅读取不建档，仅在 `POST /api/v1/distribution/open` 时按需建档。
+  - [routes/client.js](../../hanjing-clinic-backend/routes/client.js) `getDistributionSummary` 默认改为 `createIfMissing = false`，使 `GET /api/v1/distribution/info` 与 `/commission-stats`（进入推广中心）仅读取不建档；`GET /api/v1/distribution/invite-info` 与 `POST /api/v1/distribution/open` 传入 `createIfMissing = true`，进入「邀请好友」页面即按需建档并立即生成显示邀请码与小程序码。
   - [invite/index.js](../../mp-weixin-rewrite/pages/distribution/invite/index.js) 与 [invite/index.wxml](../../mp-weixin-rewrite/pages/distribution/invite/index.wxml) 新增 `ensureInviteReady()`：解除未建档时按钮禁用，仅在点击「保存海报」或触发「分享」时调用 `openDistribution()` 建档并生成邀请码/海报。
 - 修复管理后台推广明细比例显示 `0%`：
   - [routes/admin.js](../../hanjing-clinic-backend/routes/admin.js) `GET /api/admin/distribution/promoters/:id/commissions` 新增 `resolveDistributionOrderRate`，优先读取 `calculation_snapshot` 费率（或按 `commission_amount / order_amount * 100` 计算）返回 `commission_rate`。
