@@ -151,6 +151,11 @@ Page({
       const statsSource = statsResult.status === 'fulfilled'
         ? ((statsResult.value && statsResult.value.data) || statsResult.value || {})
         : {};
+      if (statsSource.backendReferralRetentionDays !== undefined) {
+        try {
+          require('../../common/utils/backend-referral').setRetentionDays(statsSource.backendReferralRetentionDays);
+        } catch (e) {}
+      }
       const doctorList = unwrapList(doctorsResult.status === 'fulfilled' ? doctorsResult.value : null);
       const recommendedDoctors = doctorList.slice(0, 3).map(normalizeDoctor);
       // Home statistics report the rate only. Count all eligible doctors before limiting the display to three.

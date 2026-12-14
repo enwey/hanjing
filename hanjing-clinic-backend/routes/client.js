@@ -5397,6 +5397,13 @@ app.post('/api/v1/appointments/pay-callback', async (req, res) => {
   }
 });
 
+async function getBackendReferralRetentionDays() {
+  const row = await get(`SELECT key_value FROM system_settings WHERE key_name = 'backend_referral_retention_days'`);
+  if (!row || row.key_value === '' || row.key_value === null || row.key_value === undefined) return 7;
+  const days = Number(row.key_value);
+  return Number.isInteger(days) && days >= 0 && days <= 3650 ? days : 7;
+}
+
 // 获取预约配置公开信息 API
 app.get('/api/v1/settings/booking', async (req, res) => {
   try {
@@ -5404,6 +5411,7 @@ app.get('/api/v1/settings/booking', async (req, res) => {
     const depositAmountRow = await get(`SELECT key_value FROM system_settings WHERE key_name = 'deposit_amount'`);
     const cancelLimit = await getBookingCancelLimit();
     const bookingInterval = await getBookingIntervalMinutes();
+    const backendReferralRetentionDays = await getBackendReferralRetentionDays();
     const subscribeTemplateMap = await getSubscribeTemplateMap();
     const subscribeTemplateIds = [...new Set(Object.values(subscribeTemplateMap))];
 
@@ -5413,6 +5421,7 @@ app.get('/api/v1/settings/booking', async (req, res) => {
         requireDeposit: requireDepositRow ? requireDepositRow.key_value === 'true' : false,
         depositAmount: depositAmountRow ? parseInt(depositAmountRow.key_value, 10) : 5000,
         bookingInterval,
+        backendReferralRetentionDays,
         ...cancelLimit,
         subscribeTemplateIds,
         subscribeTemplateMap
@@ -8360,6 +8369,7 @@ app.get('/api/v1/home/stats', async (req, res) => {
     const storeCountRow = await get(`SELECT COUNT(*) as count FROM stores WHERE status = 'open'`);
     // Calculate satisfaction rate dynamically from average rating in evaluations table
     const avgRatingRow = await get(`SELECT AVG(rating) as avg FROM appointment_evaluations`);
+    const backendReferralRetentionDays = await getBackendReferralRetentionDays();
     const satisfaction = avgRatingRow?.avg == null
       ? null : Math.round((Number(avgRatingRow.avg) / 5) * 100);
 
@@ -8371,7 +8381,8 @@ app.get('/api/v1/home/stats', async (req, res) => {
         storeCount: storeCountRow ? storeCountRow.count : 0,
         satisfaction,
         totalPatients: patientCountRow ? patientCountRow.count : 0,
-        satisfactionRate: satisfaction
+        satisfactionRate: satisfaction,
+        backendReferralRetentionDays
       }
     });
   } catch (error) {

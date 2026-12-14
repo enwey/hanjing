@@ -1,6 +1,48 @@
 const CODE_PATTERN = /^BP[a-f0-9]{24}$/i;
 const REFERRAL_KEYS = ['ref', 'code', 'inviteCode', 'invite_code', 'referralCode', 'referral_code'];
+const RETENTION_DAYS_STORAGE_KEY = 'backend_referral_retention_days';
+const DEFAULT_RETENTION_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
 let scanRevision = 0;
+
+function normalizeRetentionDays(value) {
+  if (value === '' || value === null || value === undefined || typeof value === 'boolean') return null;
+  const days = Number(value);
+  return Number.isInteger(days) && days >= 0 && days <= 3650 ? days : null;
+}
+
+function getRetentionDays() {
+  try {
+    const stored = normalizeRetentionDays(wx.getStorageSync(RETENTION_DAYS_STORAGE_KEY));
+    return stored === null ? DEFAULT_RETENTION_DAYS : stored;
+  } catch (e) {
+    return DEFAULT_RETENTION_DAYS;
+  }
+}
+
+function computeExpiresAt(capturedAt, retentionDays) {
+  return retentionDays === 0 ? null : capturedAt + retentionDays * DAY_MS;
+}
+
+function setRetentionDays(value) {
+  const days = normalizeRetentionDays(value);
+  if (days === null) return getRetentionDays();
+  try {
+    wx.setStorageSync(RETENTION_DAYS_STORAGE_KEY, days);
+    const stored = wx.getStorageSync('backend_referral');
+    if (stored && CODE_PATTERN.test(stored.code)) {
+      const capturedAt = Number.isFinite(Number(stored.capturedAt))
+        ? Number(stored.capturedAt)
+        : (Number.isFinite(Number(stored.expiresAt)) ? Number(stored.expiresAt) - DEFAULT_RETENTION_DAYS * DAY_MS : Date.now());
+      wx.setStorageSync('backend_referral', {
+        ...stored,
+        capturedAt,
+        expiresAt: computeExpiresAt(capturedAt, days),
+      });
+    }
+  } catch (e) {}
+  return days;
+}
 
 function safeDecode(val, stopAtFields = false) {
   if (typeof val !== 'string' || !val) return '';
@@ -61,9 +103,12 @@ function capture(options) {
   const code = extractCode(options);
   if (code) {
     try {
+      const now = Date.now();
+      const retentionDays = getRetentionDays();
       wx.setStorageSync('backend_referral', {
         code,
-        expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+        capturedAt: now,
+        expiresAt: computeExpiresAt(now, retentionDays),
         scanRevision: ++scanRevision,
       });
     } catch (e) {}
@@ -73,7 +118,13 @@ function capture(options) {
 function snapshot() {
   try {
     const value = wx.getStorageSync('backend_referral');
-    return value && value.expiresAt > Date.now() && CODE_PATTERN.test(value.code) ? value : undefined;
+    if (!value || !CODE_PATTERN.test(value.code)) return undefined;
+    const retentionDays = getRetentionDays();
+    if (retentionDays === 0) return value;
+    if (Number.isFinite(Number(value.capturedAt))) {
+      return Number(value.capturedAt) + retentionDays * DAY_MS > Date.now() ? value : undefined;
+    }
+    return value.expiresAt === null || value.expiresAt > Date.now() ? value : undefined;
   } catch (e) {
     return undefined;
   }
@@ -105,6 +156,7 @@ function clear(code) {
 
 module.exports = {
   capture, current, clear, snapshot, clearSnapshot, decodeScene,
+  getRetentionDays, setRetentionDays,
   isBackendCode: value => Boolean(readScene(value)),
 };
 

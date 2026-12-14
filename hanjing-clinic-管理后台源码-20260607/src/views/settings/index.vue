@@ -28,6 +28,7 @@ const cancelLimitOptions = [
 const distributionSettleDays = ref<number | null>(null)
 const minWithdraw = ref<number | null>(null)
 const withdrawFeeRate = ref<number | null>(null)
+const backendReferralRetentionDays = ref<number | null>(7)
 const enableDistribution = ref(false)
 const autoApproveWithdraw = ref(false)
 
@@ -62,6 +63,7 @@ async function loadSettings() {
       distributionSettleDays.value = data.distribution_settle_days ?? null
       minWithdraw.value = data.min_withdraw ?? null
       withdrawFeeRate.value = data.withdraw_fee_rate ?? null
+      backendReferralRetentionDays.value = data.backend_referral_retention_days ?? 7
       enableDistribution.value = data.enable_distribution ?? false
       autoApproveWithdraw.value = false
 
@@ -90,6 +92,10 @@ async function handleSaveAll() {
     MessagePlugin.warning('请先完整填写分销财务配置')
     return
   }
+  if (backendReferralRetentionDays.value === null || !Number.isInteger(Number(backendReferralRetentionDays.value)) || Number(backendReferralRetentionDays.value) < 0 || Number(backendReferralRetentionDays.value) > 3650) {
+    MessagePlugin.warning('后台推广码保留期限需为 0-3650 之间的整数天（0 表示永久）')
+    return
+  }
   saving.value = true
   try {
     const payload = {
@@ -103,6 +109,7 @@ async function handleSaveAll() {
       distribution_settle_days: distributionSettleDays.value,
       min_withdraw: minWithdraw.value,
       withdraw_fee_rate: withdrawFeeRate.value,
+      backend_referral_retention_days: backendReferralRetentionDays.value,
       enable_distribution: enableDistribution.value,
       auto_approve_withdraw: autoApproveWithdraw.value,
 
@@ -230,6 +237,14 @@ function handleReset() {
                 <input type="number" class="form-control-inner form-control-inner-suffix" v-model.number="distributionSettleDays" min="0" step="1">
                 <span class="input-suffix">天</span>
               </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">后台推广码保留期限</label>
+              <div class="input-group">
+                <input type="number" class="form-control-inner form-control-inner-suffix" v-model.number="backendReferralRetentionDays" min="0" max="3650" step="1">
+                <span class="input-suffix">天</span>
+              </div>
+              <small style="color: #6B7280; font-size: 12px;">扫码后有效保留天数，0 表示永久有效，默认 7 天</small>
             </div>
             <div class="form-group full">
               <div style="display: flex; justify-content: space-between; align-items: center;">

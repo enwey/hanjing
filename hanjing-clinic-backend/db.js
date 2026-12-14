@@ -2468,7 +2468,8 @@ export const initDB = async () => {
         ('wechat_pay_notify_url', '', '微信支付商品订单回调地址'),
         ('wechat_pay_appointment_notify_url', '', '微信支付预约订单回调地址'),
         ('wechat_pay_refund_notify_url', '', '微信支付退款回调地址'),
-        ('wechat_pay_platform_cert', '', '微信支付平台证书或证书文件路径')
+        ('wechat_pay_platform_cert', '', '微信支付平台证书或证书文件路径'),
+        ('backend_referral_retention_days', '7', '后台推广码扫码后保留天数（0表示永久）')
     `);
     await query(`DELETE FROM system_settings WHERE key_name IN (
       'wechat_template_appointment_created', 'wechat_template_appointment_paid',

@@ -8248,9 +8248,12 @@ app.get('/api/admin/settings', authenticateToken, async (req, res) => {
       let val = row.key_value;
       if (val === 'true') val = true;
       else if (val === 'false') val = false;
-      else if (['booking_advance_days', 'booking_interval', 'deposit_amount', 'commission1', 'commission2', 'distribution_settle_days', 'min_withdraw', 'withdraw_fee_rate'].includes(row.key_name) && String(val).trim() !== '' && Number.isFinite(Number(val))) val = Number(val);
+      else if (['booking_advance_days', 'booking_interval', 'deposit_amount', 'commission1', 'commission2', 'distribution_settle_days', 'min_withdraw', 'withdraw_fee_rate', 'backend_referral_retention_days'].includes(row.key_name) && String(val).trim() !== '' && Number.isFinite(Number(val))) val = Number(val);
       settings[row.key_name] = val;
     });
+    if (settings.backend_referral_retention_days === undefined || settings.backend_referral_retention_days === '') {
+      settings.backend_referral_retention_days = 7;
+    }
     res.json({ code: 200, data: settings, configured });
   } catch (error) {
     console.error('Get Settings Error:', error);
@@ -8438,7 +8441,7 @@ app.post('/api/admin/settings', authenticateToken, async (req, res) => {
         if (key === 'auto_approve_withdraw' && val !== false && val !== 'false') {
           throw Object.assign(new Error('自动提现尚未接入，必须人工审核和真实打款'), { statusCode: 400 });
         }
-        if (['distribution_settle_days', 'min_withdraw', 'withdraw_fee_rate', 'commission1', 'commission2', 'deposit_amount', 'booking_interval'].includes(key) && (typeof val === 'boolean' || String(val).trim() === '')) {
+        if (['distribution_settle_days', 'min_withdraw', 'withdraw_fee_rate', 'commission1', 'commission2', 'deposit_amount', 'booking_interval', 'backend_referral_retention_days'].includes(key) && (typeof val === 'boolean' || String(val).trim() === '')) {
           throw Object.assign(new Error('财务及预约数值必须明确填写'), { statusCode: 400 });
         }
         let strVal = String(val);
@@ -8478,6 +8481,14 @@ app.post('/api/admin/settings', authenticateToken, async (req, res) => {
             throw err;
           }
           strVal = String(minutes);
+        } else if (key === 'backend_referral_retention_days') {
+          const days = Number(val);
+          if (!Number.isInteger(days) || days < 0 || days > 3650) {
+            const err = new Error('后台推广码保留期限需为0-3650之间的整数天（0表示永久）');
+            err.statusCode = 400;
+            throw err;
+          }
+          strVal = String(days);
         }
         await conn.execute(
           'INSERT INTO system_settings (key_name, key_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE key_value = ?',

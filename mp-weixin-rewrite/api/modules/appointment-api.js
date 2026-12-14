@@ -48,7 +48,16 @@ function submitAppointmentEvaluation(appointmentId, data) {
 }
 
 function getBookingSettings() {
-  return request({ url: '/settings/booking', method: 'GET', failMessage: '加载预约设置失败' });
+  return request({ url: '/settings/booking', method: 'GET', failMessage: '加载预约设置失败' })
+    .then((res) => {
+      const days = res && res.data ? res.data.backendReferralRetentionDays : res?.backendReferralRetentionDays;
+      if (days !== undefined) {
+        try {
+          require('../../common/utils/backend-referral').setRetentionDays(days);
+        } catch (e) {}
+      }
+      return res;
+    });
 }
 
 function recordVisitReminderAuthorization(appointmentId, templateId) {
