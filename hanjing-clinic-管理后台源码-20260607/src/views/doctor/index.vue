@@ -5,6 +5,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import ImageUploadField from '@/components/ImageUploadField.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
 
 const router = useRouter()
 const route = useRoute()
@@ -305,8 +308,18 @@ function handleNextWeek() {
 
 <template>
   <div class="page-container">
+    <button
+      v-if="isMobile"
+      v-permission="'doctor:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="添加医生"
+      @click="handleAddDoctor"
+    >
+      <AppIcon name="plus" />
+    </button>
     <!-- Header -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">医生管理</div>
         <div class="page-title-sub">管理坐诊医生信息与排班</div>
@@ -315,12 +328,12 @@ function handleNextWeek() {
     </div>
 
     <!-- Doctor Cards Grid -->
-    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px;">
+    <div class="doctor-card-grid">
       <div v-for="dr in primaryDoctors" :key="dr.id" class="panel" style="margin-bottom: 0;">
         <div class="panel-body" style="text-align: center; padding: 24px;">
           <!-- Doctor Avatar -->
           <div v-if="dr.avatarUrl" style="width: 64px; height: 64px; border-radius: 50%; overflow: hidden; margin: 0 auto 12px; border: 1px solid #E5E7EB;">
-            <img :src="dr.avatarUrl" :alt="dr.name" style="width: 100%; height: 100%; object-fit: cover;">
+            <img :src="dr.avatarUrl" :alt="dr.name" style="width: 100%; height: 100%; object-fit: cover;" @error="dr.avatarUrl = ''">
           </div>
           <div v-else :style="{
             width: '64px',
@@ -688,5 +701,11 @@ select.form-control {
 .required {
   color: #EF4444;
   margin-left: 2px;
+}
+.doctor-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
 }
 </style>

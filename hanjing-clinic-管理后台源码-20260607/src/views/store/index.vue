@@ -4,6 +4,9 @@ import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import ImageUploadField from '@/components/ImageUploadField.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
 
 const router = useRouter()
 const currentPage = ref(1)
@@ -211,8 +214,18 @@ function openStoreAccounts(store: Store) {
 
 <template>
   <div class="page-container">
+    <button
+      v-if="isMobile"
+      v-permission="'store:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="新增门店"
+      @click="openCreate"
+    >
+      <AppIcon name="plus" />
+    </button>
     <!-- Header -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">门店管理</div>
         <div class="page-title-sub">管理所有门店/诊所信息</div>
@@ -221,13 +234,13 @@ function openStoreAccounts(store: Store) {
     </div>
 
     <!-- 门店卡片 -->
-    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:20px;">
+    <div class="store-card-grid">
       <div v-for="store in paginatedStores" :key="store.id" class="panel" style="margin-bottom:0;">
         <div class="panel-body" style="padding: 20px;">
           <!-- 上半部分：图标 + 基本信息 -->
           <div style="display:flex;gap:16px;">
             <div class="store-thumb" :style="{ background: store.coverUrl ? '#F8FAFC' : store.iconBg }">
-              <img v-if="store.coverUrl" class="store-thumb-img" :src="store.coverUrl" :alt="store.name">
+              <img v-if="store.coverUrl" class="store-thumb-img" :src="store.coverUrl" :alt="store.name" @error="store.coverUrl = ''">
               <AppIcon v-else :name="store.icon" size="36" />
             </div>
             <div style="flex:1; min-width: 0;">
@@ -512,5 +525,10 @@ function openStoreAccounts(store: Store) {
 }
 .status-tag.gray::before {
   background: #9ca3af;
+}
+.store-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
 }
 </style>

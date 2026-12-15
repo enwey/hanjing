@@ -954,10 +954,12 @@ onUnmounted(() => {
     padding-right: 10px;
   }
   .stat-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
   .stat-card {
-    padding: 20px;
+    padding: 14px;
+    border-radius: 14px;
   }
   .panel-header {
     align-items: flex-start;

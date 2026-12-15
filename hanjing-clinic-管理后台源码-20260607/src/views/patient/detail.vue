@@ -2009,4 +2009,28 @@ async function handleSaveCrm() {
   color: #9CA3AF;
   margin-top: 2px;
 }
+
+@media (max-width: 768px) {
+  .card-grid-2,
+  .info-grid,
+  .edit-form,
+  .file-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .card-grid-4 {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+  .info-item:nth-child(even) {
+    border-left: none;
+  }
+  .tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    flex-wrap: nowrap !important;
+  }
+  .tab {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
 </style>

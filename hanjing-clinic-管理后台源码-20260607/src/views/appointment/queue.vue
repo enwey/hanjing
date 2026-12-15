@@ -9,6 +9,10 @@ import request from '@/utils/request'
 import { createCheckoutLifecycle, type CheckoutAttempt } from '@/utils/checkoutLifecycle'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import PatientCreateDialog from '@/components/PatientCreateDialog.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
+const mobileStoreSheetOpen = ref(false)
 import {
   createBillingItem,
   createCashierSession,
@@ -863,7 +867,17 @@ const filteredTodayAppointments = computed(() => {
 <template>
   <div class="page-container">
     <AppointmentChargeDialog ref="appointmentCharge" @changed="fetchAppointments()" />
-    <div class="page-title-row">
+    <button
+      v-if="isMobile"
+      v-permission="'appointment:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="新建预约"
+      @click="router.push('/appointment/create')"
+    >
+      <AppIcon name="plus" />
+    </button>
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">排队分诊控制台</div>
         <div class="page-title-sub">实时呼叫、就诊安排与队列顺延管理</div>
@@ -912,7 +926,7 @@ const filteredTodayAppointments = computed(() => {
         </div>
 
         <!-- Right: Store Selector -->
-        <div class="selector-right" style="flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
+        <div v-if="!isMobile" class="selector-right" style="flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
           <span class="selector-lbl" style="display: inline-flex; align-items: center; gap: 4px;">
             接诊门店：
           </span>
@@ -921,8 +935,67 @@ const filteredTodayAppointments = computed(() => {
             <option v-for="s in storeOptions" :key="s" :value="s">{{ s }}</option>
           </select>
         </div>
+        <div v-else class="mobile-search-filter-row" style="background: transparent !important; border: none !important; padding: 0 !important; height: auto !important;">
+          <button
+            type="button"
+            class="mobile-filter-toggle-btn"
+            style="flex: 1; justify-content: space-between; padding: 0 14px;"
+            :class="{ active: selectedStore !== 'all' }"
+            @click="mobileStoreSheetOpen = true"
+          >
+            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ selectedStore === 'all' ? '全部门店' : selectedStore }}</span>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="mobile-filter-toggle-btn icon-only"
+            aria-label="刷新队列"
+            :disabled="loading"
+            @click="fetchAppointments()"
+          >
+            <AppIcon name="refresh" />
+          </button>
+        </div>
       </div>
     </div>
+
+    <t-drawer
+      v-if="isMobile"
+      v-model:visible="mobileStoreSheetOpen"
+      placement="bottom"
+      size="auto"
+      :header="false"
+      :footer="false"
+      class="mobile-sheet-drawer"
+    >
+      <div class="mobile-filter-sheet">
+        <div class="mobile-sheet-handle"></div>
+        <div class="mobile-sheet-header">
+          <span>选择接诊门店</span>
+          <button type="button" class="mobile-sheet-close" aria-label="关闭" @click="mobileStoreSheetOpen = false">×</button>
+        </div>
+        <div class="mobile-sheet-body">
+          <div class="mobile-sheet-chips">
+            <button
+              type="button"
+              class="mobile-sheet-chip"
+              :class="{ active: selectedStore === 'all' }"
+              @click="selectedStore = 'all'; mobileStoreSheetOpen = false"
+            >全部门店</button>
+            <button
+              v-for="s in storeOptions"
+              :key="s"
+              type="button"
+              class="mobile-sheet-chip"
+              :class="{ active: selectedStore === s }"
+              @click="selectedStore = s; mobileStoreSheetOpen = false"
+            >{{ s }}</button>
+          </div>
+        </div>
+      </div>
+    </t-drawer>
 
     <div v-if="doctorQueues.length === 0" class="empty-state">
       <div style="font-size: 48px; margin-bottom: 16px; display: flex; justify-content: center; align-items: center;">
@@ -1557,5 +1630,12 @@ const filteredTodayAppointments = computed(() => {
 .time-filter-wrapper .filter-tab {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .queue-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px;
+  }
 }
 </style>

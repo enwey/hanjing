@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { genderColor } from '@/utils/gender'
 import { hasPermission } from '@/utils/permission'
+import { useIsMobile } from '@/composables/useIsMobile'
+const { isMobile } = useIsMobile()
 import AppointmentTerminalDialog from '@/components/AppointmentTerminalDialog.vue'
 import AppointmentChargeDialog from '@/components/AppointmentChargeDialog.vue'
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
@@ -69,6 +71,85 @@ watch(filterDate, (newVal) => {
   }
 })
 watch(searchKeyword, (newVal) => { localStorage.setItem('appt_list_search_keyword', newVal) })
+
+const formatDateStr = (d: Date) => {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+const mobileDateStart = computed(() =>
+  Array.isArray(filterDate.value) && filterDate.value[0] ? String(filterDate.value[0]) : ''
+)
+const mobileDateEnd = computed(() =>
+  Array.isArray(filterDate.value) && filterDate.value[1] ? String(filterDate.value[1]) : ''
+)
+
+const onMobileStartDateChange = (val: string) => {
+  if (!val) {
+    filterDate.value = []
+    return
+  }
+  const end = mobileDateEnd.value || val
+  filterDate.value = val <= end ? [val, end] : [end, val]
+}
+
+const onMobileEndDateChange = (val: string) => {
+  if (!val) {
+    filterDate.value = []
+    return
+  }
+  const start = mobileDateStart.value || val
+  filterDate.value = start <= val ? [start, val] : [val, start]
+}
+
+const getPresetRange = (preset: 'today' | '7d' | 'month'): [string, string] => {
+  const now = new Date()
+  const todayStr = formatDateStr(now)
+  if (preset === 'today') return [todayStr, todayStr]
+  if (preset === '7d') {
+    const start = new Date(now)
+    start.setDate(start.getDate() - 6)
+    return [formatDateStr(start), todayStr]
+  }
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+  return [formatDateStr(monthStart), formatDateStr(monthEnd)]
+}
+
+const activeMobileDatePreset = computed(() => {
+  const s = mobileDateStart.value
+  const e = mobileDateEnd.value
+  if (!s || !e) return ''
+  for (const preset of ['today', '7d', 'month'] as const) {
+    const [ps, pe] = getPresetRange(preset)
+    if (s === ps && e === pe) return preset
+  }
+  return ''
+})
+
+const applyMobileDatePreset = (preset: 'today' | '7d' | 'month' | 'clear') => {
+  if (preset === 'clear') {
+    filterDate.value = []
+    return
+  }
+  filterDate.value = getPresetRange(preset)
+}
+
+const mobileFiltersOpen = ref(false)
+const activeMobileFilterCount = computed(() => {
+  let count = 0
+  if (filterStore.value && filterStore.value !== '全部门店') count++
+  if (filterDoctor.value && filterDoctor.value !== '全部医生') count++
+  if (Array.isArray(filterDate.value) && filterDate.value.length > 0) count++
+  return count
+})
+const resetMobileFilters = () => {
+  filterStore.value = '全部门店'
+  filterDoctor.value = '全部医生'
+  filterDate.value = []
+}
 
 const currentPage = ref(1)
 const pageSize = ref(30)
@@ -901,8 +982,118 @@ async function submitCheckout() {
   <div class="page-container">
     <AppointmentTerminalDialog ref="terminalDialog" @changed="fetchAppointments()" />
     <AppointmentChargeDialog ref="appointmentCharge" @changed="fetchAppointments()" />
+    <t-drawer
+      v-if="isMobile"
+      v-model:visible="mobileFiltersOpen"
+      placement="bottom"
+      size="auto"
+      :header="false"
+      :footer="false"
+      class="mobile-sheet-drawer"
+    >
+      <div class="mobile-filter-sheet">
+        <div class="mobile-sheet-handle"></div>
+        <div class="mobile-sheet-header">
+          <span>筛选预约</span>
+          <button type="button" class="mobile-sheet-close" aria-label="关闭" @click="mobileFiltersOpen = false">×</button>
+        </div>
+        <div class="mobile-sheet-body">
+          <div>
+            <div class="mobile-sheet-section-title">接诊门店</div>
+            <div class="mobile-sheet-chips">
+              <button
+                v-for="opt in storeOptions"
+                :key="opt.value"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: filterStore === opt.value }"
+                @click="filterStore = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+          <div>
+            <div class="mobile-sheet-section-title">接诊医生</div>
+            <div class="mobile-sheet-chips cols-3">
+              <button
+                v-for="opt in doctorOptions"
+                :key="opt.value"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: filterDoctor === opt.value }"
+                @click="filterDoctor = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+          <div>
+            <div class="mobile-sheet-section-title">预约日期</div>
+            <div class="mobile-date-filter">
+              <div class="mobile-date-presets">
+                <button
+                  type="button"
+                  class="mobile-date-chip"
+                  :class="{ active: filterDate.length === 0 }"
+                  @click="applyMobileDatePreset('clear')"
+                >全部</button>
+                <button
+                  type="button"
+                  class="mobile-date-chip"
+                  :class="{ active: activeMobileDatePreset === 'today' }"
+                  @click="applyMobileDatePreset('today')"
+                >今天</button>
+                <button
+                  type="button"
+                  class="mobile-date-chip"
+                  :class="{ active: activeMobileDatePreset === '7d' }"
+                  @click="applyMobileDatePreset('7d')"
+                >近7天</button>
+                <button
+                  type="button"
+                  class="mobile-date-chip"
+                  :class="{ active: activeMobileDatePreset === 'month' }"
+                  @click="applyMobileDatePreset('month')"
+                >本月</button>
+              </div>
+              <div class="mobile-date-inputs">
+                <label class="mobile-date-field">
+                  <span class="mobile-date-label">开始</span>
+                  <input
+                    type="date"
+                    class="mobile-native-date-input"
+                    :value="mobileDateStart"
+                    @change="onMobileStartDateChange(($event.target as HTMLInputElement).value)"
+                  />
+                </label>
+                <span class="mobile-date-sep">至</span>
+                <label class="mobile-date-field">
+                  <span class="mobile-date-label">结束</span>
+                  <input
+                    type="date"
+                    class="mobile-native-date-input"
+                    :value="mobileDateEnd"
+                    @change="onMobileEndDateChange(($event.target as HTMLInputElement).value)"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="mobile-sheet-footer">
+          <button type="button" class="mobile-sheet-btn reset" @click="resetMobileFilters">重置</button>
+          <button type="button" class="mobile-sheet-btn confirm" @click="mobileFiltersOpen = false">确定</button>
+        </div>
+      </div>
+    </t-drawer>
+    <button
+      v-if="isMobile && hasPermission('appointment:add') && hasPermission('patient:view')"
+      type="button"
+      class="mobile-fab"
+      aria-label="新建预约"
+      @click="router.push('/appointment/create')"
+    >
+      <AppIcon name="plus" />
+    </button>
     <!-- Header aligned with UI mockup -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">预约管理</div>
         <div class="page-title-sub">管理所有预约挂号记录</div>
@@ -945,7 +1136,7 @@ async function submitCheckout() {
         </div>
 
         <!-- Right: Dropdowns and Search -->
-        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; flex-shrink: 0;">
+        <div v-if="!isMobile" style="display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; flex-shrink: 0;">
           <t-input
             v-model="searchKeyword"
             placeholder="搜索患者/预约单号"
@@ -956,11 +1147,47 @@ async function submitCheckout() {
           <t-select v-model="filterDoctor" :options="doctorOptions" style="width: 110px;" />
           <t-date-range-picker v-model="filterDate" style="width: 240px;" clearable :placeholder="['开始日期', '结束日期']" />
         </div>
+        <template v-else>
+          <div class="mobile-search-filter-row">
+            <t-input
+              v-model="searchKeyword"
+              name="appointment-search-keyword"
+              placeholder="搜索患者/预约单号"
+              autocomplete="off"
+              clearable
+            >
+              <template #prefix-icon>
+                <AppIcon name="search" />
+              </template>
+            </t-input>
+            <button
+              type="button"
+              class="mobile-filter-toggle-btn"
+              :class="{ active: mobileFiltersOpen || activeMobileFilterCount > 0 }"
+              @click="mobileFiltersOpen = !mobileFiltersOpen"
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+              </svg>
+              <span>筛选</span>
+              <span v-if="activeMobileFilterCount > 0" class="mobile-filter-badge">{{ activeMobileFilterCount }}</span>
+            </button>
+            <button
+              v-permission="'appointment:export'"
+              type="button"
+              class="mobile-filter-toggle-btn icon-only"
+              aria-label="导出"
+              @click="handleExport"
+            >
+              <AppIcon name="download" />
+            </button>
+          </div>
+        </template>
       </div>
 
       <!-- 表格 -->
       <div class="panel-body" style="padding: 0;">
-        <div class="table-scroll">
+        <div v-if="!isMobile" class="table-scroll">
         <table class="data-table" v-resizable>
           <thead>
             <tr>
@@ -1081,6 +1308,36 @@ async function submitCheckout() {
             </tr>
           </tbody>
         </table>
+        </div>
+        <div v-else class="mobile-card-list">
+          <div v-for="row in paginatedAppointments" :key="row.id" class="mobile-card">
+            <div class="mobile-card-head">
+              <div>
+                <div class="mobile-card-title">{{ row.patient }} <span style="font-size: 12px; font-weight: 500; color: #6B7280;">{{ row.phone }}</span></div>
+                <div class="mobile-card-sub" style="font-family: monospace; color: var(--primary-500);">{{ row.no }}</div>
+              </div>
+              <t-tag :theme="statusMap[row.status]?.theme || 'default'" size="small" variant="light">
+                {{ statusMap[row.status]?.label || row.status }}
+              </t-tag>
+            </div>
+            <div class="mobile-card-body">
+              <div class="mobile-card-row"><span>预约时间</span><strong>{{ formatDateTime(row.date, row.time) }}</strong></div>
+              <div class="mobile-card-row"><span>门店 / 医生</span><span>{{ row.store }} · {{ row.doctor }}</span></div>
+              <div class="mobile-card-row"><span>来源</span><span>{{ row.source }}{{ row.referralPromoter ? `（${row.referralPromoter}）` : '' }}</span></div>
+            </div>
+            <div class="mobile-card-actions">
+              <button class="btn btn-xs btn-outline" @click="router.push('/appointment/detail/' + row.id)">详情</button>
+              <button v-permission="'appointment:charge'" v-if="row.status === 'pending_payment'" class="btn btn-xs btn-primary" @click="openCheckoutDialog(row)">预约收费</button>
+              <button v-if="['cancelled', 'no_show'].includes(row.status) && (row.consult_fee > 0 || row.deposit_amount > 0)" class="btn btn-xs btn-outline" @click="appointmentCharge?.open(row.id)">收费与退款</button>
+              <button v-permission="{ any: ['appointment:checkin','queue:checkin'] }" v-if="row.status === 'pending'" class="btn btn-xs btn-primary" @click="handleCheckIn(row)">签到</button>
+              <button v-permission="'queue:call'" v-if="row.status === 'waiting'" class="btn btn-xs btn-warning" @click="callPatient(row)">叫号</button>
+              <button v-permission="'appointment:edit'" v-if="row.status === 'pending' || row.status === 'waiting'" class="btn btn-xs btn-warning" @click="markAsNoShow(row)">未到诊</button>
+              <button v-permission="'medical_record:complete'" v-if="row.status === 'checked_in'" class="btn btn-xs btn-success" @click="completeTreatment(row)">诊疗完成</button>
+            </div>
+          </div>
+          <div v-if="paginatedAppointments.length === 0" class="mobile-card-empty">
+            {{ listError || '暂无匹配的预约记录数据' }}
+          </div>
         </div>
       </div>
 

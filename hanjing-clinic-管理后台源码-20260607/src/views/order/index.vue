@@ -5,8 +5,10 @@ import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { formatShanghaiDateTime, getShanghaiTodayString } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
 
 const router = useRouter()
+const { isMobile } = useIsMobile()
 const createOrderVisible = ref(false)
 const canCreateOrder = computed(() => {
   try {
@@ -343,7 +345,17 @@ watch(operationColumnWidth, () => {
     <!-- Header -->
     <OrderCreateDialog :visible="createOrderVisible" @close="createOrderVisible = false"
       @created="id => { createOrderVisible = false; fetchOrders(); router.push('/order/detail/' + id) }" />
-    <div class="page-title-row">
+    <button
+      v-if="isMobile && canCreateOrder"
+      v-permission="'order:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="创建订单"
+      @click="createOrderVisible = true"
+    >
+      <AppIcon name="plus" />
+    </button>
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">订单管理</div>
         <div class="page-title-sub">管理所有商品及服务订单</div>
@@ -368,14 +380,36 @@ watch(operationColumnWidth, () => {
             {{ tab }}
           </div>
         </div>
-        <div style="margin-left:auto;display:flex;gap:10px;align-items:center;">
+        <div v-if="!isMobile" style="margin-left:auto;display:flex;gap:10px;align-items:center;">
           <input type="text" v-model="searchKeyword" class="filter-input" placeholder="搜索订单号/患者名" style="width:200px;">
+        </div>
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="searchKeyword"
+            name="order-search-keyword"
+            placeholder="搜索订单号/患者名"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+          <button
+            v-permission="'order:export'"
+            type="button"
+            class="mobile-filter-toggle-btn icon-only"
+            aria-label="导出"
+            @click="handleExport"
+          >
+            <AppIcon name="download" />
+          </button>
         </div>
       </div>
 
       <!-- 表格 -->
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th>订单号</th>
@@ -429,6 +463,30 @@ watch(operationColumnWidth, () => {
             </tr>
           </tbody>
         </table>
+        <div v-else class="mobile-card-list">
+          <div v-for="row in paginatedOrders" :key="row.id" class="mobile-card">
+            <div class="mobile-card-head">
+              <div>
+                <div class="mobile-card-title">{{ row.patient }}</div>
+                <div class="mobile-card-sub" style="font-family: monospace;">{{ row.no }}</div>
+              </div>
+              <span :class="['status-tag', statusThemeMap[row.status]]">{{ statusLabelMap[row.status] }}</span>
+            </div>
+            <div class="mobile-card-body">
+              <div class="mobile-card-row"><span>商品/服务</span><span>{{ row.product }}</span></div>
+              <div class="mobile-card-row"><span>门店</span><span>{{ row.store }}</span></div>
+              <div class="mobile-card-row"><span>订单金额</span><strong>¥{{ row.amount.toLocaleString() }}</strong></div>
+              <div class="mobile-card-row"><span>下单时间</span><span>{{ row.createTime }}</span></div>
+            </div>
+            <div class="mobile-card-actions">
+              <button class="btn btn-xs btn-outline" @click="openOrderDetail(row.id)">详情</button>
+              <button v-permission="'order:notify'" v-if="row.status === 'processing'" class="btn btn-xs btn-outline" @click="handleNotify(row)">通知到货</button>
+              <button v-permission="'order:complete'" v-if="row.status === 'processing' || (row.type === 'offline' && row.status === 'paid')" class="btn btn-xs btn-success" @click="handleComplete(row)">提货核销</button>
+              <button v-permission="'order:ship'" v-if="row.status === 'shipping'" class="btn btn-xs btn-primary" @click="handleShip(row)">发货</button>
+            </div>
+          </div>
+          <div v-if="paginatedOrders.length === 0" class="mobile-card-empty">暂无匹配的订单数据</div>
+        </div>
       </div>
 
       <!-- 分页 footer -->

@@ -360,24 +360,24 @@ watch(operationColumnWidth, () => {
           </thead>
           <tbody>
             <tr v-for="row in paginatedAdmins" :key="row.id">
-              <td style="font-family: monospace; font-size: 12px;">{{ row.username }}</td>
-              <td>
+              <td data-label="账号" style="font-family: monospace; font-size: 12px;">{{ row.username }}</td>
+              <td data-label="姓名">
                 <div class="name-cell" style="min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 8px;">
                   <div class="avatar avatar-sm" :style="{ background: row.avatarColor, flexShrink: 0 }">{{ row.avatarChar }}</div>
                   <strong style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ row.name }}</strong>
                 </div>
               </td>
-              <td>
+              <td data-label="角色">
                 <span class="tag tag-blue" v-if="row.roleTag === 'blue'">{{ row.role }}</span>
                 <span class="tag tag-green" v-else-if="row.roleTag === 'green'">{{ row.role }}</span>
                 <span class="tag tag-gold" v-else-if="row.roleTag === 'gold'">{{ row.role }}</span>
                 <span class="tag tag-gray" v-else-if="row.roleTag === 'gray'">{{ row.role }}</span>
               </td>
-              <td>{{ row.store }}</td>
-              <td>{{ row.roleId ? '角色范围：' + scopeLabel(row.effectiveScope, stores) : '未分配角色' }}</td>
-              <td>{{ row.doctorName || '—' }}</td>
-              <td style="font-size: 12px; color: #6B7280;">{{ row.lastLogin }}</td>
-              <td>
+              <td data-label="负责门店">{{ row.store }}</td>
+              <td data-label="数据范围">{{ row.roleId ? '角色范围：' + scopeLabel(row.effectiveScope, stores) : '未分配角色' }}</td>
+              <td data-label="绑定医生">{{ row.doctorName || '—' }}</td>
+              <td data-label="最近登录" style="font-size: 12px; color: #6B7280;">{{ row.lastLogin }}</td>
+              <td data-label="状态">
                 <span class="status-tag green" v-if="row.status === 'online'">在线</span>
                 <span class="status-tag gray" v-else-if="row.status === 'offline'">离线</span>
                 <span class="status-tag red" v-else-if="row.status === 'disabled'">已禁用</span>

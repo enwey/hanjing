@@ -6,8 +6,10 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { getShanghaiTodayString } from '@/utils/dateTime'
 import PatientCreateDialog from '@/components/PatientCreateDialog.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
 
 const router = useRouter()
+const { isMobile } = useIsMobile()
 
 /* ---- Search & Filters State ---- */
 const searchKeyword = ref(localStorage.getItem('patient_list_search_keyword') || '')
@@ -31,6 +33,29 @@ watch(filterFollower, (newVal) => { localStorage.setItem('patient_list_filter_fo
 watch(filterCrmStage, (newVal) => { localStorage.setItem('patient_list_filter_crm_stage', newVal) })
 
 const createVisible = ref(false)
+const mobileFiltersOpen = ref(false)
+const activeMobileFilterCount = computed(() => {
+  return [
+    filterGender.value,
+    filterLevel.value,
+    filterTag.value,
+    filterEssLevel.value,
+    filterSnoreHasApnea.value,
+    filterSnoreNoise.value,
+    filterFollower.value,
+    filterCrmStage.value
+  ].filter(Boolean).length
+})
+function resetMobileFilters() {
+  filterGender.value = ''
+  filterLevel.value = ''
+  filterTag.value = ''
+  filterEssLevel.value = ''
+  filterSnoreHasApnea.value = ''
+  filterSnoreNoise.value = ''
+  filterFollower.value = ''
+  filterCrmStage.value = ''
+}
 
 function openCreate() {
   createVisible.value = true
@@ -578,8 +603,145 @@ async function handleExport() {
 
 <template>
   <div class="page-container">
+    <t-drawer
+      v-if="isMobile"
+      v-model:visible="mobileFiltersOpen"
+      placement="bottom"
+      size="auto"
+      :header="false"
+      :footer="false"
+      class="mobile-sheet-drawer"
+    >
+      <div class="mobile-filter-sheet">
+        <div class="mobile-sheet-handle"></div>
+        <div class="mobile-sheet-header">
+          <span>筛选患者</span>
+          <button type="button" class="mobile-sheet-close" aria-label="关闭" @click="mobileFiltersOpen = false">×</button>
+        </div>
+        <div class="mobile-sheet-body">
+          <div>
+            <div class="mobile-sheet-section-title">性别</div>
+            <div class="mobile-sheet-chips cols-3">
+              <button
+                v-for="opt in genderOptions"
+                :key="opt.value"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: filterGender === opt.value }"
+                @click="filterGender = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+          <div>
+            <div class="mobile-sheet-section-title">会员等级</div>
+            <div class="mobile-sheet-chips cols-3">
+              <button
+                v-for="opt in levelOptions"
+                :key="opt.value"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: filterLevel === opt.value }"
+                @click="filterLevel = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+          <div v-if="tagOptions.length > 0">
+            <div class="mobile-sheet-section-title">患者标签</div>
+            <div class="mobile-sheet-chips">
+              <button
+                v-for="opt in tagOptions"
+                :key="opt.value"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: filterTag === opt.value }"
+                @click="filterTag = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+          <div>
+            <div class="mobile-sheet-section-title">ESS 嗜睡评估</div>
+            <div class="mobile-sheet-chips">
+              <button
+                v-for="opt in essLevelOptions"
+                :key="opt.value"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: filterEssLevel === opt.value }"
+                @click="filterEssLevel = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+          <div>
+            <div class="mobile-sheet-section-title">鼾声呼吸暂停</div>
+            <div class="mobile-sheet-chips cols-3">
+              <button
+                v-for="opt in snoreApneaOptions"
+                :key="opt.value"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: filterSnoreHasApnea === opt.value }"
+                @click="filterSnoreHasApnea = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+          <div>
+            <div class="mobile-sheet-section-title">鼾声分贝</div>
+            <div class="mobile-sheet-chips">
+              <button
+                v-for="opt in snoreNoiseOptions"
+                :key="opt.value"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: filterSnoreNoise === opt.value }"
+                @click="filterSnoreNoise = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+          <div>
+            <div class="mobile-sheet-section-title">最近运营人</div>
+            <div class="mobile-sheet-chips">
+              <button
+                v-for="opt in followerOptions"
+                :key="opt.value"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: filterFollower === opt.value }"
+                @click="filterFollower = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+          <div>
+            <div class="mobile-sheet-section-title">销售阶段</div>
+            <div class="mobile-sheet-chips">
+              <button
+                v-for="opt in crmStageOptions"
+                :key="opt.value"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: filterCrmStage === opt.value }"
+                @click="filterCrmStage = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+        </div>
+        <div class="mobile-sheet-footer">
+          <button type="button" class="mobile-sheet-btn reset" @click="resetMobileFilters">重置</button>
+          <button type="button" class="mobile-sheet-btn confirm" @click="mobileFiltersOpen = false">确定</button>
+        </div>
+      </div>
+    </t-drawer>
+    <button
+      v-if="isMobile"
+      v-permission="'patient:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="手动建档"
+      @click="openCreate"
+    >
+      <AppIcon name="plus" />
+    </button>
     <!-- Header -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">患者管理</div>
         <div class="page-title-sub">{{ totalPatients.toLocaleString() }} 位注册患者</div>
@@ -594,25 +756,61 @@ async function handleExport() {
     <div class="panel">
       <!-- 筛选栏 -->
       <div class="filter-bar patient-filter-bar">
-        <div class="patient-filter-controls">
-          <t-input v-model="searchKeyword" placeholder="搜索姓名/编号/手机号" clearable style="width:190px" />
-          <t-select v-model="filterGender" :options="genderOptions" style="width:105px" />
-          <t-select v-model="filterLevel" :options="levelOptions" style="width:105px" />
-          <t-select v-model="filterTag" :options="tagOptions" placeholder="患者标签" style="width:115px" />
-          <t-select v-model="filterEssLevel" :options="essLevelOptions" style="width:130px" />
-          <t-select v-model="filterSnoreHasApnea" :options="snoreApneaOptions" style="width:130px" />
-          <t-select v-model="filterSnoreNoise" :options="snoreNoiseOptions" style="width:130px" />
-          <t-select v-model="filterFollower" :options="followerOptions" placeholder="最近运营人" style="width:120px" />
-          <t-select v-model="filterCrmStage" :options="crmStageOptions" style="width:130px" />
-        </div>
-        <div class="patient-filter-summary">
-          共 {{ filteredPatients.length }} 人
+        <template v-if="!isMobile">
+          <div class="patient-filter-controls">
+            <t-input v-model="searchKeyword" placeholder="搜索姓名/编号/手机号" clearable style="width:190px" />
+            <t-select v-model="filterGender" :options="genderOptions" style="width:105px" />
+            <t-select v-model="filterLevel" :options="levelOptions" style="width:105px" />
+            <t-select v-model="filterTag" :options="tagOptions" placeholder="患者标签" style="width:115px" />
+            <t-select v-model="filterEssLevel" :options="essLevelOptions" style="width:130px" />
+            <t-select v-model="filterSnoreHasApnea" :options="snoreApneaOptions" style="width:130px" />
+            <t-select v-model="filterSnoreNoise" :options="snoreNoiseOptions" style="width:130px" />
+            <t-select v-model="filterFollower" :options="followerOptions" placeholder="最近运营人" style="width:120px" />
+            <t-select v-model="filterCrmStage" :options="crmStageOptions" style="width:130px" />
+          </div>
+          <div class="patient-filter-summary">
+            共 {{ filteredPatients.length }} 人
+          </div>
+        </template>
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="searchKeyword"
+            name="patient-search-keyword"
+            placeholder="搜索姓名/编号/手机号"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+          <button
+            type="button"
+            class="mobile-filter-toggle-btn"
+            :class="{ active: mobileFiltersOpen || activeMobileFilterCount > 0 }"
+            @click="mobileFiltersOpen = !mobileFiltersOpen"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+            </svg>
+            <span>筛选</span>
+            <span v-if="activeMobileFilterCount > 0" class="mobile-filter-badge">{{ activeMobileFilterCount }}</span>
+          </button>
+          <button
+            v-permission="'patient:export'"
+            type="button"
+            class="mobile-filter-toggle-btn icon-only"
+            aria-label="导出"
+            @click="handleExport"
+          >
+            <AppIcon name="download" />
+          </button>
         </div>
       </div>
 
       <!-- 患者表格 -->
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th>病历号</th>
@@ -696,6 +894,28 @@ async function handleExport() {
             </tr>
           </tbody>
         </table>
+        <div v-else class="mobile-card-list">
+          <div v-for="row in paginatedPatients" :key="row.id" class="mobile-card" @click="openDetail(row)">
+            <div class="mobile-card-head">
+              <div>
+                <div class="mobile-card-title">{{ row.name }} <span style="font-size: 12px; font-weight: 500; color: #6B7280;">{{ row.gender }} · {{ row.ageText }}</span></div>
+                <div class="mobile-card-sub" style="font-family: monospace;">{{ row.no }} · {{ row.phone }}</div>
+              </div>
+              <t-tag :theme="crmStageTheme[row.crmStage] || 'default'" size="small" variant="light">{{ row.crmStage }}</t-tag>
+            </div>
+            <div class="mobile-card-body">
+              <div class="mobile-card-row"><span>ESS / 鼾声</span><span>{{ row.essText }} · {{ row.snoreText }}</span></div>
+              <div class="mobile-card-row"><span>就诊 / 消费</span><strong>{{ row.totalVisits }}次 · ¥{{ row.totalSpent.toLocaleString() }}</strong></div>
+              <div class="mobile-card-row"><span>跟进人 / 来源</span><span>{{ row.followerName }} · {{ row.source }}</span></div>
+            </div>
+            <div class="mobile-card-actions" @click.stop>
+              <button class="btn btn-xs btn-outline" @click="openDetail(row)">详情</button>
+              <button v-permission="'patient:crm'" class="btn btn-xs btn-outline" @click="openCrmDialog(row)">跟进</button>
+              <button v-permission="'medical_record:view'" class="btn btn-xs btn-outline" @click="router.push('/patient/followup/' + row.id)">随访</button>
+            </div>
+          </div>
+          <div v-if="paginatedPatients.length === 0" class="mobile-card-empty">暂无匹配的患者数据</div>
+        </div>
       </div>
 
       <!-- 分页 -->

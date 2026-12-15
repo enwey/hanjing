@@ -8,6 +8,8 @@ import ClinicalDetails from './ClinicalDetails.vue'
 import MoldDialog from './MoldDialog.vue'
 import FactoryBatches from './FactoryBatches.vue'
 import { today } from './delivery'
+import { useIsMobile } from '@/composables/useIsMobile'
+const { isMobile } = useIsMobile()
 const view = ref('cases'), moldDialog = ref<any>(null), batchPanel = ref<any>(null)
 const router = useRouter()
 const page = ref(1), pageSize = ref(50), total = ref(0), search = ref('')
@@ -85,7 +87,7 @@ onMounted(load)
         <form class="header-actions" @submit.prevent="searchCases"><input v-model="search" aria-label="搜索履约单" placeholder="患者、档案号、订单号"><button class="btn btn-outline" type="submit">搜索</button></form>
       </div>
       <div class="panel-body">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th><input type="checkbox" aria-label="全选待回货" :checked="cases.some(canReceive)&&cases.filter(canReceive).every(i=>selectedReturns.includes(i.id))" @change="selectedReturns=($event.target as HTMLInputElement).checked?cases.filter(canReceive).map(i=>i.id):[]"></th><th style="min-width: 90px;">履约单</th>
@@ -155,6 +157,35 @@ onMounted(load)
             <tr v-if="!cases.length"><td colspan="11" class="empty">暂无履约单。</td></tr>
           </tbody>
         </table>
+        <div v-else class="mobile-card-list">
+          <div v-for="item in cases" :key="item.id" class="mobile-card">
+            <div class="mobile-card-head">
+              <label style="display: flex; align-items: center; gap: 10px;">
+                <input v-if="canReceive(item)" v-model="selectedReturns" type="checkbox" :value="item.id">
+                <div>
+                  <div class="mobile-card-title">#{{ item.id }} · {{ item.patient_name || '—' }}</div>
+                  <div class="mobile-card-sub">{{ item.patient_no || '—' }} · {{ item.patient_phone || '未留手机号' }}</div>
+                </div>
+              </label>
+              <t-tag :theme="item.status === 'fitted' ? 'success' : 'primary'" size="small" variant="light">{{ labels[item.status] || item.status }}</t-tag>
+            </div>
+            <div class="mobile-card-body">
+              <div class="mobile-card-row"><span>阻鼾器</span><span>{{ item.device_product_names || item.devices?.map((d:any) => d.device_product_name || d.device_model).join('；') || '未记录' }}</span></div>
+              <div class="mobile-card-row"><span>订单收款</span><span>{{ paymentLabel(item) }} · {{ paymentMoney(item.pay_amount) }}</span></div>
+              <div class="mobile-card-row"><span>负责技师</span><span>{{ item.technician_name || '待分配' }}</span></div>
+            </div>
+            <div class="mobile-card-actions">
+              <button class="btn btn-xs btn-outline" @click="showDetail(item)">履约资料</button>
+              <button v-permission="'fulfillment:assign'" v-if="item.status === 'pending_assignment'" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-primary" @click="openAction('assign', item)">分配</button>
+              <button v-permission="'fulfillment:mold'" v-if="item.status === 'assigned'" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-primary" @click="moldDialog.open(item)">取模</button>
+              <button v-permission="'fulfillment:batch'" v-if="['mold_taken','awaiting_return','mold_batched','mold_shipped','factory_received','producing','factory_exception'].includes(item.status)" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-primary" @click="openBatch(item)">送厂批次</button>
+              <button v-permission="'fulfillment:receipt'" v-if="canReceive(item)" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-success" @click="confirmReceipt([item.id])">确认回货</button>
+              <button v-permission="'fulfillment:notify'" v-if="item.status === 'device_received'" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-primary" @click="notify(item)">通知试戴</button>
+              <button v-permission="'fulfillment:fitting'" v-if="['device_received','ready_for_fitting'].includes(item.status)" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-success" @click="openAction('fitting', item)">确认试戴</button>
+            </div>
+          </div>
+          <div v-if="!cases.length" class="mobile-card-empty">暂无履约单。</div>
+        </div>
       </div>
       <t-pagination :current="page" :page-size="pageSize" :total="total" :page-size-options="[20,50,100]" @change="changePage" />
     </div>

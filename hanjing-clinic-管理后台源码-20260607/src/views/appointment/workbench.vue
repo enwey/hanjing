@@ -9,6 +9,17 @@ import request from '@/utils/request'
 import { createCheckoutLifecycle, type CheckoutAttempt } from '@/utils/checkoutLifecycle'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import PatientCreateDialog from '@/components/PatientCreateDialog.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
+const mobileSelectorSheetOpen = ref(false)
+const mobileCurrentSelectorLabel = computed(() => {
+  const storeName = selectedStoreId.value === 'all'
+    ? '全部门店'
+    : (storeList.value.find(s => String(s.id) === selectedStoreId.value)?.name || '全部门店')
+  const doc = doctorsList.value.find(d => String(d.id) === selectedDoctorId.value)
+  return doc ? `${storeName} · ${doc.name}` : storeName
+})
 import {
   createBillingItem,
   createCashierSession,
@@ -965,8 +976,21 @@ async function submitCreateAppt() {
 <template>
   <div class="page-container">
     <AppointmentChargeDialog ref="appointmentCharge" @changed="fetchAppointments()" />
+    <button
+      v-if="isMobile"
+      v-permission="'appointment:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="新建预约"
+      @click="navigateToCreateAppointment"
+    >
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+    </button>
     <!-- Header Selector Bar -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">医生专属接诊工作台</div>
         <div class="page-title-sub">独立诊室呼叫、体征查阅、病历处方录入与费用结算</div>
@@ -990,7 +1014,7 @@ async function submitCreateAppt() {
 
     <!-- Doctor selector workbench bar -->
     <div class="panel">
-      <div class="doctor-selector-bar" style="display: flex; justify-content: flex-end; align-items: center; gap: 16px; flex-wrap: wrap;">
+      <div v-if="!isMobile" class="doctor-selector-bar" style="display: flex; justify-content: flex-end; align-items: center; gap: 16px; flex-wrap: wrap;">
         <!-- Store Selector -->
         <div class="selector-left" style="display: flex; align-items: center; gap: 8px;">
           <span class="selector-lbl">接诊门店：</span>
@@ -1012,7 +1036,88 @@ async function submitCreateAppt() {
           </select>
         </div>
       </div>
+      <div v-else class="mobile-search-filter-row">
+        <button
+          type="button"
+          class="mobile-filter-toggle-btn"
+          style="flex: 1; justify-content: space-between; padding: 0 14px;"
+          :class="{ active: selectedStoreId !== 'all' }"
+          @click="mobileSelectorSheetOpen = true"
+        >
+          <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ mobileCurrentSelectorLabel }}</span>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="mobile-filter-toggle-btn icon-only"
+          aria-label="刷新队列"
+          :disabled="loading"
+          @click="fetchAppointments()"
+        >
+          <AppIcon name="refresh" />
+        </button>
+      </div>
     </div>
+
+    <t-drawer
+      v-if="isMobile"
+      v-model:visible="mobileSelectorSheetOpen"
+      placement="bottom"
+      size="auto"
+      :header="false"
+      :footer="false"
+      class="mobile-sheet-drawer"
+    >
+      <div class="mobile-filter-sheet">
+        <div class="mobile-sheet-handle"></div>
+        <div class="mobile-sheet-header">
+          <span>切换门店与诊室</span>
+          <button type="button" class="mobile-sheet-close" aria-label="关闭" @click="mobileSelectorSheetOpen = false">×</button>
+        </div>
+        <div class="mobile-sheet-body">
+          <div>
+            <div class="mobile-sheet-section-title">接诊门店</div>
+            <div class="mobile-sheet-chips">
+              <button
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: selectedStoreId === 'all' }"
+                :disabled="!!userInfo.doctor_id"
+                @click="selectedStoreId = 'all'; activeTimeSlot = 'all'"
+              >全部门店</button>
+              <button
+                v-for="s in storeList"
+                :key="s.id"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: selectedStoreId === s.id.toString() }"
+                :disabled="!!userInfo.doctor_id"
+                @click="selectedStoreId = s.id.toString(); activeTimeSlot = 'all'"
+              >{{ s.name }}</button>
+            </div>
+          </div>
+          <div>
+            <div class="mobile-sheet-section-title">接诊诊室</div>
+            <div class="mobile-sheet-chips">
+              <button
+                v-for="d in doctorsList"
+                :key="d.id"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: selectedDoctorId === d.id.toString() }"
+                :disabled="!!userInfo.doctor_id"
+                @click="selectedDoctorId = d.id.toString(); activeTimeSlot = 'all'"
+              >{{ d.name }} · {{ d.title }}</button>
+            </div>
+          </div>
+        </div>
+        <div class="mobile-sheet-footer">
+          <button type="button" class="mobile-sheet-btn confirm" @click="mobileSelectorSheetOpen = false">完成</button>
+        </div>
+      </div>
+    </t-drawer>
 
     <!-- Main Workspace Layout -->
     <div class="workbench-layout">
@@ -2167,5 +2272,19 @@ textarea.form-control {
 }
 .btn-text-del:hover {
   text-decoration: underline;
+}
+
+@media (max-width: 768px) {
+  .workbench-layout {
+    grid-template-columns: 1fr !important;
+    gap: 12px;
+  }
+  .workbench-left,
+  .workbench-right {
+    min-height: auto;
+  }
+  .vitals-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
 }
 </style>
