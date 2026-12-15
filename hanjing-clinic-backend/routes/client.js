@@ -8365,7 +8365,10 @@ app.get('/api/v1/distribution/withdraw-records', authenticateWxToken, async (req
 // 22. WeChat Home Stats (GET)
 app.get('/api/v1/home/stats', async (req, res) => {
   try {
+    const BASE_DISPLAY_PATIENTS = 4000;
     const patientCountRow = await get(`SELECT COUNT(*) as count FROM patients`);
+    const realPatientCount = Number(patientCountRow?.count || 0);
+    const displayPatientCount = BASE_DISPLAY_PATIENTS + (Number.isFinite(realPatientCount) && realPatientCount > 0 ? realPatientCount : 0);
     const storeCountRow = await get(`SELECT COUNT(*) as count FROM stores WHERE status = 'open'`);
     // Calculate satisfaction rate dynamically from average rating in evaluations table
     const avgRatingRow = await get(`SELECT AVG(rating) as avg FROM appointment_evaluations`);
@@ -8377,10 +8380,10 @@ app.get('/api/v1/home/stats', async (req, res) => {
       code: 0,
       message: 'success',
       data: {
-        patientCount: patientCountRow ? patientCountRow.count : 0,
+        patientCount: displayPatientCount,
         storeCount: storeCountRow ? storeCountRow.count : 0,
         satisfaction,
-        totalPatients: patientCountRow ? patientCountRow.count : 0,
+        totalPatients: displayPatientCount,
         satisfactionRate: satisfaction,
         backendReferralRetentionDays
       }

@@ -132,7 +132,7 @@ test('mini-program transactions and data integrity', async t => {
       const result = await api('/home/stats');
       assert.equal(result.body.data.satisfactionRate, null);
       assert.equal(result.body.data.storeCount, 0);
-      assert.equal(result.body.data.totalPatients, 2);
+      assert.equal(result.body.data.totalPatients, 4002);
     });
     await new Promise(resolve => setTimeout(resolve, 100));
   } finally {
