@@ -447,7 +447,8 @@ export const initDB = async () => {
       status TINYINT DEFAULT 1,
       expertise JSON DEFAULT NULL,
       exposure_count INT DEFAULT 0,
-      is_new TINYINT DEFAULT 1
+      is_new TINYINT DEFAULT 1,
+      is_recommended TINYINT(1) NOT NULL DEFAULT 1
     );
   `);
   try {
@@ -464,6 +465,12 @@ export const initDB = async () => {
 
   try {
     await query(`ALTER TABLE doctors ADD COLUMN is_new TINYINT DEFAULT 1;`);
+  } catch (err) {
+    // Ignore error if column already exists
+  }
+
+  try {
+    await query(`ALTER TABLE doctors ADD COLUMN is_recommended TINYINT(1) NOT NULL DEFAULT 1;`);
   } catch (err) {
     // Ignore error if column already exists
   }

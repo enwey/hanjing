@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { buildRouteNavigationQuery } from '@/utils/routeNavigation'
 import { canAdvanceDelivery, paymentLabel, paymentTheme, paymentMethod, paymentMoney } from '@/utils/fulfillmentPayment'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
 const router = useRouter()
+const route = useRoute()
 const props = defineProps<{ data: any }>()
 const patient = computed(() => props.data.patient || {})
 const visit = computed(() => props.data.appointment || {})
@@ -36,7 +38,7 @@ function attachmentUrl(item: any) {
         <div><dt>退款状态</dt><dd>{{ ['refund_pending', 'refunding', 'refunded'].includes(data.payment?.order_status) ? paymentLabel(data.payment) : '当前无进行中或已完成退款' }}</dd></div>
         <div v-if="data.payment?.refund_at"><dt>退款完成时间</dt><dd>{{ formatShanghaiDateTime(data.payment.refund_at) }}</dd></div>
       </dl>
-      <t-button v-if="data.payment?.order_id" variant="outline" @click="router.push(`/order/detail/${data.payment.order_id}`)">查看关联订单</t-button>
+      <t-button v-if="data.payment?.order_id" variant="outline" @click="router.push({ path: `/order/detail/${data.payment.order_id}`, query: buildRouteNavigationQuery(route) })">查看关联订单</t-button>
     </section>
     <div v-if="!data.medical_record" class="missing">此履约单尚未明确关联看诊记录。下方历史病历供查阅，不作为本单治疗方案。</div>
     <div class="clinical-grid">

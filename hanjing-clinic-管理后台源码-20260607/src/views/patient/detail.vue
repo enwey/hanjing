@@ -3,6 +3,7 @@ import { genderLabel } from '@/utils/gender'
 import { hasPermission } from '@/utils/permission'
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { buildRouteNavigationQuery } from '@/utils/routeNavigation'
 import { MessagePlugin } from 'tdesign-vue-next'
 import * as echarts from 'echarts'
 import request from '@/utils/request'
@@ -570,7 +571,7 @@ async function handleEdit() {
 }
 
 function handleNewAppointment() {
-  router.push({ path: '/appointment/create', query: { patient_id: patientId.value } })
+  router.push({ path: '/appointment/create', query: buildRouteNavigationQuery(route, { patient_id: patientId.value }) })
 }
 
 function handleFollowup() {
@@ -784,10 +785,15 @@ const loadPromoters = async () => {
   if (!hasPermission('promoter:view')) return
   try {
     const res: any = await request.get('/api/admin/distribution/promoters')
-    promoters.value = (res.data || []).filter((item:any) => item.source_type !== 'backend' && item.user_id && ['active','pending'].includes(item.status)).map((item: any) => ({
-      label: `${item.nickname || item.user_phone || item.user_id} (${item.user_phone || '无手机号'})`,
-      value: String(item.user_id)
-    }))
+    promoters.value = (res.data || []).filter((item:any) => ['active','pending'].includes(item.status)).map((item: any) => {
+      const typeLabel = item.source_type === 'backend' ? '后台推广员' : '小程序推广员'
+      const contact = item.user_phone || item.login_name || '无手机号'
+      const name = item.nickname || item.login_name || item.user_phone || item.id
+      return {
+        label: `${name}（${typeLabel} · ${contact}）`,
+        value: String(item.id)
+      }
+    })
   } catch (error) {
     console.error('Failed to load promoters:', error)
   }
@@ -801,7 +807,7 @@ async function handleBindPromoter() {
   bindingPromoter.value = true
   try {
     await request.post(`/api/admin/patients/${patientId.value}/bind-promoter`, {
-      promoter_user_id: Number(selectedPromoterId.value)
+      promoter_id: Number(selectedPromoterId.value)
     })
     MessagePlugin.success('推广关系已保存')
     await loadPatientDetails()
@@ -984,7 +990,7 @@ async function handleSaveCrm() {
                 <div class="info-value">
                   <div style="margin-bottom: 8px;">{{ patient.referrer || '无推荐人' }}</div>
                   <div style="display: flex; gap: 8px;">
-                    <t-select :disabled="!hasPermission('promoter:view')" v-model="selectedPromoterId" :options="promoters" placeholder="选择推广人" clearable size="small" style="min-width: 180px;" />
+                    <t-select :disabled="!hasPermission('promoter:view')" v-model="selectedPromoterId" :options="promoters" filterable placeholder="搜索姓名或手机号选择推广人" clearable size="small" style="min-width: 240px;" />
                     <button v-permission="'patient:bind_promoter'" class="btn btn-xs btn-outline" :disabled="bindingPromoter" @click="handleBindPromoter">保存</button>
                   </div>
                 </div>
@@ -1244,7 +1250,7 @@ async function handleSaveCrm() {
                 <td><span style="font-size: 12px; color: #4B5563;">{{ ord.delivery }}</span></td>
                 <td style="font-weight: 700; color: var(--primary-500);">¥{{ ord.price.toLocaleString() }}</td>
                 <td><span class="status-tag" :class="ord.status === '已完成' || ord.status === '已发货' ? 'green' : (ord.status === '自提待到货' ? 'blue' : (ord.status === '已退款' ? 'red' : 'gold'))">{{ ord.status }}</span></td>
-                <td><button class="btn btn-xs btn-outline" @click="router.push('/order/detail/' + ord.id)">订单详情</button></td>
+                <td><button class="btn btn-xs btn-outline" @click="router.push({ path: '/order/detail/' + ord.id, query: buildRouteNavigationQuery(route) })">订单详情</button></td>
               </tr>
               <tr v-if="orders.length === 0">
                 <td colspan="7" style="text-align: center; color: #9CA3AF; padding: 20px;">暂无订单记录</td>

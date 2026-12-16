@@ -30,7 +30,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { query, get, run, transaction, autoUpdateExpiredAppointments } from '../db.js';
-import { attachAppointmentReferral, snapshotReferralOrder, createReferralCommissions } from '../backend-referrals.js';
+import { attachAppointmentReferral, attachBoundBackendReferral, snapshotReferralOrder, createReferralCommissions } from '../backend-referrals.js';
 import { sendWechatSubscribeMessage } from '../wechatSubscribe.js';
 import {
   WX_MINI_PLATFORM,
@@ -4266,14 +4266,15 @@ app.get('/api/v1/stores', async (req, res) => {
 
 // 9. Doctors (GET)
 app.get('/api/v1/doctors', async (req, res) => {
-  const { storeId, latitude, longitude } = req.query;
+  const { storeId, latitude, longitude, recommended } = req.query;
+  const onlyRecommended = recommended === '1' || recommended === 'true';
   try {
     let list;
     if (storeId) {
       list = await query(
         `SELECT d.* FROM doctors d
          JOIN doctor_store_mapping m ON d.id = m.doctor_id
-         WHERE m.store_id = ? AND d.status = 1`,
+         WHERE m.store_id = ? AND d.status = 1${onlyRecommended ? ' AND d.is_recommended = 1' : ''}`,
         [storeId]
       );
     } else {
@@ -4292,7 +4293,7 @@ app.get('/api/v1/doctors', async (req, res) => {
       }
 
       // Get all active/on-duty doctors
-      const allActiveDoctors = await query(`SELECT * FROM doctors WHERE status = 1`);
+      const allActiveDoctors = await query(`SELECT * FROM doctors WHERE status = 1${onlyRecommended ? ' AND is_recommended = 1' : ''}`);
 
       if (allActiveDoctors.length === 0) {
         list = [];
@@ -5092,6 +5093,9 @@ app.post('/api/v1/appointments', authenticateWxToken, async (req, res) => {
       const newId = insertResult[0]?.insertId || insertResult.insertId;
       const referralCode = req.body.referralCode || req.body.referral_code;
       await attachAppointmentReferral(conn, newId, referralCode);
+      if (!referralCode) {
+        await attachBoundBackendReferral(conn, newId, req.user.id);
+      }
       await conn.execute(`UPDATE doctor_schedules SET booked_slots = booked_slots + 1 WHERE id = ?`, [schedule.id]);
       await notifyBusiness(conn, 'appointment', newId, 'created');
       return { id: newId };
@@ -8371,7 +8375,7 @@ app.get('/api/v1/home/stats', async (req, res) => {
     const displayPatientCount = BASE_DISPLAY_PATIENTS + (Number.isFinite(realPatientCount) && realPatientCount > 0 ? realPatientCount : 0);
     const storeCountRow = await get(`SELECT COUNT(*) as count FROM stores WHERE status = 'open'`);
     // Calculate satisfaction rate dynamically from average rating in evaluations table
-    const avgRatingRow = await get(`SELECT AVG(rating) as avg FROM appointment_evaluations`);
+    const avgRatingRow = await get(`SELECT COUNT(*) as count, AVG(rating) as avg FROM appointment_evaluations`);
     const backendReferralRetentionDays = await getBackendReferralRetentionDays();
     const satisfaction = avgRatingRow?.avg == null
       ? null : Math.round((Number(avgRatingRow.avg) / 5) * 100);
@@ -8385,6 +8389,7 @@ app.get('/api/v1/home/stats', async (req, res) => {
         satisfaction,
         totalPatients: displayPatientCount,
         satisfactionRate: satisfaction,
+        reviewCount: Number(avgRatingRow?.count || 0),
         backendReferralRetentionDays
       }
     });

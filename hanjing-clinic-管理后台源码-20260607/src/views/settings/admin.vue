@@ -440,7 +440,7 @@ watch(operationColumnWidth, () => {
         </div>
         <div class="form-group">
           <label class="form-label">{{ isEdit ? '重置密码（可选）' : '初始密码' }}</label>
-          <input type="password" class="form-control" v-model="formData.password" :disabled="isEdit && !hasPermission('member:password')" placeholder="新增账号必须设置密码">
+          <input type="password" autocomplete="new-password" class="form-control" v-model="formData.password" :disabled="isEdit && !hasPermission('member:password')" placeholder="新增账号必须设置密码">
         </div>
         <div class="form-group">
           <label class="form-label">角色权限组</label>

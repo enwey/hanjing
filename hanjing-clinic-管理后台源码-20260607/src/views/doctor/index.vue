@@ -2,6 +2,7 @@
 import { hasPermission } from '@/utils/permission'
 import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { buildRouteNavigationQuery } from '@/utils/routeNavigation'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import ImageUploadField from '@/components/ImageUploadField.vue'
@@ -91,6 +92,7 @@ const fetchDoctors = async () => {
         reviewCount: d.review_count || 0,
         positiveRate: d.positive_rate !== null && d.positive_rate !== undefined ? `${d.positive_rate}%` : '暂无评价',
         isOnline: d.status === 1,
+        isRecommended: d.is_recommended === undefined || d.is_recommended === null ? true : Number(d.is_recommended) === 1,
         expertise: tags,
         experience: d.experience_years || 0,
         intro: d.intro || '',
@@ -171,6 +173,7 @@ const formData = ref({
   storeIds: [] as string[],
   avatarUrl: '',
   isOnline: true,
+  isRecommended: true,
   expertiseStr: '',
   experience: 0,
   intro: '',
@@ -190,6 +193,7 @@ function handleAddDoctor() {
     storeIds: [],
     avatarUrl: '',
     isOnline: true,
+    isRecommended: true,
     expertiseStr: '',
     experience: 0,
     intro: '',
@@ -211,6 +215,7 @@ function handleEditDoctor(id: string) {
     storeIds: [...d.storeIds],
     avatarUrl: d.avatarUrl || '',
     isOnline: d.isOnline,
+    isRecommended: d.isRecommended !== false,
     expertiseStr: d.expertise ? d.expertise.join(',') : '',
     experience: d.experience || 0,
     intro: d.intro || '',
@@ -241,6 +246,7 @@ async function handleSave() {
         avatar_url: formData.value.avatarUrl || null,
         store_ids: formData.value.storeIds.map(id => Number(id)),
         status: formData.value.isOnline ? 1 : 0,
+        is_recommended: formData.value.isRecommended ? 1 : 0,
         expertise: tags.length > 0 ? tags : null,
         experience_years: Number(formData.value.experience),
         consult_fee: Math.round(Number(formData.value.consultFee) * 100)
@@ -256,6 +262,7 @@ async function handleSave() {
         avatar_url: formData.value.avatarUrl || null,
         store_ids: formData.value.storeIds.map(id => Number(id)),
         status: formData.value.isOnline ? 1 : 0,
+        is_recommended: formData.value.isRecommended ? 1 : 0,
         expertise: tags.length > 0 ? tags : null,
         experience_years: Number(formData.value.experience),
         consult_fee: Math.round(Number(formData.value.consultFee) * 100)
@@ -270,7 +277,7 @@ async function handleSave() {
 }
 
 function handleViewData(id: string) {
-  router.push({ path: '/store/report', query: { doctor_id: id } })
+  router.push({ path: '/store/report', query: buildRouteNavigationQuery(route, { doctor_id: id }) })
 }
 
 function openAdminAccounts(doctorId?: string) {
@@ -347,9 +354,10 @@ function handleNextWeek() {
           <div style="font-size: 12px; color: #374151; margin-top: 4px; font-weight: 500;">
             挂号费：<span style="color: #EC4899; font-weight: bold;">¥{{ dr.consultFee !== undefined ? dr.consultFee.toFixed(2) : '0.00' }}</span>
           </div>
-          <div v-if="hasPermission('doctor:view')" style="margin-top: 8px;">
+          <div v-if="hasPermission('doctor:view')" style="margin-top: 8px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px;">
             <span v-if="dr.adminUserId" :class="['status-tag', dr.adminStatus === 'disabled' ? 'red' : 'green']">后台账号：{{ dr.adminUsername }}{{ dr.adminStatus === 'disabled' ? '（已禁用）' : '' }}</span>
             <span v-else class="status-tag gray">未开通后台账号</span>
+            <span :class="['status-tag', dr.isRecommended ? 'blue' : 'gray']">{{ dr.isRecommended ? '首页推荐' : '未首页推荐' }}</span>
           </div>
           <!-- Tags / Expertise -->
           <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 8px; min-height: 20px;">
@@ -455,6 +463,7 @@ function handleNextWeek() {
             <option value="副主任医师">副主任医师</option>
             <option value="主治医师">主治医师</option>
             <option value="医师">医师</option>
+            <option value="咨询师">咨询师</option>
           </select>
         </div>
         <div class="form-group">
@@ -496,6 +505,10 @@ function handleNextWeek() {
         <div class="form-group" style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; margin-top: 4px;">
           <label class="form-label" style="margin-bottom: 0;">是否在岗/在线</label>
           <t-switch v-model="formData.isOnline" size="medium" />
+        </div>
+        <div class="form-group" style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; margin-top: 4px;">
+          <label class="form-label" style="margin-bottom: 0;">首页推荐展示</label>
+          <t-switch v-model="formData.isRecommended" size="medium" />
         </div>
       </div>
     </t-dialog>

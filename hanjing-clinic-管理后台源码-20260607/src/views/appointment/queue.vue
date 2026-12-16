@@ -3,7 +3,8 @@ import { genderLabel } from '@/utils/gender'
 import { hasPermission } from '@/utils/permission'
 import AppointmentChargeDialog from '@/components/AppointmentChargeDialog.vue'
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { buildRouteNavigationQuery } from '@/utils/routeNavigation'
 import { MessagePlugin, QRCode } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { createCheckoutLifecycle, type CheckoutAttempt } from '@/utils/checkoutLifecycle'
@@ -25,6 +26,7 @@ import { createNativePay, getAdminPayStatus, isPaidStatus, submitMicropay } from
 import { speakMandarin } from '@/utils/speech'
 
 const router = useRouter()
+const route = useRoute()
 
 interface QueueItem {
   id: string;
@@ -563,7 +565,7 @@ function closePaidCheckout() {
 
 
 function goToEmr(item: QueueItem) {
-  router.push(`/appointment/emr/${item.id}`)
+  router.push({ path: `/appointment/emr/${item.id}`, query: buildRouteNavigationQuery(route) })
 }
 
 function handlePrintInvoice() {
@@ -872,7 +874,7 @@ const filteredTodayAppointments = computed(() => {
         <button class="btn btn-outline" @click="fetchAppointments()" :disabled="loading">
           <AppIcon name="refresh" />  刷新队列
         </button>
-        <button v-permission="'appointment:add'" class="btn btn-primary" @click="router.push('/appointment/create')"><AppIcon name="plus" />  新建预约</button>
+        <button v-permission="'appointment:add'" class="btn btn-primary" @click="router.push({ path: '/appointment/create', query: buildRouteNavigationQuery(route) })"><AppIcon name="plus" />  新建预约</button>
       </div>
     </div>
 

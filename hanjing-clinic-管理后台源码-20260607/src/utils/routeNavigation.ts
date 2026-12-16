@@ -69,20 +69,31 @@ export function resolveMenuPathFromRoute(route: RouteLocationNormalizedLoaded) {
 }
 
 export function resolveParentPath(router: Router, route: RouteLocationNormalizedLoaded) {
+  if (typeof route.query.from === 'string' && route.query.from.startsWith('/')) {
+    return route.query.from
+  }
+
   const currentRecord = router.getRoutes().find(item => item.name === route.name) || findRouteByPath(router, route.path)
   const parentPathPattern = currentRecord?.meta?.parentPath as string | undefined
   if (parentPathPattern) {
     return resolvePathPattern(parentPathPattern, route.params)
   }
 
-  if (typeof route.query.from === 'string' && route.query.from) {
-    return route.query.from
-  }
-
   return null
 }
 
 export function navigateToParent(router: Router, route: RouteLocationNormalizedLoaded, fallback = '/dashboard') {
+  if (typeof route.query.from === 'string' && route.query.from.startsWith('/')) {
+    router.push(route.query.from)
+    return
+  }
+
+  const backPath = typeof window !== 'undefined' ? window.history.state?.back : null
+  if (typeof backPath === 'string' && backPath.startsWith('/') && !backPath.startsWith('/login')) {
+    router.back()
+    return
+  }
+
   const target = resolveParentPath(router, route) || fallback
   router.push(target)
 }
@@ -126,9 +137,7 @@ function buildBreadcrumbsFromRouteSnapshot(
   visited.add(uniqueKey)
 
   const currentRecord = router.getRoutes().find(item => item.name === routeSnapshot.name) || findRouteByPath(router, routeSnapshot.path)
-  const hasLogicalParent = currentRecord?.meta?.parentPath
-
-  const parentFullPath = (!hasLogicalParent && typeof routeSnapshot.query.from === 'string') ? routeSnapshot.query.from : ''
+  const parentFullPath = (typeof routeSnapshot.query.from === 'string' && routeSnapshot.query.from.startsWith('/')) ? routeSnapshot.query.from : ''
   const parentItems = parentFullPath
     ? buildBreadcrumbsFromRouteSnapshot(router, router.resolve(parentFullPath), visited)
     : buildBreadcrumbChain(router, routeSnapshot.path, routeSnapshot)

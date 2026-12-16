@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { buildRouteNavigationQuery } from '@/utils/routeNavigation'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { hasPermission } from '@/utils/permission'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
 
 const router = useRouter()
+const route = useRoute()
 
 interface FollowupPatient {
   id: number
@@ -233,7 +235,7 @@ async function confirmCrm() {
 }
 
 function goDetail(id: number) {
-  router.push(`/patient/detail/${id}`)
+  router.push({ path: `/patient/detail/${id}`, query: buildRouteNavigationQuery(route) })
 }
 
 onMounted(() => {

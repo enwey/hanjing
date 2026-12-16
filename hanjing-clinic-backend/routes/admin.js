@@ -27,7 +27,7 @@ import { registerDeliveryWorkflow } from '../delivery-workflow.js';
 import { signPrivateUploadResponses, registerPrivateUpload, privateUploadPath, canReadPrivateUpload } from '../private-uploads.js';
 import { validateProduct } from '../product-validation.js';
 import { hasAdminPermission, requiredAdminPermissions } from '../admin-permissions.js';
-import { snapshotReferralOrder } from '../backend-referrals.js';
+import { snapshotReferralOrder, attachBoundBackendReferral } from '../backend-referrals.js';
 import { registerBackendPromoterAdmin } from '../backend-promoter-admin.js';
 import { cancelPendingProductOrder, finalizePaidProductOrder, createPendingDistributionCommission } from './client.js';
 import { createPaidFulfillment } from '../paid-fulfillment.js';
@@ -1237,7 +1237,7 @@ for (const context of ['appointments', 'schedules', 'doctors']) {
       where += ' AND EXISTS (SELECT 1 FROM doctor_store_mapping m WHERE m.doctor_id=d.id AND m.store_id=?)';
       params.push(req.query.store_id);
     }
-    const rows = await query(`SELECT d.id, d.name, d.title, d.specialty, d.avatar_url, d.status, d.consult_fee FROM doctors d WHERE ${where} ORDER BY d.id`, params);
+    const rows = await query(`SELECT d.id, d.name, d.title, d.specialty, d.avatar_url, d.status, d.consult_fee, d.is_recommended FROM doctors d WHERE ${where} ORDER BY d.id`, params);
     const visibleStores = storeReadScope(req.user, 's.id');
     const mappings = rows.length ? await query(`SELECT m.doctor_id, s.id, s.name FROM doctor_store_mapping m JOIN stores s ON s.id=m.store_id WHERE m.doctor_id IN (${rows.map(() => '?').join(',')}) AND ${visibleStores.sql}`, [...rows.map(d => d.id), ...visibleStores.params]) : [];
     res.json({ code: 200, data: rows.map(d => ({ ...d, store_ids: mappings.filter(m => m.doctor_id === d.id).map(m => m.id), store_names: mappings.filter(m => m.doctor_id === d.id).map(m => m.name) })) });
@@ -1978,6 +1978,9 @@ app.post('/api/admin/appointments', authenticateToken, async (req, res) => {
         ]
       );
       await conn.execute(`UPDATE doctor_schedules SET booked_slots = booked_slots + 1 WHERE id = ?`, [schedule_id]);
+      if (user_id) {
+        await attachBoundBackendReferral(conn, inserted.insertId, user_id);
+      }
       await notifyBusiness(conn, 'appointment', inserted.insertId, 'created');
       return { id: inserted.insertId };
     });
@@ -3896,20 +3899,21 @@ app.get('/api/admin/doctors', authenticateToken, async (req, res) => {
 });
 
 app.post('/api/admin/doctors', authenticateToken, async (req, res) => {
-  const { name, title, specialty, hospital, intro, consult_fee, status, expertise, experience_years, experienceYears, avatar_url, store_ids } = req.body;
+  const { name, title, specialty, hospital, intro, consult_fee, status, is_recommended, expertise, experience_years, experienceYears, avatar_url, store_ids } = req.body;
   if (!name || !title || !specialty) {
     return res.status(400).json({ code: 400, message: '必填信息缺失（姓名、职称、科室）' });
   }
 
   const expYears = experience_years !== undefined ? Number(experience_years) : (experienceYears !== undefined ? Number(experienceYears) : 0);
+  const isRecommendedVal = is_recommended === undefined ? 1 : (is_recommended === 0 || is_recommended === false || is_recommended === '0' || is_recommended === 'false' ? 0 : 1);
 
   try {
     const normalizedStoreIds = await normalizeDoctorStoreIds(store_ids, req.user);
     const resultId = await transaction(async (conn) => {
       const [result] = await conn.execute(
-        `INSERT INTO doctors (name, title, specialty, hospital, intro, consult_fee, status, avatar_url, expertise, experience_years)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [name, title, specialty, hospital || '', intro || '', consult_fee || 0, status !== undefined ? status : 1, avatar_url || null, expertise ? JSON.stringify(expertise) : null, expYears]
+        `INSERT INTO doctors (name, title, specialty, hospital, intro, consult_fee, status, is_recommended, avatar_url, expertise, experience_years)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [name, title, specialty, hospital || '', intro || '', consult_fee || 0, status !== undefined ? status : 1, isRecommendedVal, avatar_url || null, expertise ? JSON.stringify(expertise) : null, expYears]
       );
       for (const storeId of normalizedStoreIds) {
         await conn.execute(`INSERT INTO doctor_store_mapping (doctor_id, store_id) VALUES (?, ?)`, [result.insertId, storeId]);
@@ -3926,9 +3930,10 @@ app.post('/api/admin/doctors', authenticateToken, async (req, res) => {
 
 app.put('/api/admin/doctors/:id', authenticateToken, async (req, res) => {
   const { id } = req.params;
-  const { name, title, specialty, hospital, intro, consult_fee, status, expertise, experience_years, experienceYears, avatar_url, store_ids } = req.body;
+  const { name, title, specialty, hospital, intro, consult_fee, status, is_recommended, expertise, experience_years, experienceYears, avatar_url, store_ids } = req.body;
 
   const expYears = experience_years !== undefined ? Number(experience_years) : (experienceYears !== undefined ? Number(experienceYears) : 0);
+  const isRecommendedParam = is_recommended === undefined ? null : (is_recommended === 0 || is_recommended === false || is_recommended === '0' || is_recommended === 'false' ? 0 : 1);
 
   try {
     const normalizedStoreIds = await normalizeDoctorStoreIds(store_ids, req.user);
@@ -3936,9 +3941,9 @@ app.put('/api/admin/doctors/:id', authenticateToken, async (req, res) => {
       const [[current]] = await conn.execute('SELECT status FROM doctors WHERE id=? FOR UPDATE', [id]);
       await conn.execute(
         `UPDATE doctors
-         SET name = ?, title = ?, specialty = ?, hospital = ?, intro = ?, consult_fee = ?, status = ?, avatar_url = ?, expertise = ?, experience_years = ?
+         SET name = ?, title = ?, specialty = ?, hospital = ?, intro = ?, consult_fee = ?, status = ?, is_recommended = COALESCE(?, is_recommended), avatar_url = ?, expertise = ?, experience_years = ?
          WHERE id = ?`,
-        [name, title, specialty, hospital || '', intro || '', consult_fee || 0, status !== undefined ? status : 1, avatar_url || null, expertise ? JSON.stringify(expertise) : null, expYears, id]
+        [name, title, specialty, hospital || '', intro || '', consult_fee || 0, status !== undefined ? status : 1, isRecommendedParam, avatar_url || null, expertise ? JSON.stringify(expertise) : null, expYears, id]
       );
       await conn.execute(`DELETE FROM doctor_store_mapping WHERE doctor_id = ?`, [id]);
       for (const storeId of normalizedStoreIds) {
@@ -7662,11 +7667,11 @@ app.get('/api/admin/appointments/:id/pre-exam', authenticateToken, async (req, r
 // Bind distributor to patient
 app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req, res) => {
   const { id } = req.params;
-  const { promoter_user_id } = req.body;
+  const { promoter_id, promoter_user_id } = req.body;
   if (!await verifyPatientAccess(id, req.user)) {
     return res.status(403).json({ code: 403, message: '您无权维护该患者的推广关系' });
   }
-  if (!promoter_user_id) {
+  if (!promoter_id && !promoter_user_id) {
     return res.status(400).json({ code: 400, message: '请选择推广人' });
   }
   try {
@@ -7681,15 +7686,17 @@ app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req,
       const patient = await readOne('SELECT user_id, name FROM patients WHERE id = ? FOR UPDATE', [id]);
       if (!patient) rejectBinding('患者不存在', 404);
       if (!patient.user_id) rejectBinding('患者尚未关联小程序账号');
-      const promoter = await readOne(
-        'SELECT user_id, status FROM distributors WHERE user_id = ? LIMIT 1 FOR UPDATE',
-        [promoter_user_id]);
+      const promoter = promoter_id
+        ? await readOne('SELECT id, user_id, status, source_type FROM distributors WHERE id = ? LIMIT 1 FOR UPDATE', [promoter_id])
+        : await readOne('SELECT id, user_id, status, source_type FROM distributors WHERE user_id = ? LIMIT 1 FOR UPDATE', [promoter_user_id]);
       if (!promoter || !['active', 'pending'].includes(promoter.status)) {
         rejectBinding('推广人不存在或已停用');
       }
       const childUserId = patient.user_id;
-      const parentUserId = promoter.user_id;
-      if (String(parentUserId) === String(childUserId)) rejectBinding('患者不能绑定自己为推广人');
+      const isBackendPromoter = promoter.source_type === 'backend' || !promoter.user_id;
+      const parentUserId = isBackendPromoter ? null : promoter.user_id;
+      const parentDistributorId = isBackendPromoter ? promoter.id : null;
+      if (parentUserId && String(parentUserId) === String(childUserId)) rejectBinding('患者不能绑定自己为推广人');
 
       // Match the client bind protocol: lock the user whose parent edge changes,
       // then every ancestor before reading that ancestor's parent edge.
@@ -7713,8 +7720,8 @@ app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req,
       await conn.execute(
         'DELETE FROM distribution_relationships WHERE child_user_id = ? AND level IN (1, 2)', [childUserId]);
       await conn.execute(
-        'INSERT INTO distribution_relationships (parent_user_id, child_user_id, level) VALUES (?, ?, 1)',
-        [parentUserId, childUserId]);
+        'INSERT INTO distribution_relationships (parent_user_id, parent_distributor_id, child_user_id, level) VALUES (?, ?, ?, 1)',
+        [parentUserId, parentDistributorId, childUserId]);
       if (grandParent) {
         await conn.execute(
           'INSERT INTO distribution_relationships (parent_user_id,parent_distributor_id, child_user_id, level) VALUES (?, ?, ?, 2)',
@@ -7722,12 +7729,12 @@ app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req,
       }
       if (promoter.status === 'pending') {
         await conn.execute(
-          "UPDATE distributors SET status = 'active' WHERE user_id = ? AND status = 'pending'", [parentUserId]);
-        { const [[activated]] = await conn.execute('SELECT id FROM distributors WHERE user_id=?', [parentUserId]); if(activated) await notifyBusiness(conn,'promoter',activated.id,'status'); }
+          "UPDATE distributors SET status = 'active' WHERE id = ? AND status = 'pending'", [promoter.id]);
+        await notifyBusiness(conn,'promoter',promoter.id,'status');
       }
-      await syncDirectChildrenSecondLevel(conn, childUserId, parentUserId);
+      await syncDirectChildrenSecondLevel(conn, childUserId, parentUserId, parentDistributorId);
       const referredName = String(patient.name || childUser?.nickname || `用户${childUserId}`).trim();
-      return { activatedUserId: promoter.status === 'pending' ? parentUserId : null, referredName };
+      return { activatedUserId: promoter.status === 'pending' && parentUserId ? parentUserId : null, referredName, promoterId: promoter.id, promoterUserId: parentUserId };
     });
     res.json({ code: 200, message: '绑定推广人成功' });
     if (bindResult.activatedUserId) {
@@ -7744,7 +7751,7 @@ app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req,
         }
       }));
     }
-    await logAdminAction(req.user.id, 'bind_patient_promoter', 'patient', id, { promoter_user_id })
+    await logAdminAction(req.user.id, 'bind_patient_promoter', 'patient', id, { promoter_id: bindResult.promoterId, promoter_user_id: bindResult.promoterUserId })
       .catch(error => console.warn('[Promoter Binding] Audit log failed:', id, error.message || error));
   } catch (error) {
     console.error('Bind promoter failed:', error);

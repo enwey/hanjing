@@ -139,7 +139,7 @@ Page({
       const directoryQuery = undefined;
       const results = await Promise.allSettled([
         api.getHomeStats(),
-        api.getDoctors(directoryQuery),
+        api.getDoctors({ recommended: 1 }),
         api.getStores(directoryQuery),
       ]);
       if (this._unloaded || requestId !== this._loadRequestId) return;
@@ -158,11 +158,13 @@ Page({
       }
       const doctorList = unwrapList(doctorsResult.status === 'fulfilled' ? doctorsResult.value : null);
       const recommendedDoctors = doctorList.slice(0, 3).map(normalizeDoctor);
-      // Home statistics report the rate only. Count all eligible doctors before limiting the display to three.
-      const reviewCount = doctorList.reduce((total, doctor) => {
-        const count = Number(doctor?.reviewCount);
-        return Number.isSafeInteger(count) && count > 0 ? total + count : total;
-      }, 0);
+      const statsReviewCount = Number(statsSource.reviewCount);
+      const reviewCount = statsSource.reviewCount != null && Number.isSafeInteger(statsReviewCount) && statsReviewCount >= 0
+        ? statsReviewCount
+        : doctorList.reduce((total, doctor) => {
+            const count = Number(doctor?.reviewCount);
+            return Number.isSafeInteger(count) && count > 0 ? total + count : total;
+          }, 0);
       const stores = unwrapList(storesResult.status === 'fulfilled' ? storesResult.value : null)
         .map((store) => normalizeStore(store, location));
 

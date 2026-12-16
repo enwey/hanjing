@@ -7,6 +7,7 @@ import { formatShanghaiDateTime, formatShanghaiDateOnly } from '@/utils/dateTime
 import { appointmentTimeline } from '@/utils/appointmentTimeline'
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { buildRouteNavigationQuery } from '@/utils/routeNavigation'
 import { MessagePlugin, QRCode } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { createCheckoutLifecycle, type CheckoutAttempt } from '@/utils/checkoutLifecycle'
@@ -733,14 +734,14 @@ function handlePrint() {
 }
 
 function handleReschedule() {
-  router.push(`/appointment/create?reschedule=1&id=${appointmentId.value}`)
+  router.push({ path: '/appointment/create', query: buildRouteNavigationQuery(route, { reschedule: '1', id: appointmentId.value }) })
 }
 
 function handleCancel() { terminalDialog.value?.open(appointmentId.value,'cancelled') }
 
 function handleViewProfile() {
   if (appointment.value.patient_id) {
-    router.push(`/patient/detail/${appointment.value.patient_id}`)
+    router.push({ path: `/patient/detail/${appointment.value.patient_id}`, query: buildRouteNavigationQuery(route) })
   } else {
     MessagePlugin.warning('暂无关联的患者档案ID')
   }

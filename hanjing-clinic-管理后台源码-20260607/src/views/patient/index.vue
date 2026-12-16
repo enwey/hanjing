@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { genderLabel } from '@/utils/gender'
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { buildRouteNavigationQuery } from '@/utils/routeNavigation'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { getShanghaiTodayString } from '@/utils/dateTime'
 import PatientCreateDialog from '@/components/PatientCreateDialog.vue'
 
 const router = useRouter()
+const route = useRoute()
 
 /* ---- Search & Filters State ---- */
 const searchKeyword = ref(localStorage.getItem('patient_list_search_keyword') || '')
@@ -687,7 +689,7 @@ async function handleExport() {
                 <div class="actions" style="justify-content: flex-end;" @click.stop>
                   <button class="btn btn-xs btn-outline" @click="openDetail(row)">详情</button>
                   <button v-permission="'patient:crm'" class="btn btn-xs btn-outline" @click="openCrmDialog(row)">跟进</button>
-                  <button v-permission="'medical_record:view'" class="btn btn-xs btn-outline" @click="router.push('/patient/followup/' + row.id)">随访</button>
+                  <button v-permission="'medical_record:view'" class="btn btn-xs btn-outline" @click="router.push({ path: '/patient/followup/' + row.id, query: buildRouteNavigationQuery(route) })">随访</button>
                 </div>
               </td>
             </tr>

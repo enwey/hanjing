@@ -2,7 +2,8 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { MessagePlugin, DialogPlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { buildRouteNavigationQuery } from '@/utils/routeNavigation'
 import { canAdvanceDelivery, paymentLabel, paymentTheme, paymentMoney } from '@/utils/fulfillmentPayment'
 import ClinicalDetails from './ClinicalDetails.vue'
 import MoldDialog from './MoldDialog.vue'
@@ -10,6 +11,7 @@ import FactoryBatches from './FactoryBatches.vue'
 import { today } from './delivery'
 const view = ref('cases'), moldDialog = ref<any>(null), batchPanel = ref<any>(null)
 const router = useRouter()
+const route = useRoute()
 const page = ref(1), pageSize = ref(50), total = ref(0), search = ref('')
 function changePage(info: any) { page.value=info.current; pageSize.value=info.pageSize; load() }
 function searchCases() { page.value=1; load() }
@@ -117,7 +119,7 @@ onMounted(load)
                 <t-tag :theme="paymentTheme(item)" size="small" variant="light">{{ paymentLabel(item) }}</t-tag>
                 <small>订单应付：{{ paymentMoney(item.pay_amount) }}</small>
                 <small v-if="!canAdvanceDelivery(item)" class="payment-warning">暂停交付，请核对关联订单</small>
-                <t-button variant="text" theme="primary" size="small" @click="router.push(`/order/detail/${item.order_id}`)">查看订单</t-button>
+                <t-button variant="text" theme="primary" size="small" @click="router.push({ path: `/order/detail/${item.order_id}`, query: buildRouteNavigationQuery(route) })">查看订单</t-button>
               </td>
               <td><div class="clinical-cell prescription-cell">{{ item.prescription || '未关联处方' }}</div></td>
               <td>

@@ -16,6 +16,26 @@ export async function attachAppointmentReferral(conn, appointmentId, code) {
   await conn.execute('UPDATE appointments SET referral_promoter_id=?,referral_code=? WHERE id=?', [row.distributor_id,cleanCode,appointmentId]);
 }
 
+export async function attachBoundBackendReferral(conn, appointmentId, userId) {
+  if (!appointmentId || !userId) return;
+  const [[bound]] = await conn.execute(
+    `SELECT d.id AS distributor_id, d.invite_code
+     FROM distribution_relationships dr
+     JOIN distributors d ON d.id = dr.parent_distributor_id
+     WHERE dr.child_user_id = ? AND dr.level = 1
+       AND dr.parent_distributor_id IS NOT NULL
+       AND d.source_type = 'backend' AND d.status = 'active'
+     LIMIT 1`,
+    [userId]
+  );
+  if (bound) {
+    await conn.execute(
+      'UPDATE appointments SET referral_promoter_id = ?, referral_code = COALESCE(referral_code, ?) WHERE id = ? AND referral_promoter_id IS NULL',
+      [bound.distributor_id, bound.invite_code || null, appointmentId]
+    );
+  }
+}
+
 export async function snapshotReferralOrder(conn, orderId, appointmentId = null) {
   // Snapshot at order creation, never read live product rates on payment retries.
   await conn.execute(`UPDATE order_items oi JOIN products p ON p.id=oi.product_id
@@ -61,11 +81,24 @@ export async function createReferralCommissions(conn, order, userId) {
     remainder--;
   }
   const [[buyer]]=await conn.execute('SELECT nickname FROM users WHERE id=?',[userId]);
-  const [[referrer]]=await conn.execute("SELECT * FROM distributors WHERE id=? AND source_type='backend' AND status='active'",[saved.referral_promoter_id || 0]);
+  let [[referrer]]=await conn.execute("SELECT * FROM distributors WHERE id=? AND source_type='backend' AND status='active'",[saved.referral_promoter_id || 0]);
+  if (!referrer && direct?.parent_distributor_id && eligible) {
+    [[referrer]] = await conn.execute("SELECT * FROM distributors WHERE id=? AND source_type='backend' AND status='active'", [direct.parent_distributor_id]);
+  }
   let mode=null,first=direct;
   const [[converted]]=await conn.execute('SELECT order_id FROM promoter_conversions WHERE appointment_id=?',[saved.appointment_id||0]);
   if(referrer && eligible && !converted) {
-    mode=direct?'existing':'new';
+    const isSameBoundPromoter = !!direct && Number(direct.parent_distributor_id) === Number(referrer.id);
+    let hasPriorPaidOrder = false;
+    if (isSameBoundPromoter) {
+      const [[prior]] = await conn.execute(
+        `SELECT c.id FROM distribution_orders c JOIN orders o ON o.id = c.order_id
+         WHERE o.user_id = ? AND c.distributor_id = ? AND c.status != 'refunded' LIMIT 1`,
+        [userId, referrer.id]
+      );
+      hasPriorPaidOrder = !!prior;
+    }
+    mode = (!direct || (isSameBoundPromoter && !hasPriorPaidOrder)) ? 'new' : 'existing';
     if(saved.appointment_id) await conn.execute('INSERT INTO promoter_conversions(appointment_id,order_id,distributor_id,mode) VALUES(?,?,?,?)',[saved.appointment_id,saved.id,referrer.id,mode]);
     if(!direct) {
       await conn.execute('INSERT INTO distribution_relationships(parent_user_id,parent_distributor_id,child_user_id,level) VALUES(NULL,?,?,1)',[referrer.id,userId]);

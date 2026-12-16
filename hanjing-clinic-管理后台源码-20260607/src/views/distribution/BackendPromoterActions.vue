@@ -61,10 +61,10 @@ async function toggle(){if(busy.value)return;if(props.status==='active'&&!status
       <t-form-item label="推广员姓名" :status="errors.nickname?'error':undefined" :tips="errors.nickname"><t-input v-model="form.nickname" :maxlength="100" placeholder="请输入推广员姓名" /></t-form-item>
       <t-form-item label="联系电话" :status="errors.phone?'error':undefined" :tips="errors.phone"><t-input v-model="form.phone" :maxlength="11" placeholder="选填，请输入11位手机号" /></t-form-item>
       <t-form-item label="登录账号" :status="errors.login_name?'error':undefined" :tips="errors.login_name"><t-input v-model="form.login_name" placeholder="4-64位字母、数字或_@.-" /></t-form-item>
-      <t-form-item label="登录密码" :status="errors.password?'error':undefined" :tips="errors.password"><t-input v-model="form.password" type="password" placeholder="8-64位，包含字母和数字" /></t-form-item>
+      <t-form-item label="登录密码" :status="errors.password?'error':undefined" :tips="errors.password"><t-input v-model="form.password" type="password" autocomplete="new-password" placeholder="8-64位，包含字母和数字" /></t-form-item>
     </t-form>
   </t-dialog>
-  <t-dialog v-model:visible="resetVisible" header="重置推广员密码" attach="body" :z-index="4000" @confirm="reset"><t-input v-model="password" type="password" placeholder="8-64位字母数字密码，旧登录将失效" /></t-dialog>
+  <t-dialog v-model:visible="resetVisible" header="重置推广员密码" attach="body" :z-index="4000" @confirm="reset"><t-input v-model="password" type="password" autocomplete="new-password" placeholder="8-64位字母数字密码，旧登录将失效" /></t-dialog>
   <t-dialog
     v-model:visible="qrVisible"
     header="预约推广小程序码"

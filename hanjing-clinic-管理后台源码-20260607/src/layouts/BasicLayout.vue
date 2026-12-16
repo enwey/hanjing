@@ -759,15 +759,15 @@ onUnmounted(() => {
       <div style="padding: 8px 0; display: flex; flex-direction: column; gap: 16px;">
         <div style="display: flex; flex-direction: column; gap: 6px;">
           <span style="font-size: 13px; color: #4B5563; font-weight: 500;">原始密码</span>
-          <t-input v-model="passwordForm.oldPassword" type="password" placeholder="请输入原始密码" clearable />
+          <t-input v-model="passwordForm.oldPassword" type="password" autocomplete="current-password" placeholder="请输入原始密码" clearable />
         </div>
         <div style="display: flex; flex-direction: column; gap: 6px;">
           <span style="font-size: 13px; color: #4B5563; font-weight: 500;">新密码</span>
-          <t-input v-model="passwordForm.newPassword" type="password" placeholder="请输入新密码 (不少于6位)" clearable />
+          <t-input v-model="passwordForm.newPassword" type="password" autocomplete="new-password" placeholder="请输入新密码 (不少于6位)" clearable />
         </div>
         <div style="display: flex; flex-direction: column; gap: 6px;">
           <span style="font-size: 13px; color: #4B5563; font-weight: 500;">确认新密码</span>
-          <t-input v-model="passwordForm.confirmPassword" type="password" placeholder="请再次输入新密码进行确认" clearable />
+          <t-input v-model="passwordForm.confirmPassword" type="password" autocomplete="new-password" placeholder="请再次输入新密码进行确认" clearable />
         </div>
       </div>
     </t-dialog>

@@ -3,7 +3,8 @@ import { genderLabel, genderValue } from '@/utils/gender'
 import { hasPermission } from '@/utils/permission'
 import AppointmentChargeDialog from '@/components/AppointmentChargeDialog.vue'
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { buildRouteNavigationQuery } from '@/utils/routeNavigation'
 import { MessagePlugin, QRCode } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { createCheckoutLifecycle, type CheckoutAttempt } from '@/utils/checkoutLifecycle'
@@ -25,6 +26,7 @@ import { createNativePay, getAdminPayStatus, isPaidStatus, submitMicropay } from
 import { speakMandarin } from '@/utils/speech'
 
 const router = useRouter()
+const route = useRoute()
 
 const getTodayDateString = () => {
   const nowInShanghai = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Shanghai" }))
@@ -215,7 +217,7 @@ const fetchAppointments = async (isSilent = false) => {
 }
 
 const navigateToCreateAppointment = () => {
-  const query: any = {}
+  const query: any = buildRouteNavigationQuery(route)
   if (selectedStoreId.value && selectedStoreId.value !== 'all') {
     query.store_id = selectedStoreId.value
   }
@@ -854,7 +856,7 @@ function handlePrintInvoice() {
 }
 
 function goToEmr(item: QueueItem) {
-  router.push(`/appointment/emr/${item.id}`)
+  router.push({ path: `/appointment/emr/${item.id}`, query: buildRouteNavigationQuery(route) })
 }
 
 // Walk-in Registration states & actions
@@ -1330,7 +1332,7 @@ async function submitCreateAppt() {
                 </div>
               </div>
               <div class="queue-item-right">
-                <t-button size="extra-small" theme="default" variant="outline" @click="router.push(`/patient/detail/${item.patientId}`)">
+                <t-button size="extra-small" theme="default" variant="outline" @click="router.push({ path: `/patient/detail/${item.patientId}`, query: buildRouteNavigationQuery(route) })">
                   患者详情
                 </t-button>
 

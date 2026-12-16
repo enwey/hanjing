@@ -328,15 +328,15 @@ async function handleSavePassword() {
       <div class="password-dialog-form">
         <div class="dialog-field">
           <span>原始密码</span>
-          <t-input v-model="passwordForm.oldPassword" type="password" placeholder="请输入原始密码" clearable />
+          <t-input v-model="passwordForm.oldPassword" type="password" autocomplete="current-password" placeholder="请输入原始密码" clearable />
         </div>
         <div class="dialog-field">
           <span>新密码</span>
-          <t-input v-model="passwordForm.newPassword" type="password" placeholder="8-64位，包含字母和数字" clearable />
+          <t-input v-model="passwordForm.newPassword" type="password" autocomplete="new-password" placeholder="8-64位，包含字母和数字" clearable />
         </div>
         <div class="dialog-field">
           <span>确认新密码</span>
-          <t-input v-model="passwordForm.confirmPassword" type="password" placeholder="请再次输入新密码进行确认" clearable />
+          <t-input v-model="passwordForm.confirmPassword" type="password" autocomplete="new-password" placeholder="请再次输入新密码进行确认" clearable />
         </div>
       </div>
     </t-dialog>
