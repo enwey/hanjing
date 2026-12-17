@@ -321,14 +321,14 @@ function handleShip(row: Order) {
 }
 
 const operationColumnWidth = computed(() => {
-  if (paginatedOrders.value.length === 0) return '80px'
+  if (paginatedOrders.value.length === 0) return '76px'
   const hasProcessing = paginatedOrders.value.some(o => o.status === 'processing')
   const hasPickup = paginatedOrders.value.some(o => o.type === 'offline' && o.status === 'paid')
   const hasShipping = paginatedOrders.value.some(o => o.status === 'shipping')
-  if (hasProcessing) return '240px'
-  if (hasPickup) return '150px'
-  if (hasShipping) return '140px'
-  return '80px'
+  if (hasProcessing) return '224px'
+  if (hasPickup) return '148px'
+  if (hasShipping) return '124px'
+  return '76px'
 })
 
 watch(operationColumnWidth, () => {

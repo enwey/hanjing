@@ -34,6 +34,21 @@ export async function attachBoundBackendReferral(conn, appointmentId, userId) {
       [bound.distributor_id, bound.invite_code || null, appointmentId]
     );
   }
+  const [[miniBound]] = await conn.execute(
+    `SELECT dr.parent_user_id
+     FROM distribution_relationships dr
+     WHERE dr.child_user_id = ? AND dr.level = 1
+       AND dr.parent_user_id IS NOT NULL
+       AND dr.parent_distributor_id IS NULL
+     LIMIT 1`,
+    [userId]
+  );
+  if (miniBound && miniBound.parent_user_id) {
+    await conn.execute(
+      'UPDATE appointments SET referral_user_id = ? WHERE id = ? AND referral_user_id IS NULL',
+      [miniBound.parent_user_id, appointmentId]
+    );
+  }
 }
 
 export async function snapshotReferralOrder(conn, orderId, appointmentId = null) {
@@ -131,8 +146,8 @@ export async function createReferralCommissions(conn, order, userId) {
     const isReferral=!!mode && Number(item.backend_referral_enabled_snapshot)===1;
     if(isReferral) grant(referrer,mode==='new'?3:4,mode==='new'?'referral_new':'referral_existing',k,Number(mode==='new'?item.backend_rate_x_snapshot:item.backend_rate_y_snapshot));
     if(Number(item.is_distribution_snapshot)===1) {
-      if(!(isReferral&&mode==='new'&&l1?.id===referrer.id))grant(l1,1,'tier',k,Number(item.commission_rate_level1_snapshot ?? item.commission_rate_snapshot));
-      if(l2&&!(isReferral&&mode==='new'&&l2.id===referrer.id))grant(l2,2,'tier',k,Number(item.commission_rate_level2_snapshot || 0));
+      if(!(isReferral&&Number(l1?.id)===Number(referrer.id)))grant(l1,1,'tier',k,Number(item.commission_rate_level1_snapshot ?? item.commission_rate_snapshot));
+      if(l2&&!(isReferral&&Number(l2.id)===Number(referrer.id)))grant(l2,2,'tier',k,Number(item.commission_rate_level2_snapshot || 0));
     }
   });
   if([...grants.values()].reduce((sum,g)=>sum+g.amount,0)>paid)throw businessError('订单佣金配置超过实付金额',409);

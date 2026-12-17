@@ -108,9 +108,9 @@ async function handleSaveProfile() {
     const res: any = await request.put('/api/promoter/profile', {
       nickname: profileForm.value.nickname
     })
-    const currentUser = getPromoterUser() || {}
+    const storedUser = getPromoterUser() || {}
     const nextUser = {
-      ...currentUser,
+      ...storedUser,
       nickname: profileForm.value.nickname,
       phone: profileForm.value.phone
     }

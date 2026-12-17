@@ -90,8 +90,9 @@ Page({
   setMessages(messages) {
     const normalized = messages.map((item) => {
       const rawText = String(item.text || '');
-      let displayUrl = rawText.startsWith('[image]') ? rawText.slice(7) : rawText;
-      if (displayUrl && !displayUrl.startsWith('http') && displayUrl.startsWith('/uploads')) {
+      let displayUrl = rawText.startsWith('[image]') ? rawText.slice(7).trim() : rawText.trim();
+      const isImg = rawText.startsWith('[image]') && Boolean(displayUrl);
+      if (isImg && !displayUrl.startsWith('http') && displayUrl.startsWith('/uploads')) {
         displayUrl = requestModule.apiBaseUrl.replace(/\/api\/v1\/?$/, '') + displayUrl;
       }
       return {
@@ -104,8 +105,8 @@ Page({
         sending: item.status === 'sending',
         failed: item.status === 'fail',
         awaitingHistory: Boolean(item.awaitingHistory),
-        isImg: rawText.startsWith('[image]'),
-        displayUrl: normalizeAssetUrl(displayUrl, requestModule.apiBaseUrl),
+        isImg,
+        displayUrl: isImg ? normalizeAssetUrl(displayUrl, requestModule.apiBaseUrl) : '',
       };
     });
     const last = normalized[normalized.length - 1];
@@ -353,11 +354,42 @@ Page({
       count: 1,
       mediaType: ['image'],
       sizeType: ['compressed'],
-      success: (res) => {
+      success: async (res) => {
         const tempFilePath = res.tempFiles?.[0]?.tempFilePath;
         if (!tempFilePath || !this.isCurrentAccount() || this.data.accessError) return;
         const ext = tempFilePath.split('.').pop() || 'jpg';
         wx.showLoading({ title: '上传中...' });
+        const handleUploadResult = (uploadRes) => {
+          if (!this.isCurrentAccount() || this.data.accessError) return;
+          if (uploadRes && uploadRes.code === 0 && uploadRes.data && uploadRes.data.url) {
+            const message = {
+              id: this.nextLocalMessageId(),
+              from: 'user',
+              text: '[image]' + uploadRes.data.url,
+              time: new Date().toTimeString().slice(0, 5),
+              status: 'sending',
+            };
+            const messages = this.getMutableMessages();
+            messages.push(message);
+            this.setMessages(messages);
+            this.sendMsgWithRetry(message);
+          } else {
+            wx.showToast({ title: '上传图片失败', icon: 'none' });
+          }
+        };
+
+        if (typeof api.uploadLocalFile === 'function' && typeof wx.uploadFile === 'function') {
+          try {
+            const uploadRes = await api.uploadLocalFile(tempFilePath, ext);
+            handleUploadResult(uploadRes);
+          } catch (error) {
+            if (this.isCurrentAccount()) wx.showToast({ title: (error && error.message) || '上传图片失败，请重试', icon: 'none' });
+          } finally {
+            wx.hideLoading();
+          }
+          return;
+        }
+
         const fs = wx.getFileSystemManager();
         fs.readFile({
           filePath: tempFilePath,
@@ -365,24 +397,9 @@ Page({
             try {
               if (!this.isCurrentAccount() || this.data.accessError) return;
               const uploadRes = await api.uploadFile(readRes.data, ext);
-              if (!this.isCurrentAccount() || this.data.accessError) return;
-              if (uploadRes && uploadRes.code === 0 && uploadRes.data && uploadRes.data.url) {
-                const message = {
-                  id: this.nextLocalMessageId(),
-                  from: 'user',
-                  text: '[image]' + uploadRes.data.url,
-                  time: new Date().toTimeString().slice(0, 5),
-                  status: 'sending',
-                };
-                const messages = this.getMutableMessages();
-                messages.push(message);
-                this.setMessages(messages);
-                this.sendMsgWithRetry(message);
-              } else {
-                wx.showToast({ title: '上传图片失败', icon: 'none' });
-              }
+              handleUploadResult(uploadRes);
             } catch (error) {
-              if (this.isCurrentAccount()) wx.showToast({ title: '上传图片失败，请重试', icon: 'none' });
+              if (this.isCurrentAccount()) wx.showToast({ title: (error && error.message) || '上传图片失败，请重试', icon: 'none' });
             } finally {
               wx.hideLoading();
             }

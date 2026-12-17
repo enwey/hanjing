@@ -12,7 +12,7 @@
     <view class="auth-section">
       <view class="auth-tip-card">
         <view class="tip-header">
-          <text class="tip-icon">{{copy.lockIcon}}</text>
+          <image class="tip-icon" src="/static/icons/lock.svg" mode="aspectFit" style="width: 32rpx; height: 32rpx; margin-right: 8rpx;" />
           <text class="tip-title">{{copy.tipTitle}}</text>
         </view>
         <text class="tip-content">{{copy.tipContent}}</text>

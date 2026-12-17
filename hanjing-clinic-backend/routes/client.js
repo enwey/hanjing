@@ -5093,9 +5093,7 @@ app.post('/api/v1/appointments', authenticateWxToken, async (req, res) => {
       const newId = insertResult[0]?.insertId || insertResult.insertId;
       const referralCode = req.body.referralCode || req.body.referral_code;
       await attachAppointmentReferral(conn, newId, referralCode);
-      if (!referralCode) {
-        await attachBoundBackendReferral(conn, newId, req.user.id);
-      }
+      await attachBoundBackendReferral(conn, newId, req.user.id);
       await conn.execute(`UPDATE doctor_schedules SET booked_slots = booked_slots + 1 WHERE id = ?`, [schedule.id]);
       await notifyBusiness(conn, 'appointment', newId, 'created');
       return { id: newId };

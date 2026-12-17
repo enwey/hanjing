@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { genderLabel } from '@/utils/gender'
 import { hasPermission } from '@/utils/permission'
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { buildRouteNavigationQuery } from '@/utils/routeNavigation'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -149,6 +149,8 @@ const reschedulingFollowupId = ref('')
 
 /* ---- ECharts for Sleep Trends ---- */
 const chartRef = ref<HTMLDivElement | null>(null)
+const hasChartData = ref(false)
+const latestWearingLogs = ref<any[]>([])
 let myChart: echarts.ECharts | null = null
 
 const sourceMap: Record<string, string> = {
@@ -200,6 +202,13 @@ function formatDate(value: string) {
   return `${year}-${month}-${day}`
 }
 
+function formatDateTime(value: string) {
+  if (!value) return ''
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return String(value).replace('T', ' ').slice(0, 16)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
 const formatGender = genderLabel
 
 function genderToNumber(value: string) {
@@ -213,13 +222,25 @@ function formatSource(value: string) {
 }
 
 function updateChart(logs: any[] = []) {
+  latestWearingLogs.value = Array.isArray(logs) ? logs : []
+  hasChartData.value = latestWearingLogs.value.length > 0
   if (!myChart) return
-  const sortedLogs = [...logs].reverse()
+  const sortedLogs = [...latestWearingLogs.value].reverse()
+  const wearValues = sortedLogs.map((l: any) => Number(l.wear_duration || 0))
+  const ahiValues = sortedLogs.map((l: any) => l.ahi_index === null || l.ahi_index === undefined ? null : Number(l.ahi_index))
+  const peakWear = wearValues.reduce((max, val) => Math.max(max, Number.isFinite(val) ? val : 0), 0)
+  const peakAhi = ahiValues.reduce((max: number, val) => Math.max(max, typeof val === 'number' && Number.isFinite(val) ? val : 0), 0)
+  const wearMax = Math.max(10, Math.ceil(peakWear / 5) * 5)
+  const ahiMax = Math.max(40, Math.ceil(peakAhi / 10) * 10)
   myChart.setOption({
     xAxis: { data: sortedLogs.map((l: any) => formatDate(l.date).slice(5)) },
+    yAxis: [
+      { min: 0, max: wearMax, interval: wearMax / 5 },
+      { min: 0, max: ahiMax, interval: ahiMax / 5 }
+    ],
     series: [
-      { data: sortedLogs.map((l: any) => Number(l.wear_duration || 0)) },
-      { data: sortedLogs.map((l: any) => l.ahi_index === null || l.ahi_index === undefined ? null : Number(l.ahi_index)) }
+      { data: wearValues },
+      { data: ahiValues }
     ]
   })
 }
@@ -444,78 +465,108 @@ const showMedicalRecordDetail = (record: any) => {
   recordDialogVisible.value = true
 }
 
-onMounted(() => {
-  if (chartRef.value) {
-    myChart = echarts.init(chartRef.value)
-    const option = {
-      title: {
-        text: '设备佩戴时长趋势（AHI 未录入时不展示）',
-        left: 'left',
-        textStyle: { fontSize: 14, color: '#111827', fontWeight: 600 }
-      },
-      tooltip: {
-        trigger: 'axis',
-        axisPointer: { type: 'cross' }
-      },
-      legend: {
-        data: ['佩戴时长 (小时)', 'AHI 指数（真实记录）'],
-        right: 0
-      },
-      grid: {
-        left: '4%',
-        right: '4%',
-        top: '18%',
-        bottom: '8%',
-        containLabel: true
-      },
-      xAxis: {
-        type: 'category',
-        data: [],
-        axisLine: { lineStyle: { color: '#D1D5DB' } },
-        axisLabel: { color: '#4B5563' }
-      },
-      yAxis: [
-        {
-          type: 'value',
-          name: '时长',
-          min: 0,
-          max: 10,
-          axisLabel: { formatter: '{value} h' }
-        },
-        {
-          type: 'value',
-          name: 'AHI',
-          min: 0,
-          max: 40,
-          position: 'right',
-          axisLabel: { formatter: '{value}' }
-        }
-      ],
-      series: [
-        {
-          name: '佩戴时长 (小时)',
-          type: 'bar',
-          data: [],
-          itemStyle: { color: 'var(--primary-500)', borderRadius: [4, 4, 0, 0] },
-          barWidth: '25%'
-        },
-        {
-          name: 'AHI 指数（真实记录）',
-          type: 'line',
-          yAxisIndex: 1,
-          smooth: true,
-          data: [],
-          itemStyle: { color: 'var(--success-500)' },
-          lineStyle: { width: 3 }
-        }
-      ]
-    }
-    myChart.setOption(option)
-    
-    window.addEventListener('resize', () => {
-      myChart?.resize()
-    })
+function initTrendChart() {
+  if (!chartRef.value) return
+  if (myChart) {
+    myChart.dispose()
+    myChart = null
   }
+  myChart = echarts.init(chartRef.value)
+  const option = {
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' }
+    },
+    legend: {
+      data: ['佩戴时长 (小时)', 'AHI 指数（真实记录）'],
+      top: 0,
+      right: 8,
+      itemWidth: 14,
+      itemHeight: 10,
+      itemGap: 18,
+      textStyle: { color: '#4B5563', fontSize: 12 }
+    },
+    grid: {
+      left: 16,
+      right: 16,
+      top: 52,
+      bottom: 12,
+      containLabel: true
+    },
+    xAxis: {
+      type: 'category',
+      data: [],
+      axisLine: { lineStyle: { color: '#E5E7EB' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#6B7280', fontSize: 12 }
+    },
+    yAxis: [
+      {
+        type: 'value',
+        name: '时长 (h)',
+        nameGap: 14,
+        nameTextStyle: { color: '#6B7280', fontSize: 12, align: 'left' },
+        min: 0,
+        max: 10,
+        interval: 2,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { lineStyle: { color: '#F3F4F6', type: 'dashed' } },
+        axisLabel: { color: '#6B7280', fontSize: 12, formatter: '{value} h' }
+      },
+      {
+        type: 'value',
+        name: 'AHI',
+        nameGap: 14,
+        nameTextStyle: { color: '#6B7280', fontSize: 12, align: 'right' },
+        min: 0,
+        max: 40,
+        interval: 8,
+        position: 'right',
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: { color: '#6B7280', fontSize: 12, formatter: '{value}' }
+      }
+    ],
+    series: [
+      {
+        name: '佩戴时长 (小时)',
+        type: 'bar',
+        data: [],
+        itemStyle: { color: '#3B6BF5', borderRadius: [4, 4, 0, 0] },
+        barMaxWidth: 28
+      },
+      {
+        name: 'AHI 指数（真实记录）',
+        type: 'line',
+        yAxisIndex: 1,
+        smooth: true,
+        data: [],
+        itemStyle: { color: '#1A9D5C' },
+        lineStyle: { width: 3 }
+      }
+    ]
+  }
+  myChart.setOption(option)
+  if (latestWearingLogs.value.length > 0) {
+    updateChart(latestWearingLogs.value)
+  }
+}
+
+watch(activeTab, async (tab) => {
+  if (tab === 'info') {
+    await nextTick()
+    initTrendChart()
+  } else if (myChart) {
+    myChart.dispose()
+    myChart = null
+  }
+})
+
+onMounted(() => {
+  initTrendChart()
+  window.addEventListener('resize', handleChartResize)
 
   loadPatientDetails()
   fetchFollowups()
@@ -525,11 +576,25 @@ onMounted(() => {
   loadFollowers()
   loadPromoters()
   loadCrmRecords()
+  loadMedicalHistoryLogs()
+})
+
+function handleChartResize() {
+  myChart?.resize()
+}
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleChartResize)
+  if (myChart) {
+    myChart.dispose()
+    myChart = null
+  }
 })
 
 watch(() => route.params.id, (newId) => {
   if (newId) {
     patientId.value = newId as string
+    selectedPromoterId.value = ''
     loadPatientDetails()
     fetchFollowups()
     loadTreatmentAndChart()
@@ -538,6 +603,7 @@ watch(() => route.params.id, (newId) => {
     loadFollowers()
     loadPromoters()
     loadCrmRecords()
+    loadMedicalHistoryLogs()
   }
 })
 
@@ -598,6 +664,7 @@ async function handleSavePatientEdit() {
     MessagePlugin.success('保存患者信息成功')
     editVisible.value = false
     await loadPatientDetails()
+    await loadMedicalHistoryLogs()
   } catch (error) {
     console.error(error)
     MessagePlugin.error('保存患者信息失败')
@@ -810,10 +877,11 @@ async function handleBindPromoter() {
       promoter_id: Number(selectedPromoterId.value)
     })
     MessagePlugin.success('推广关系已保存')
+    selectedPromoterId.value = ''
     await loadPatientDetails()
-  } catch (error) {
+  } catch (error: any) {
     console.error(error)
-    MessagePlugin.error('保存推广关系失败')
+    MessagePlugin.error(error?.response?.data?.message || '保存推广关系失败')
   } finally {
     bindingPromoter.value = false
   }
@@ -875,6 +943,60 @@ async function handleSaveCrm() {
     submittingCrm.value = false
   }
 }
+
+/* ---- Medical History Edit & Logs ---- */
+const medicalHistoryLogs = ref<any[]>([])
+const loadingHistoryLogs = ref(false)
+const historyEditVisible = ref(false)
+const savingHistory = ref(false)
+const historyForm = ref({
+  medical_history: '',
+  allergy_history: '',
+  remark: ''
+})
+
+const loadMedicalHistoryLogs = async () => {
+  loadingHistoryLogs.value = true
+  try {
+    const res: any = await request.get(`/api/admin/patients/${patientId.value}/medical-history-logs`)
+    medicalHistoryLogs.value = res.data || []
+  } catch (error) {
+    console.error('Failed to load medical history logs:', error)
+    medicalHistoryLogs.value = []
+  } finally {
+    loadingHistoryLogs.value = false
+  }
+}
+
+function openHistoryEditDialog() {
+  historyForm.value = {
+    medical_history: patient.value.medical_history || '',
+    allergy_history: patient.value.allergy_history || '',
+    remark: ''
+  }
+  historyEditVisible.value = true
+}
+
+async function handleSaveMedicalHistory() {
+  if (savingHistory.value) return
+  savingHistory.value = true
+  try {
+    const res: any = await request.put(`/api/admin/patients/${patientId.value}/medical-history`, {
+      medical_history: historyForm.value.medical_history,
+      allergy_history: historyForm.value.allergy_history,
+      remark: historyForm.value.remark
+    })
+    MessagePlugin.success(res.message || '病史档案已更新')
+    historyEditVisible.value = false
+    await loadPatientDetails()
+    await loadMedicalHistoryLogs()
+  } catch (error: any) {
+    console.error(error)
+    MessagePlugin.error(error?.response?.data?.message || '保存病史档案失败')
+  } finally {
+    savingHistory.value = false
+  }
+}
 </script>
 
 <template>
@@ -911,12 +1033,6 @@ async function handleSaveCrm() {
           </div>
           <div class="page-title-sub">病历号 {{ patient.no }} · 注册于 {{ patient.regDate }}</div>
         </div>
-      </div>
-      <div class="action-buttons">
-        <button v-permission="'patient:edit'" class="btn btn-outline" @click="handleEdit"><AppIcon name="edit" />  编辑</button>
-        <button v-permission="'appointment:add'" class="btn btn-primary" v-if="hasPermission('appointment:add')" @click="handleNewAppointment"><AppIcon name="calendar" />  新建预约</button>
-        <button v-permission="'patient:crm'" class="btn btn-outline" @click="openCrmDialog"><AppIcon name="edit" />  跟进</button>
-        <button v-permission="'medical_record:followup'" class="btn btn-success" v-if="hasPermission('medical_record:view')" @click="handleFollowup"><AppIcon name="phone" />  随访</button>
       </div>
     </div>
 
@@ -971,7 +1087,10 @@ async function handleSaveCrm() {
         <div class="card-grid-2">
           <!-- Personal Info -->
           <div class="panel" style="margin: 0;">
-            <div class="panel-header"><div class="panel-title"><AppIcon name="clipboard" />  个人信息</div></div>
+            <div class="panel-header">
+              <div class="panel-title"><AppIcon name="clipboard" />  个人信息</div>
+              <button v-permission="'patient:edit'" class="btn btn-outline btn-sm" @click="handleEdit"><AppIcon name="edit" />  编辑</button>
+            </div>
             <div class="info-grid">
               <div class="info-item"><div class="info-label">姓名</div><div class="info-value">{{ patient.name }}</div></div>
               <div class="info-item"><div class="info-label">性别</div><div class="info-value">{{ patient.gender }}</div></div>
@@ -1025,8 +1144,18 @@ async function handleSaveCrm() {
 
         <!-- Sleep Trend Chart -->
         <div class="panel" style="margin-top: 16px;">
-          <div class="panel-body">
+          <div class="panel-header">
+            <div class="panel-title">设备佩戴时长趋势</div>
+            <span style="font-size: 12px; color: #9CA3AF;">AHI 未录入时不展示</span>
+          </div>
+          <div class="panel-body" style="position: relative;">
             <div ref="chartRef" style="width: 100%; height: 280px;"></div>
+            <div
+              v-if="!hasChartData"
+              style="position: absolute; inset: 56px 16px 24px; display: flex; align-items: center; justify-content: center; pointer-events: none; color: #9CA3AF; font-size: 13px;"
+            >
+              暂无设备佩戴记录
+            </div>
           </div>
         </div>
 
@@ -1173,26 +1302,94 @@ async function handleSaveCrm() {
 
       <!-- Tab: History -->
       <div v-if="activeTab === 'history'">
-        <div class="panel" style="margin: 0; padding: 20px;">
-          <div style="display: flex; flex-direction: column; gap: 16px;">
-            <div>
-              <div style="font-weight: 700; font-size: 14px; color: #374151; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
-                <span><AppIcon name="clipboard" />  既往病史</span>
+        <div class="panel" style="margin: 0;">
+          <div class="panel-header">
+            <div class="panel-title"><AppIcon name="clipboard" />  病史档案</div>
+            <button
+              v-if="hasPermission('patient:edit') || hasPermission('medical_record:edit')"
+              class="btn btn-outline btn-sm"
+              @click="openHistoryEditDialog"
+            >
+              <AppIcon name="edit" />  修改病史
+            </button>
+          </div>
+          <div class="panel-body">
+            <div style="display: flex; flex-direction: column; gap: 16px;">
+              <div>
+                <div style="font-weight: 700; font-size: 14px; color: #374151; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+                  <span><AppIcon name="clipboard" />  既往病史</span>
+                </div>
+                <div v-if="patient.medical_history" style="background: #FFFBEB; padding: 14px; border-radius: 8px; border-left: 4px solid #F59E0B; font-size: 13px; color: #D97706; font-weight: 500; text-align: left; white-space: pre-wrap;">
+                  {{ patient.medical_history }}
+                </div>
+                <div v-else style="text-align:center;color:#9CA3AF;background:#F9FAFB;padding:24px;border-radius:8px;font-size:12px;">暂无既往病史记录</div>
               </div>
-              <div v-if="patient.medical_history" style="background: #FFFBEB; padding: 14px; border-radius: 8px; border-left: 4px solid #F59E0B; font-size: 13px; color: #D97706; font-weight: 500; text-align: left;">
-                {{ patient.medical_history }}
+              
+              <div>
+                <div style="font-weight: 700; font-size: 14px; color: #374151; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+                  <span><AppIcon name="x-circle" />  药物与过敏史</span>
+                </div>
+                <div v-if="patient.allergy_history" style="background: #FEF2F2; padding: 14px; border-radius: 8px; border-left: 4px solid #EF4444; font-size: 13px; color: #DC2626; font-weight: 500; text-align: left; white-space: pre-wrap;">
+                  {{ patient.allergy_history }}
+                </div>
+                <div v-else style="text-align:center;color:#9CA3AF;background:#F9FAFB;padding:24px;border-radius:8px;font-size:12px;">暂无药物或过敏史记录</div>
               </div>
-              <div v-else style="text-align:center;color:#9CA3AF;background:#F9FAFB;padding:24px;border-radius:8px;font-size:12px;">暂无既往病史记录</div>
             </div>
-            
-            <div>
-              <div style="font-weight: 700; font-size: 14px; color: #374151; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
-                <span><AppIcon name="x-circle" />  药物与过敏史</span>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top: 16px;">
+          <div class="panel-header">
+            <div class="panel-title"><AppIcon name="calendar" />  病史修改历史记录</div>
+            <span style="font-size: 12px; color: #9CA3AF;">共 {{ medicalHistoryLogs.length }} 条记录</span>
+          </div>
+          <div class="panel-body">
+            <div v-if="loadingHistoryLogs" style="text-align: center; color: #9CA3AF; padding: 24px;">加载修改记录中...</div>
+            <div v-else-if="medicalHistoryLogs.length === 0" style="text-align: center; color: #9CA3AF; padding: 28px; font-size: 13px;">
+              暂无病史修改记录
+            </div>
+            <div v-else style="display: flex; flex-direction: column; gap: 12px;">
+              <div
+                v-for="log in medicalHistoryLogs"
+                :key="log.id"
+                style="border: 1px solid #E5E7EB; border-radius: 8px; padding: 14px; background: #FAFAFA;"
+              >
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 12px; color: #6B7280;">
+                  <span>
+                    <strong style="color: #1F2937;">{{ log.operator_name || '管理员' }}</strong>
+                    <span v-if="log.remark" style="margin-left: 8px; color: #4B5563;">· {{ log.remark }}</span>
+                  </span>
+                  <span>{{ formatDateTime(log.created_at) }}</span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px;">
+                  <div v-if="(log.prev_medical_history || '') !== (log.new_medical_history || '')">
+                    <div style="font-weight: 600; color: #374151; margin-bottom: 4px;">既往病史变更：</div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                      <div style="background: #F3F4F6; padding: 8px 10px; border-radius: 6px; color: #6B7280; white-space: pre-wrap;">
+                        <div style="font-size: 11px; margin-bottom: 2px;">修改前</div>
+                        {{ log.prev_medical_history || '无' }}
+                      </div>
+                      <div style="background: #FFFBEB; padding: 8px 10px; border-radius: 6px; color: #B45309; white-space: pre-wrap;">
+                        <div style="font-size: 11px; margin-bottom: 2px;">修改后</div>
+                        {{ log.new_medical_history || '无' }}
+                      </div>
+                    </div>
+                  </div>
+                  <div v-if="(log.prev_allergy_history || '') !== (log.new_allergy_history || '')">
+                    <div style="font-weight: 600; color: #374151; margin-bottom: 4px;">药物与过敏史变更：</div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                      <div style="background: #F3F4F6; padding: 8px 10px; border-radius: 6px; color: #6B7280; white-space: pre-wrap;">
+                        <div style="font-size: 11px; margin-bottom: 2px;">修改前</div>
+                        {{ log.prev_allergy_history || '无' }}
+                      </div>
+                      <div style="background: #FEF2F2; padding: 8px 10px; border-radius: 6px; color: #B91C1C; white-space: pre-wrap;">
+                        <div style="font-size: 11px; margin-bottom: 2px;">修改后</div>
+                        {{ log.new_allergy_history || '无' }}
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div v-if="patient.allergy_history" style="background: #FEF2F2; padding: 14px; border-radius: 8px; border-left: 4px solid #EF4444; font-size: 13px; color: #DC2626; font-weight: 500; text-align: left;">
-                {{ patient.allergy_history }}
-              </div>
-              <div v-else style="text-align:center;color:#9CA3AF;background:#F9FAFB;padding:24px;border-radius:8px;font-size:12px;">暂无药物或过敏史记录</div>
             </div>
           </div>
         </div>
@@ -1201,6 +1398,10 @@ async function handleSaveCrm() {
       <!-- Tab 2: Visits -->
       <div v-if="activeTab === 'visits'">
         <div class="panel" style="margin: 0;">
+          <div class="panel-header">
+            <div class="panel-title"><AppIcon name="calendar" />  就诊记录</div>
+            <button v-permission="'appointment:add'" class="btn btn-primary btn-sm" v-if="hasPermission('appointment:add')" @click="handleNewAppointment"><AppIcon name="calendar" />  新建预约</button>
+          </div>
           <table class="data-table">
             <thead>
               <tr>
@@ -1263,6 +1464,10 @@ async function handleSaveCrm() {
       <!-- Tab 4: Followup Plans -->
       <div v-if="activeTab === 'followups'">
         <div class="panel" style="margin: 0;">
+          <div class="panel-header">
+            <div class="panel-title"><AppIcon name="phone" />  随访计划</div>
+            <button v-permission="'medical_record:followup'" class="btn btn-success btn-sm" v-if="hasPermission('medical_record:view')" @click="handleFollowup"><AppIcon name="phone" />  随访</button>
+          </div>
           <table class="data-table">
             <thead>
               <tr>
@@ -1362,13 +1567,14 @@ async function handleSaveCrm() {
               <span style="font-size: 13px; font-weight: normal; color: #6B7280;">当前状态阶段：
                 <t-tag :theme="crmStageTheme[patient.crmStage] || 'default'" size="small" variant="light">{{ patient.crmStage }}</t-tag>
               </span>
+              <button v-permission="'patient:crm'" class="btn btn-primary btn-sm" @click="openCrmDialog"><AppIcon name="edit" />  新增跟进</button>
             </div>
           </div>
 
           <div v-if="loadingCrm" style="padding: 40px; text-align: center; color: #9CA3AF;">加载跟进历史中...</div>
 
           <div v-else-if="crmRecords.length === 0" style="padding: 60px; text-align: center; color: #9CA3AF;">
-            <AppIcon name="folder" />  暂无跟进沟通记录，可在右上角点击“跟进”按钮进行记录。
+            <AppIcon name="folder" />  暂无跟进沟通记录，可点击上方“新增跟进”按钮进行记录。
           </div>
 
           <div v-else style="display: flex; flex-direction: column; gap: 16px;">
@@ -1532,6 +1738,43 @@ async function handleSaveCrm() {
             v-model="crmForm.content"
             placeholder="请输入与患者沟通的详细跟进记录..."
             :autosize="{ minRows: 4, maxRows: 8 }"
+          />
+        </div>
+      </div>
+    </t-dialog>
+
+    <!-- Medical History Edit Dialog -->
+    <t-dialog
+      v-model:visible="historyEditVisible"
+      header="修改病史档案"
+      width="560px"
+      confirm-btn="保存修改"
+      :confirm-loading="savingHistory"
+      @confirm="handleSaveMedicalHistory"
+    >
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div>
+          <div style="font-size: 13px; color: #374151; font-weight: 600; margin-bottom: 6px;">既往病史</div>
+          <t-textarea
+            v-model="historyForm.medical_history"
+            placeholder="请输入患者的既往病史（如高血压、糖尿病、鼻中隔偏曲、既往手术史等）"
+            :autosize="{ minRows: 3, maxRows: 6 }"
+          />
+        </div>
+        <div>
+          <div style="font-size: 13px; color: #374151; font-weight: 600; margin-bottom: 6px;">药物与过敏史</div>
+          <t-textarea
+            v-model="historyForm.allergy_history"
+            placeholder="请输入患者的药物或食物过敏史（如青霉素过敏等）"
+            :autosize="{ minRows: 3, maxRows: 6 }"
+          />
+        </div>
+        <div>
+          <div style="font-size: 13px; color: #6B7280; margin-bottom: 6px;">修改说明（选填）</div>
+          <t-input
+            v-model="historyForm.remark"
+            placeholder="例如：复诊核实补充、患者更正过敏史等"
+            maxlength="255"
           />
         </div>
       </div>

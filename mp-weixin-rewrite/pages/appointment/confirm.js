@@ -86,9 +86,9 @@ Page({
     assessmentLabel: '',
     buttonText: '确认预约',
     memberOptions: [],
-    memberIndex: 0,
+    memberIndex: -1,
     memberList: [],
-    selectedMemberName: '本人',
+    selectedMemberName: '请选择就诊人',
     symptomDesc: '',
     isSubmitting: false,
   },
@@ -110,7 +110,7 @@ Page({
       if (this._unloaded || requestId !== this.loadRequestId || sessionStore.isLoggedIn()) return;
       this.pendingAssessment = null;
       this.setData({ loading: false, hasLoaded: false, draft: null, memberList: [], memberOptions: [],
-        memberIndex: 0, selectedMemberName: '', symptomDesc: '', assessmentLabel: '',
+        memberIndex: -1, selectedMemberName: '请选择就诊人', symptomDesc: '', assessmentLabel: '',
         loadError: '登录已失效，请重新登录后预约' });
     };
     // Clear the previous account before any request or early return. A token
@@ -125,7 +125,7 @@ Page({
       }
       this.setData({
         loading: true, hasLoaded: false, loadError: '', draft: null,
-        memberList: [], memberOptions: [], memberIndex: 0,
+        memberList: [], memberOptions: [], memberIndex: -1,
         selectedMemberName: '请选择就诊人', symptomDesc: '', assessmentLabel: '',
         storeName: '', doctorName: '', consultFeeAmount: 0, consultFeeLabel: '¥0.00',
         showConsultFee: false, requireDeposit: false, depositAmountYuan: '¥0.00',
@@ -179,13 +179,14 @@ Page({
         const relationLabel = RELATION_LABEL_MAP[member.relation] || member.relation || '其他';
         return (member.name || relationLabel) + ' (' + relationLabel + ')';
       });
-      const selfIndex = Math.max(0, membersPayload.findIndex((member) => member.relation === 'self'));
       const pendingPatientId = this.pendingPatientGeneration === generation
         ? String(this.pendingPatientId || '') : '';
       const pendingMemberIndex = pendingPatientId ? membersPayload.findIndex((member) => String(member.id || '') === pendingPatientId) : -1;
-      const currentMember = this.memberOwnerGeneration === generation && this.data.memberList[this.data.memberIndex];
+      const currentMember = this.memberOwnerGeneration === generation && this.data.memberIndex >= 0
+        ? this.data.memberList[this.data.memberIndex]
+        : null;
       const retainedIndex = currentMember ? membersPayload.findIndex((member) => String(member.id) === String(currentMember.id)) : -1;
-      const memberIndex = pendingMemberIndex >= 0 ? pendingMemberIndex : retainedIndex >= 0 ? retainedIndex : selfIndex;
+      const memberIndex = pendingMemberIndex >= 0 ? pendingMemberIndex : retainedIndex >= 0 ? retainedIndex : -1;
       this.memberOwnerGeneration = generation;
       this.pendingPatientId = '';
       this.pendingPatientGeneration = undefined;
@@ -217,7 +218,7 @@ Page({
         memberOptions,
         memberIndex,
         memberList: membersPayload,
-        selectedMemberName: memberOptions[memberIndex] || '本人',
+        selectedMemberName: memberIndex >= 0 && memberOptions[memberIndex] ? memberOptions[memberIndex] : '请选择就诊人',
       });
     } catch (error) {
       if (!isCurrent() || !sessionStore.isLoggedIn()) { showSignedOut(); return; }
@@ -289,7 +290,7 @@ Page({
   goSelectMember() {
     if (this.data.isSubmitting) return;
     const draft = this.data.draft || {};
-    const selected = this.data.memberList[this.data.memberIndex];
+    const selected = this.data.memberIndex >= 0 ? this.data.memberList[this.data.memberIndex] : null;
     const query = [
       'source=appointment',
       selected ? 'selectedId=' + encodeURIComponent(String(selected.id)) : '',
@@ -317,7 +318,7 @@ Page({
       return;
     }
 
-    const selectedMember = this.data.memberList[this.data.memberIndex];
+    const selectedMember = this.data.memberIndex >= 0 ? this.data.memberList[this.data.memberIndex] : null;
     if (!selectedMember) {
       wx.showToast({ title: '请先选择就诊人', icon: 'none' });
       return;

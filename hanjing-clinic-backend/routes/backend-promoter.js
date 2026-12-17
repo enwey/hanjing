@@ -265,7 +265,7 @@ app.get('/api/promoter/patients/:id',async(req,res)=>{
     res.status(500).json({code:500,message:'获取患者详情失败'});
   }
 });
-app.get('/api/promoter/products',async(_req,res)=>res.json({code:200,data:await query("SELECT id,name,description,image_url,price,stock,backend_referral_enabled,backend_rate_x,backend_rate_y FROM products WHERE status='on' AND deleted_at IS NULL AND backend_referral_enabled=1")}));
+app.get('/api/promoter/products',async(_req,res)=>res.json({code:200,data:await query("SELECT id,name,description,image_url,price,stock,backend_referral_enabled,backend_rate_x,backend_rate_y FROM products WHERE status IN ('on', 'admin_only') AND deleted_at IS NULL AND backend_referral_enabled=1")}));
 app.get('/api/promoter/withdraws',async(req,res)=>{const rows=await query('SELECT * FROM withdraw_records WHERE distributor_id=? ORDER BY id DESC',[req.user.promoter_id]);res.json({code:200,data:rows.map(r=>({id:String(r.id),amount:r.amount,fee:r.fee,actualAmount:r.actual_amount,status:withdrawStatus(r.status),accountInfo:publicWithdrawAccount(r.account_info),createdAt:r.created_at,completedAt:r.completed_at}))})});
 app.post('/api/promoter/withdraws',async(req,res)=>{
   const config=await getDistributionFeatureConfig(),amount=Number(req.body.amount),account=String(req.body.account||'').trim();

@@ -336,9 +336,11 @@ onMounted(() => {
 })
 
 const operationColumnWidth = computed(() => {
-  if (paginatedPosts.value.length === 0) return '80px'
+  if (paginatedPosts.value.length === 0) return '76px'
   const hasPending = paginatedPosts.value.some(p => p.status === 'pending')
-  return hasPending ? '410px' : '290px'
+  const hasTop = paginatedPosts.value.some(p => p.isTop)
+  if (hasPending) return hasTop ? '352px' : '328px'
+  return hasTop ? '252px' : '228px'
 })
 
 watch(operationColumnWidth, () => {
@@ -465,7 +467,7 @@ watch(operationColumnWidth, () => {
               <th>评论数</th>
               <th>发布时间</th>
               <th>状态</th>
-              <th :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, textAlign: 'right' }">操作</th>
+              <th :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -506,7 +508,7 @@ watch(operationColumnWidth, () => {
                 <span class="status-tag green" v-else-if="post.status === 'approved'">已通过</span>
                 <span class="status-tag red" v-else-if="post.status === 'rejected'">已下架</span>
               </td>
-              <td :style="{ width: operationColumnWidth, minWidth: operationColumnWidth }">
+              <td :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth }">
                 <div style="display: flex; gap: 6px; justify-content: flex-end;">
                   <button v-permission="'content:audit'" class="btn btn-xs btn-success" @click="approve(post.id)" v-if="post.status === 'pending'">通过</button>
                   <button v-permission="'content:audit'" class="btn btn-xs btn-danger" @click="reject(post.id)" v-if="post.status === 'pending'">拒绝</button>

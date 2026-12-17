@@ -175,24 +175,33 @@ const fetchTrackingLogs = async () => {
   }
 }
 
+function escapeHtml(val: unknown): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 function handlePrintReceipt() {
   const printWindow = window.open('', '_blank')
   if (!printWindow) return
   const itemsHtml = (order.value.raw?.items || []).map((item: any) => `
     <tr>
-      <td style="padding: 4px 0; font-size: 12px;">${item.product_name}</td>
-      <td style="text-align: right; padding: 4px 0; font-size: 12px;">${item.quantity}</td>
+      <td style="padding: 4px 0; font-size: 12px;">${escapeHtml(item.product_name)}</td>
+      <td style="text-align: right; padding: 4px 0; font-size: 12px;">${escapeHtml(item.quantity)}</td>
       <td style="text-align: right; padding: 4px 0; font-size: 12px;">¥${(item.price * item.quantity / 100).toFixed(2)}</td>
     </tr>
   `).join('')
 
-  const orderNo = order.value.no
-  const createTime = order.value.createTime
-  const patientName = order.value.patient
+  const orderNo = escapeHtml(order.value.no)
+  const createTime = escapeHtml(order.value.createTime)
+  const patientName = escapeHtml(order.value.patient)
   const totalAmount = (order.value.raw?.total_amount / 100).toFixed(2)
   const discountAmount = (order.value.raw?.discount_amount / 100).toFixed(2)
   const payAmount = (order.value.raw?.pay_amount / 100).toFixed(2)
-  const payMethod = order.value.raw?.pay_method === 'wechat' ? '微信支付' : order.value.raw?.pay_method
+  const payMethod = escapeHtml(order.value.raw?.pay_method === 'wechat' ? '微信支付' : order.value.raw?.pay_method)
 
   printWindow.document.write(`
     <html>

@@ -127,10 +127,10 @@ async function handleReject(row: RefundRequest) {
 onMounted(fetchRefunds)
 
 const operationColumnWidth = computed(() => {
-  if (paginatedRefunds.value.length === 0) return '80px'
+  if (paginatedRefunds.value.length === 0) return '76px'
   const hasPending = paginatedRefunds.value.some(r => r.status === 'pending')
   const hasProcessing = paginatedRefunds.value.some(r => r.status === 'processing')
-  return hasPending ? '220px' : hasProcessing ? '140px' : '100px'
+  return hasPending ? '176px' : hasProcessing ? '124px' : '100px'
 })
 
 watch(operationColumnWidth, () => {
@@ -210,7 +210,7 @@ watch(operationColumnWidth, () => {
               <th>退款金额</th>
               <th>原因</th>
               <th>申请时间</th>
-              <th :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, textAlign: 'right' }">操作</th>
+              <th :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -229,7 +229,7 @@ watch(operationColumnWidth, () => {
                 {{ row.reason }}
               </td>
               <td style="font-size: 12px; color: #6B7280;">{{ row.applyTime }}</td>
-              <td style="text-align: right;">
+              <td :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">
                 <div style="display: flex; gap: 6px; justify-content: flex-end;" v-if="row.status === 'pending'">
                   <button v-permission="'order:refund'" class="btn btn-xs btn-success" @click="handleApprove(row)">通过</button>
                   <button v-permission="'order:refund'" class="btn btn-xs btn-danger" @click="handleReject(row)">拒绝</button>

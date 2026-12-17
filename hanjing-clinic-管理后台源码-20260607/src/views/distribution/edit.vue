@@ -24,7 +24,7 @@ interface Product {
   backendReferralEnabled: boolean;
   backendRateX: number;
   backendRateY: number;
-  status: string; // 'on', 'off'
+  status: string; // 'on', 'admin_only', 'off'
 }
 
 interface ProductCategoryOption {
@@ -420,8 +420,9 @@ onMounted(async () => {
               <div class="form-group">
                 <label class="form-label">上架状态</label>
                 <select class="form-control" v-model="formData.status" :disabled="isEdit && !hasPermission('product:status')">
-                  <option value="on">立即上架 (小程序商城可见)</option>
-                  <option value="off">下架暂存</option>
+                  <option value="on">立即上架 (小程序商城可见，支持后台开单)</option>
+                  <option value="admin_only">仅后台开单 (不上架商城，仅后台开单可选)</option>
+                  <option value="off">下架暂存 (商城和后台均不可选)</option>
                 </select>
               </div>
             </div>

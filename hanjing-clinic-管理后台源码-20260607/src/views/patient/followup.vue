@@ -147,9 +147,9 @@ async function handleCreate() {
 onMounted(fetchData)
 
 const operationColumnWidth = computed(() => {
-  if (tasks.value.length === 0) return '80px'
+  if (tasks.value.length === 0) return '76px'
   const hasGold = tasks.value.some(t => t.status === 'gold')
-  return hasGold ? '220px' : '80px'
+  return hasGold ? '172px' : '76px'
 })
 
 watch(operationColumnWidth, () => {
@@ -184,7 +184,7 @@ watch(operationColumnWidth, () => {
             <th>跟进人</th>
             <th>内容</th>
             <th>状态</th>
-            <th :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, textAlign: 'right' }">操作</th>
+            <th :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -201,7 +201,7 @@ watch(operationColumnWidth, () => {
               <span class="status-tag gold" v-if="task.status === 'gold'">待执行</span>
               <span class="status-tag green" v-else-if="task.status === 'green'">已完成</span>
             </td>
-            <td style="text-align: right;">
+            <td :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">
               <template v-if="task.status === 'gold'">
                 <div style="display: flex; gap: 4px; justify-content: flex-end;">
                   <button v-permission="'medical_record:followup'" class="btn btn-xs btn-primary" @click="handleExecute(task)">执行</button>

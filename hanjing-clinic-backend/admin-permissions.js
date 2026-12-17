@@ -53,6 +53,7 @@ export function requiredAdminPermissions(method, route, context = {}) {
   if (/^patients\/[^/]+\/phone$/.test(path)) return ['patient:phone:view'];
   if (/^patients\/[^/]+\/bind-promoter$/.test(path)) return ['patient:bind_promoter'];
   if (/^patients\/[^/]+\/crm-records$/.test(path)) return read ? ['patient:view','patient_followup:view'] : ['patient:crm','patient_followup:crm'];
+  if (/^patients\/[^/]+\/medical-history(?:-logs)?$/.test(path)) return read ? ['patient:view','medical_record:view'] : ['patient:edit','medical_record:edit'];
   if (/^patients\/[^/]+\/(medical-records|treatment|follow-ups|sleep-diagnostics)/.test(path) || /^assessments/.test(path)) {
     if (read) return ['medical_record:view'];
     return [/attachments/.test(path) ? 'medical_record:attachment' : /follow-ups/.test(path) ? 'medical_record:followup' : /adjustments/.test(path) ? 'medical_record:adjustment' : /treatment/.test(path) ? 'medical_record:treatment' : 'medical_record:edit'];

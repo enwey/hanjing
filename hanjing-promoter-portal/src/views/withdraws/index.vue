@@ -21,9 +21,22 @@ function fillAllAvailable() {
 }
 async function submitWithdrawal() {
   if (submitting.value) return
+  const amountCents = Math.round(Number(form.value.amount) * 100)
+  if (!Number.isFinite(amountCents) || amountCents <= 0) {
+    MessagePlugin.warning('请输入大于 0 的提现金额')
+    return
+  }
+  if (amountCents > Number(summary.value.availableCommission || 0)) {
+    MessagePlugin.warning('提现金额不能超过可提现余额')
+    return
+  }
+  if (!String(form.value.bankName || '').trim() || !String(form.value.accountName || '').trim() || !String(form.value.account || '').trim()) {
+    MessagePlugin.warning('请填写完整的收款银行、户名和银行卡号')
+    return
+  }
   submitting.value = true
   try {
-    await request.post('/api/promoter/withdraws', {...form.value,amount:Math.round(Number(form.value.amount)*100)})
+    await request.post('/api/promoter/withdraws', {...form.value, amount: amountCents})
     MessagePlugin.success('提现申请已提交，等待运营审核')
     applyVisible.value = false
     form.value = {amount:0,bankName:'',accountName:'',account:''}

@@ -673,4 +673,18 @@ Page({
       path: '/pages/community/detail/index?id=' + postDetail.id,
     };
   },
+
+  onShareTimeline() {
+    const postDetail = this.data.postDetail;
+    if (!postDetail) {
+      return {
+        title: '兴康明诊所 · 医患社区',
+        query: '',
+      };
+    }
+    return {
+      title: postDetail.title || postDetail.content || '兴康明诊所 · 医患社区',
+      query: 'id=' + encodeURIComponent(String(postDetail.id)),
+    };
+  },
 });

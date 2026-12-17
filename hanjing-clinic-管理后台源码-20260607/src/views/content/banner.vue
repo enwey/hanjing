@@ -202,9 +202,9 @@ async function handleSave() {
 onMounted(fetchBanners)
 
 const operationColumnWidth = computed(() => {
-  if (paginatedBanners.value.length === 0) return '80px'
+  if (paginatedBanners.value.length === 0) return '76px'
   const hasInactive = paginatedBanners.value.some(b => b.status === 'inactive')
-  return hasInactive ? '340px' : '280px'
+  return hasInactive ? '236px' : '188px'
 })
 
 watch(operationColumnWidth, () => {
@@ -277,7 +277,7 @@ watch(operationColumnWidth, () => {
               <th>跳转链接</th>
               <th>有效期</th>
               <th>展示状态</th>
-              <th :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, textAlign: 'right' }">操作</th>
+              <th :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -296,7 +296,7 @@ watch(operationColumnWidth, () => {
                 <span class="status-tag gray" v-else-if="b.status === 'inactive'">已下架</span>
                 <span class="status-tag gray" v-else-if="b.status === 'expired'">已过期</span>
               </td>
-              <td :style="{ width: operationColumnWidth, minWidth: operationColumnWidth }">
+              <td :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth }">
                 <div style="display: flex; gap: 4px; justify-content: flex-end;">
                   <button v-permission="'banner:edit'" class="btn btn-xs btn-outline" @click="handleEdit(b.id)">编辑</button>
                   

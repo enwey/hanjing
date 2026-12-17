@@ -96,6 +96,7 @@ interface Appointment {
   time: string;
   type: string;
   source: string;
+  referralDoctor?: string;
   referralPromoter: string;
   referralCode?: string;
   status: string;
@@ -191,6 +192,7 @@ const fetchAppointments = async () => {
       time: item.appointment_time,
       type: formatAppointmentType(item.type),
       source: item.source === 'mini_app' ? '小程序' : item.source === 'telephone' ? '电话' : '到店',
+      referralDoctor: item.referral_doctor_name || '',
       referralPromoter: item.referral_promoter_name || '',
       referralCode: item.referral_code || '',
       status: item.status === 'arrived' || item.status === 'settled' ? 'arrived' : item.status === 'completed' ? 'completed' : item.status === 'checked_in' ? 'checked_in' : item.status === 'confirmed' || item.status === 'waiting' || item.status === 'called' ? 'waiting' : item.status === 'pending' ? 'pending' : item.status === 'pending_payment' ? 'pending_payment' : item.status === 'no_show' ? 'no_show' : 'cancelled',
@@ -379,40 +381,23 @@ const paginatedAppointments = computed(() => {
 
 const operationColumnWidth = computed(() => {
   if (paginatedAppointments.value.length === 0) {
-    return '80px'
+    return '76px'
   }
-  
-  let maxButtons = 1
-  let hasPending = false
-  let hasPendingPayment = false
-  let hasWaiting = false
-  let hasCompletedOrCheckedIn = false
-  
+
+  let maxWidth = 76
   for (const row of paginatedAppointments.value) {
-    if (row.status === 'pending') {
-      maxButtons = Math.max(maxButtons, 4)
-      hasPending = true
-    } else if (row.status === 'pending_payment') {
-      maxButtons = Math.max(maxButtons, 3)
-      hasPendingPayment = true
-    } else if (row.status === 'waiting') {
-      maxButtons = Math.max(maxButtons, 3)
-      hasWaiting = true
-    } else if (row.status === 'checked_in' || row.status === 'completed') {
-      maxButtons = Math.max(maxButtons, 2)
-      hasCompletedOrCheckedIn = true
+    if (row.status === 'waiting') {
+      maxWidth = Math.max(maxWidth, 204)
+    } else if (row.status === 'pending') {
+      maxWidth = Math.max(maxWidth, 186)
+    } else if (['cancelled', 'no_show'].includes(row.status) && (row.consult_fee > 0 || row.deposit_amount > 0)) {
+      maxWidth = Math.max(maxWidth, 160)
+    } else if (row.status === 'pending_payment' || row.status === 'checked_in') {
+      maxWidth = Math.max(maxWidth, 150)
     }
   }
-  
-  if (maxButtons === 4) {
-    return '270px'
-  } else if (maxButtons === 3) {
-    return hasPendingPayment ? '220px' : '200px'
-  } else if (maxButtons === 2) {
-    return hasCompletedOrCheckedIn ? '160px' : '140px'
-  } else {
-    return '80px'
-  }
+
+  return `${maxWidth}px`
 })
 
 watch(operationColumnWidth, () => {
@@ -972,7 +957,7 @@ async function submitCheckout() {
               <th>来源</th>
               <th>状态</th>
               <th>预约创建时间</th>
-              <th :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, textAlign: 'right' }">操作</th>
+              <th :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -1006,10 +991,13 @@ async function submitCheckout() {
                 <t-tag size="small" variant="light" :theme="row.source === '小程序' ? 'success' : 'primary'">
                   {{ row.source }}
                 </t-tag>
-                <div v-if="row.referralPromoter" style="margin-top: 4px; font-size: 12px; color: #059669; font-weight: 500;">
-                  推荐人：{{ row.referralPromoter }}
+                <div v-if="row.referralDoctor" style="margin-top: 4px; font-size: 12px; color: #2563EB; font-weight: 500;">
+                  推广医生：{{ row.referralDoctor }}
                 </div>
-                <div v-else-if="row.referralCode" style="margin-top: 4px; font-size: 12px; color: #6B7280;">
+                <div v-if="row.referralPromoter" style="margin-top: 4px; font-size: 12px; color: #059669; font-weight: 500;">
+                  推广人员：{{ row.referralPromoter }}
+                </div>
+                <div v-else-if="!row.referralDoctor && row.referralCode" style="margin-top: 4px; font-size: 12px; color: #6B7280;">
                   推广码：{{ row.referralCode }}
                 </div>
               </td>
@@ -1022,8 +1010,8 @@ async function submitCheckout() {
                   {{ statusMap[row.status]?.label || row.status }}
                 </t-tag>
               </td>
-              <td style="font-size: 12px; color: #4B5563;">{{ row.createdAt || '--' }}</td>
-              <td style="text-align: right;">
+              <td style="font-size: 12px; color: #4B5563; white-space: nowrap;">{{ row.createdAt || '--' }}</td>
+              <td :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">
                 <div class="actions" style="justify-content: flex-end;">
                   <button
                     class="btn btn-xs btn-outline"

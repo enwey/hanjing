@@ -556,6 +556,15 @@ document.addEventListener('click', async (event) => {
   }
   if (name === 'logout') {
     session.clear();
+    try {
+      sessionStorage.removeItem('pc-referral');
+      for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+        const key = sessionStorage.key(i);
+        if (key && key.startsWith('pc-pending:')) {
+          sessionStorage.removeItem(key);
+        }
+      }
+    } catch {}
     recorder?.dispose();
     navigate('home');
     return;

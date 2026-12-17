@@ -1,5 +1,10 @@
 const distributionApi = require('./api/index');
 const { capture: captureBackendReferral, decodeScene, isBackendCode } = require('./common/utils/backend-referral');
+const {
+  isTimelineShareAllowed,
+  buildDefaultShareAppMessage,
+  buildDefaultShareTimeline,
+} = require('./common/utils/share-config');
 const miniLog = require('./common/utils/mini-log');
 
 const originalPage = Page;
@@ -15,6 +20,22 @@ Page = function registerTrackedPage(pageOptions) {
     try {
       captureBackendReferral(args[0]);
     } catch (e) {}
+    if (typeof wx !== 'undefined') {
+      const allowTimeline = isTimelineShareAllowed(this && this.route);
+      if (typeof wx.showShareMenu === 'function') {
+        try {
+          wx.showShareMenu({
+            withShareTicket: true,
+            menus: allowTimeline ? ['shareAppMessage', 'shareTimeline'] : ['shareAppMessage'],
+          });
+        } catch (e) {}
+      }
+      if (!allowTimeline && typeof wx.hideShareMenu === 'function') {
+        try {
+          wx.hideShareMenu({ menus: ['shareTimeline'] });
+        } catch (e) {}
+      }
+    }
     if (typeof originalOnLoad === 'function') {
       return originalOnLoad.apply(this, args);
     }
@@ -53,6 +74,17 @@ Page = function registerTrackedPage(pageOptions) {
     }
     return undefined;
   };
+
+  if (typeof config.onShareAppMessage !== 'function') {
+    config.onShareAppMessage = function defaultOnShareAppMessage() {
+      return buildDefaultShareAppMessage(this);
+    };
+  }
+  if (typeof config.onShareTimeline !== 'function') {
+    config.onShareTimeline = function defaultOnShareTimeline() {
+      return buildDefaultShareTimeline(this);
+    };
+  }
 
   return originalPage(config);
 };

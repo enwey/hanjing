@@ -1247,9 +1247,24 @@ app.get('/api/admin/appointments/options/booking-settings', authenticateToken, a
   const rows = await query("SELECT key_name, key_value FROM system_settings WHERE key_name IN ('require_deposit','deposit_amount','booking_interval')");
   res.json({ code: 200, data: Object.fromEntries(rows.map(r => [r.key_name, r.key_value])) });
 });
+const APPOINTMENT_REFERRAL_DOCTOR_NAME_SQL = `(SELECT COALESCE(NULLIF(d.nickname, ''), NULLIF(pa.login_name, ''), d.invite_code)
+   FROM distributors d
+   LEFT JOIN promoter_accounts pa ON pa.distributor_id = d.id
+   WHERE d.id = a.referral_promoter_id AND (d.source_type = 'backend' OR d.user_id IS NULL)
+   LIMIT 1)`;
+
+const APPOINTMENT_REFERRAL_PROMOTER_NAME_SQL = `(SELECT COALESCE(NULLIF(d2.nickname, ''), NULLIF(pu2.nickname, ''), d2.invite_code)
+   FROM users pu2
+   LEFT JOIN distributors d2 ON d2.user_id = pu2.id
+   WHERE pu2.id = a.referral_user_id
+   LIMIT 1)`;
+
 for (const context of ['orders', 'content', 'appointments']) {
   app.get(`/api/admin/${context}/options/products`, authenticateToken, async (req, res) => {
-    res.json({ code: 200, data: await query("SELECT id, name, price, category, status FROM products WHERE status='on' ORDER BY id") });
+    const condition = context === 'content'
+      ? "status='on' AND deleted_at IS NULL"
+      : "status IN ('on', 'admin_only') AND deleted_at IS NULL";
+    res.json({ code: 200, data: await query(`SELECT id, name, price, category, status FROM products WHERE ${condition} ORDER BY id`) });
   });
 }
 app.get('/api/admin/patients/options/followers', authenticateToken, async (req, res) => {
@@ -1331,9 +1346,9 @@ app.get('/api/admin/appointments', authenticateToken, async (req, res) => {
 
   const apptPhoneClause = search ? await buildPatientPhoneSearchClause(String(search).trim(), { includeUserPhone: false }) : null;
   if (search) {
-    baseWhere += ` AND (p.name LIKE ? OR ${apptPhoneClause.sql} OR a.doctor_name LIKE ? OR a.appointment_no LIKE ? OR a.referral_code LIKE ? OR EXISTS (SELECT 1 FROM distributors d WHERE d.id = a.referral_promoter_id AND (d.nickname LIKE ? OR d.invite_code LIKE ?)))`;
+    baseWhere += ` AND (p.name LIKE ? OR ${apptPhoneClause.sql} OR a.doctor_name LIKE ? OR a.appointment_no LIKE ? OR a.referral_code LIKE ? OR EXISTS (SELECT 1 FROM distributors d WHERE d.id = a.referral_promoter_id AND (d.nickname LIKE ? OR d.invite_code LIKE ?)) OR EXISTS (SELECT 1 FROM users ru LEFT JOIN distributors rd ON rd.user_id = ru.id WHERE ru.id = a.referral_user_id AND (ru.nickname LIKE ? OR rd.nickname LIKE ? OR rd.invite_code LIKE ?)))`;
     const searchParam = `%${search}%`;
-    baseParams.push(searchParam, ...apptPhoneClause.params, searchParam, searchParam, searchParam, searchParam, searchParam);
+    baseParams.push(searchParam, ...apptPhoneClause.params, searchParam, searchParam, searchParam, searchParam, searchParam, searchParam, searchParam, searchParam);
   }
 
   const scope = appointmentReadScope(req.user, 'a');
@@ -1392,9 +1407,9 @@ app.get('/api/admin/appointments', authenticateToken, async (req, res) => {
       if (req.query.store_name) { todayWhere += ` AND a.store_name = ?`; todayParams.push(req.query.store_name); }
       if (req.query.doctor_name) { todayWhere += ` AND a.doctor_name = ?`; todayParams.push(req.query.doctor_name); }
       if (search) {
-        todayWhere += ` AND (p.name LIKE ? OR ${apptPhoneClause.sql} OR a.doctor_name LIKE ? OR a.appointment_no LIKE ? OR a.referral_code LIKE ? OR EXISTS (SELECT 1 FROM distributors d WHERE d.id = a.referral_promoter_id AND (d.nickname LIKE ? OR d.invite_code LIKE ?)))`;
+        todayWhere += ` AND (p.name LIKE ? OR ${apptPhoneClause.sql} OR a.doctor_name LIKE ? OR a.appointment_no LIKE ? OR a.referral_code LIKE ? OR EXISTS (SELECT 1 FROM distributors d WHERE d.id = a.referral_promoter_id AND (d.nickname LIKE ? OR d.invite_code LIKE ?)) OR EXISTS (SELECT 1 FROM users ru LEFT JOIN distributors rd ON rd.user_id = ru.id WHERE ru.id = a.referral_user_id AND (ru.nickname LIKE ? OR rd.nickname LIKE ? OR rd.invite_code LIKE ?)))`;
         const searchParam = `%${search}%`;
-        todayParams.push(searchParam, ...apptPhoneClause.params, searchParam, searchParam, searchParam, searchParam, searchParam);
+        todayParams.push(searchParam, ...apptPhoneClause.params, searchParam, searchParam, searchParam, searchParam, searchParam, searchParam, searchParam, searchParam);
       }
       const todayScope = appointmentReadScope(req.user, 'a');
       todayWhere += ` AND ${todayScope.sql}`;
@@ -1449,7 +1464,7 @@ app.get('/api/admin/appointments', authenticateToken, async (req, res) => {
 
       const offset = (page - 1) * pageSize;
       const dataSql = `
-        SELECT a.*, (SELECT COALESCE(NULLIF(d.nickname, ''), NULLIF(pa.login_name, ''), d.invite_code) FROM distributors d LEFT JOIN promoter_accounts pa ON pa.distributor_id=d.id WHERE d.id=a.referral_promoter_id) AS referral_promoter_name, p.patient_no, p.name as patient_name, p.phone as patient_phone, p.gender as patient_gender, p.age as patient_age
+        SELECT a.*, ${APPOINTMENT_REFERRAL_DOCTOR_NAME_SQL} AS referral_doctor_name, ${APPOINTMENT_REFERRAL_PROMOTER_NAME_SQL} AS referral_promoter_name, p.patient_no, p.name as patient_name, p.phone as patient_phone, p.gender as patient_gender, p.age as patient_age
         FROM appointments a
         JOIN patients p ON a.patient_id = p.id
         WHERE 1=1 ${listWhere}
@@ -1474,7 +1489,7 @@ app.get('/api/admin/appointments', authenticateToken, async (req, res) => {
       });
     } else {
       const dataSql = `
-        SELECT a.*, (SELECT COALESCE(NULLIF(d.nickname, ''), NULLIF(pa.login_name, ''), d.invite_code) FROM distributors d LEFT JOIN promoter_accounts pa ON pa.distributor_id=d.id WHERE d.id=a.referral_promoter_id) AS referral_promoter_name, p.patient_no, p.name as patient_name, p.phone as patient_phone, p.gender as patient_gender, p.age as patient_age
+        SELECT a.*, ${APPOINTMENT_REFERRAL_DOCTOR_NAME_SQL} AS referral_doctor_name, ${APPOINTMENT_REFERRAL_PROMOTER_NAME_SQL} AS referral_promoter_name, p.patient_no, p.name as patient_name, p.phone as patient_phone, p.gender as patient_gender, p.age as patient_age
         FROM appointments a
         JOIN patients p ON a.patient_id = p.id
         WHERE 1=1 ${listWhere}
@@ -1607,7 +1622,8 @@ app.get('/api/admin/appointments/:id', authenticateToken, async (req, res) => {
       SELECT a.*,
              doc.name AS doctor_name,
              st.name AS store_name,
-             (SELECT COALESCE(NULLIF(d.nickname, ''), NULLIF(pa.login_name, ''), d.invite_code) FROM distributors d LEFT JOIN promoter_accounts pa ON pa.distributor_id=d.id WHERE d.id=a.referral_promoter_id) AS referral_promoter_name,
+             ${APPOINTMENT_REFERRAL_DOCTOR_NAME_SQL} AS referral_doctor_name,
+             ${APPOINTMENT_REFERRAL_PROMOTER_NAME_SQL} AS referral_promoter_name,
              p.patient_no, p.name as patient_name, p.phone as patient_phone, p.gender as patient_gender, p.age as patient_age, p.user_id as patient_user_id,
              p.medical_history as patient_medical_history, p.allergy_history as patient_allergy_history,
              COALESCE(ml.code, 'normal') AS member_level
@@ -2593,6 +2609,10 @@ app.put('/api/admin/patients/:id', authenticateToken, async (req, res) => {
     const memberLevel = levelMap[level] || patient.member_level || 'normal';
 
     await transaction(async (conn) => {
+      const prevMedical = String(patient.medical_history || '').trim();
+      const nextMedical = String(medical_history || '').trim();
+      const prevAllergy = String(patient.allergy_history || '').trim();
+      const nextAllergy = String(allergy_history || '').trim();
       await conn.execute(
         `UPDATE patients
          SET name = ?, gender = ?, age = ?, phone = ?, source = ?, medical_history = ?, allergy_history = ?, updated_at = CURRENT_TIMESTAMP
@@ -2603,11 +2623,21 @@ app.put('/api/admin/patients/:id', authenticateToken, async (req, res) => {
           age !== undefined && age !== null && age !== '' ? Number(age) : null,
           cleanPhone,
           mapPatientSource(source),
-          medical_history || null,
-          allergy_history || null,
+          nextMedical || null,
+          nextAllergy || null,
           id
         ]
       );
+      if (prevMedical !== nextMedical || prevAllergy !== nextAllergy) {
+        const [[op]] = await conn.execute('SELECT name, username FROM admin_users WHERE id = ? LIMIT 1', [req.user.id]);
+        const operatorName = String(op?.name || op?.username || req.user.name || req.user.username || '管理员').trim();
+        await conn.execute(
+          `INSERT INTO patient_medical_history_logs
+             (patient_id, prev_medical_history, new_medical_history, prev_allergy_history, new_allergy_history, operator_id, operator_name, remark)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, prevMedical, nextMedical, prevAllergy, nextAllergy, req.user.id || null, operatorName, '通过编辑患者资料更新']
+        );
+      }
       await conn.execute(
         `UPDATE users SET nickname = ?, phone = ?, gender = ? WHERE id = ?`,
         [String(name).trim(), cleanPhone, genderVal, patient.user_id]
@@ -2620,6 +2650,80 @@ app.put('/api/admin/patients/:id', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('Failed to update patient:', error);
     res.status(500).json({ code: 500, message: '保存患者信息失败' });
+  }
+});
+
+app.get('/api/admin/patients/:id/medical-history-logs', authenticateToken, async (req, res) => {
+  const { id } = req.params;
+  if (!await verifyPatientAccess(id, req.user)) {
+    return res.status(403).json({ code: 403, message: '您无权查看该患者的病史修改记录' });
+  }
+  try {
+    const logs = await query(
+      `SELECT id, patient_id, prev_medical_history, new_medical_history, prev_allergy_history, new_allergy_history,
+              operator_id, operator_name, remark, created_at
+       FROM patient_medical_history_logs
+       WHERE patient_id = ?
+       ORDER BY created_at DESC, id DESC
+       LIMIT 100`,
+      [id]
+    );
+    res.json({ code: 200, data: logs });
+  } catch (error) {
+    console.error('Failed to load patient medical history logs:', error);
+    res.status(500).json({ code: 500, message: '获取病史修改记录失败' });
+  }
+});
+
+app.put('/api/admin/patients/:id/medical-history', authenticateToken, async (req, res) => {
+  const { id } = req.params;
+  if (!await verifyPatientAccess(id, req.user)) {
+    return res.status(403).json({ code: 403, message: '您无权修改该患者的病史档案' });
+  }
+  const nextMedical = String(req.body?.medical_history ?? '').trim();
+  const nextAllergy = String(req.body?.allergy_history ?? '').trim();
+  const remark = String(req.body?.remark ?? '').trim().slice(0, 255);
+
+  try {
+    const outcome = await transaction(async (conn) => {
+      const [[patient]] = await conn.execute(
+        'SELECT id, medical_history, allergy_history FROM patients WHERE id = ? FOR UPDATE',
+        [id]
+      );
+      if (!patient) throw businessError('患者不存在', 404);
+      const prevMedical = String(patient.medical_history || '').trim();
+      const prevAllergy = String(patient.allergy_history || '').trim();
+      if (prevMedical === nextMedical && prevAllergy === nextAllergy) {
+        return { changed: false };
+      }
+      await conn.execute(
+        `UPDATE patients
+         SET medical_history = ?, allergy_history = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [nextMedical || null, nextAllergy || null, id]
+      );
+      const [[op]] = await conn.execute('SELECT name, username FROM admin_users WHERE id = ? LIMIT 1', [req.user.id]);
+      const operatorName = String(op?.name || op?.username || req.user.name || req.user.username || '管理员').trim();
+      await conn.execute(
+        `INSERT INTO patient_medical_history_logs
+           (patient_id, prev_medical_history, new_medical_history, prev_allergy_history, new_allergy_history, operator_id, operator_name, remark)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, prevMedical, nextMedical, prevAllergy, nextAllergy, req.user.id || null, operatorName, remark]
+      );
+      return { changed: true };
+    });
+
+    if (outcome.changed) {
+      await logAdminAction(req.user.id, 'update_patient_medical_history', 'patient', id, {
+        has_medical_history: !!nextMedical,
+        has_allergy_history: !!nextAllergy,
+        remark
+      });
+    }
+    res.json({ code: 200, message: outcome.changed ? '病史档案已更新' : '内容未发生变化' });
+  } catch (error) {
+    console.error('Failed to update patient medical history:', error);
+    res.status(error.statusCode || 500).json({ code: error.statusCode || 500, message: error.message || '保存病史档案失败' });
   }
 });
 
@@ -3025,10 +3129,25 @@ app.post('/api/admin/patients/:id/medical-records', authenticateToken, async (re
       const newRecordId = mrResult.insertId;
 
       // Update patient's medical history and allergy history
+      const [[prevPatientRow]] = await conn.execute('SELECT medical_history, allergy_history FROM patients WHERE id = ? FOR UPDATE', [id]);
+      const prevMedical = String(prevPatientRow?.medical_history || '').trim();
+      const nextMedical = String(medical_history || '').trim();
+      const prevAllergy = String(prevPatientRow?.allergy_history || '').trim();
+      const nextAllergy = String(allergy_history || '').trim();
       await conn.execute(
         `UPDATE patients SET medical_history = ?, allergy_history = ? WHERE id = ?`,
-        [medical_history || null, allergy_history || null, id]
+        [nextMedical || null, nextAllergy || null, id]
       );
+      if (prevMedical !== nextMedical || prevAllergy !== nextAllergy) {
+        const [[op]] = await conn.execute('SELECT name, username FROM admin_users WHERE id = ? LIMIT 1', [req.user.id]);
+        const operatorName = String(op?.name || op?.username || req.user.name || req.user.username || '管理员').trim();
+        await conn.execute(
+          `INSERT INTO patient_medical_history_logs
+             (patient_id, prev_medical_history, new_medical_history, prev_allergy_history, new_allergy_history, operator_id, operator_name, remark)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, prevMedical, nextMedical, prevAllergy, nextAllergy, req.user.id || null, operatorName, '通过门诊诊疗录入更新']
+        );
+      }
 
       // 2. If appointment_id is supplied, mark appointment as completed
       if (appointment_id) {
@@ -3092,7 +3211,7 @@ const getConsultationAppointment = async (id, user, medicalRecord, actionText) =
   return appt;
 };
 
-const saveAppointmentMedicalRecord = async (conn, appt, medicalRecord, notifyUpdate = true) => {
+const saveAppointmentMedicalRecord = async (conn, appt, medicalRecord, notifyUpdate = true, user = null) => {
   const visitDate = medicalRecord.visit_date || formatShanghaiDate();
   const doctorId = medicalRecord.doctor_id || appt.doctor_id;
   const storeId = medicalRecord.store_id || appt.store_id;
@@ -3137,10 +3256,25 @@ const saveAppointmentMedicalRecord = async (conn, appt, medicalRecord, notifyUpd
     medicalRecordId = mrResult.insertId;
   }
 
+  const [[prevPatientRow]] = await conn.execute('SELECT medical_history, allergy_history FROM patients WHERE id = ? FOR UPDATE', [appt.patient_id]);
+  const prevMedical = String(prevPatientRow?.medical_history || '').trim();
+  const prevAllergy = String(prevPatientRow?.allergy_history || '').trim();
+  const nextMedical = medicalRecord.medical_history ? String(medicalRecord.medical_history).trim() : prevMedical;
+  const nextAllergy = medicalRecord.allergy_history ? String(medicalRecord.allergy_history).trim() : prevAllergy;
   await conn.execute(
     `UPDATE patients SET medical_history = COALESCE(?, medical_history), allergy_history = COALESCE(?, allergy_history) WHERE id = ?`,
     [medicalRecord.medical_history || null, medicalRecord.allergy_history || null, appt.patient_id]
   );
+  if (prevMedical !== nextMedical || prevAllergy !== nextAllergy) {
+    const [[op]] = await conn.execute('SELECT name, username FROM admin_users WHERE id = ? LIMIT 1', [user?.id || 0]);
+    const operatorName = String(op?.name || op?.username || user?.name || user?.username || '医生').trim();
+    await conn.execute(
+      `INSERT INTO patient_medical_history_logs
+         (patient_id, prev_medical_history, new_medical_history, prev_allergy_history, new_allergy_history, operator_id, operator_name, remark)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [appt.patient_id, prevMedical, nextMedical, prevAllergy, nextAllergy, user?.id || null, operatorName, '通过接诊工作台诊疗录入更新']
+    );
+  }
 
   if (notifyUpdate) await notifyBusiness(conn, 'medical', medicalRecordId, 'updated');
   return {
@@ -3163,7 +3297,7 @@ app.post('/api/admin/appointments/:id/save-consultation', authenticateToken, asy
     const result = await transaction(async (conn) => {
       const { current } = await lockAppointmentChange(conn, appt);
       await assertConsultationAllowed(conn, current, medical_record, true);
-      return saveAppointmentMedicalRecord(conn, current, medical_record);
+      return saveAppointmentMedicalRecord(conn, current, medical_record, true, req.user);
     });
 
     await logAdminAction(req.user.id, 'save_consultation', 'appointment', id, result);
@@ -3192,7 +3326,7 @@ app.post('/api/admin/appointments/:id/complete-consultation', authenticateToken,
       if (treatment || adjustment) {
         await conn.execute('SELECT id FROM patients WHERE id = ? FOR UPDATE', [current.patient_id]);
       }
-      const { medicalRecordId, visitDate, doctorId } = await saveAppointmentMedicalRecord(conn, appt, medical_record, false);
+      const { medicalRecordId, visitDate, doctorId } = await saveAppointmentMedicalRecord(conn, appt, medical_record, false, req.user);
 
       let treatmentId = treatment && treatment.treatment_id ? treatment.treatment_id : null;
       if (treatmentId && !treatment.create) {
@@ -3475,7 +3609,7 @@ app.post('/api/admin/patients/:id/treatment', authenticateToken, async (req, res
       const [[deviceProduct]] = await conn.execute(
         `SELECT id, name, image_url, price, description
          FROM products
-         WHERE id = ? AND category = 'device' AND status = 'on'
+         WHERE id = ? AND category = 'device' AND status IN ('on', 'admin_only') AND deleted_at IS NULL
          LIMIT 1`,
         [device_product_id]
       );
@@ -5856,7 +5990,7 @@ app.post('/api/admin/products', authenticateToken, async (req, res) => {
         level1Rate,
         level1Rate,
         level2Rate,
-        status === 'on' ? 'on' : 'off',
+        ['on', 'admin_only', 'off'].includes(status) ? status : 'off',
         original_price ? Number(original_price) : null,
         galleryUrlsVal,
         req.body.backend_referral_enabled?1:0, Number(req.body.backend_rate_x||0), Number(req.body.backend_rate_y||0)
@@ -7835,7 +7969,7 @@ app.post('/api/admin/orders', authenticateToken, async (req, res) => {
       const validated = items.map(item => {
         const product = productMap.get(Number(item.product_id || item.productId));
         const quantity = Number(item.quantity);
-        if (!product || product.status !== 'on') fail('商品不存在或已下架');
+        if (!product || !['on', 'admin_only'].includes(product.status)) fail('商品不存在或已下架');
         if (typeof item.quantity === 'boolean' || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > 99) fail('商品数量不正确');
         const price = item.price == null ? Number(product.price) : Number(item.price);
         if (item.price === '' || typeof item.price === 'boolean' || !Number.isSafeInteger(price) || price < 0) fail('商品单价必须为非负整数分');

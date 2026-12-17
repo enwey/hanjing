@@ -18,7 +18,7 @@
       </view>
     </picker>
     <view class="guide-card data-v-70350287">
-      <text class="guide-emoji data-v-70350287">💤</text>
+      <image class="guide-icon data-v-70350287" src="/static/icons/moon.svg" mode="aspectFit" style="width: 56rpx; height: 56rpx; margin-bottom: 12rpx;" />
       <text class="guide-title data-v-70350287">鼾声录音筛查</text>
       <text class="guide-desc data-v-70350287">录音在手机上分析，原始录音不上传</text>
     </view>

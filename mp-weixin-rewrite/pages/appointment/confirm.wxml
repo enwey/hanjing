@@ -32,7 +32,7 @@
       <view class="info-row" bindtap="goSelectMember">
         <image class="row-icon" src="/static/icons/profile_gray.svg" />
         <text class="info-label">就诊人</text>
-        <text class="info-value" style="color: #3B6BF5;">{{memberOptions.length ? selectedMemberName : '请选择就诊人'}} ›</text>
+        <text class="info-value" style="color: #3B6BF5;">{{memberIndex >= 0 && selectedMemberName ? selectedMemberName : '请选择就诊人'}} ›</text>
       </view>
 
       <view wx:if="{{requireDeposit}}" class="info-row">
@@ -68,7 +68,7 @@
 
     <view class="visit-notice-card" wx:if="{{draft}}">
       <view class="visit-notice-header">
-        <text class="visit-notice-header-icon">⚠</text>
+        <image class="visit-notice-header-icon" src="/static/icons/warning.svg" mode="aspectFit" style="width: 32rpx; height: 32rpx; margin-right: 8rpx;" />
         <text class="visit-notice-title">就诊须知</text>
       </view>
       <view class="visit-notice-item">

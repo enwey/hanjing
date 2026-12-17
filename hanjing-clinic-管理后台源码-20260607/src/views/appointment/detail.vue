@@ -79,6 +79,7 @@ const appointment = ref<any>({
   fee: '0.00',
   feeStatus: 'paid',
   source: '',
+  referralDoctor: '',
   referralPromoter: '',
   referralCode: '',
   symptom: '',
@@ -212,6 +213,7 @@ const fetchAppointmentDetail = async () => {
         fee: appt.consult_fee !== null && appt.consult_fee !== undefined ? (appt.consult_fee / 100).toFixed(2) : '0.00',
         feeStatus: appt.status === 'pending_payment' ? 'unpaid' : 'paid',
         source: appt.source === 'mini_app' ? '小程序' : appt.source === 'telephone' ? '电话' : '到店',
+        referralDoctor: appt.referral_doctor_name || '',
         referralPromoter: appt.referral_promoter_name || '',
         referralCode: appt.referral_code || '',
         symptom: appt.symptom_desc || '',
@@ -988,8 +990,12 @@ function handleViewProfile() {
             </div>
           </div>
           <div class="info-item">
-            <div class="info-label">推广员</div>
-            <div class="info-value">{{ appointment.referralPromoter || '无推广员' }}</div>
+            <div class="info-label">推广医生</div>
+            <div class="info-value">{{ appointment.referralDoctor || '无' }}</div>
+          </div>
+          <div class="info-item">
+            <div class="info-label">推广人员</div>
+            <div class="info-value">{{ appointment.referralPromoter || '无' }}</div>
           </div>
           <div class="info-item">
             <div class="info-label">挂号费</div>

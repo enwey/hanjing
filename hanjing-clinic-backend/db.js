@@ -706,7 +706,8 @@ export const initDB = async () => {
     ['checkin_mode', 'VARCHAR(20) DEFAULT NULL'],
     ['checkin_at', 'DATETIME DEFAULT NULL'],
     ['consultation_started_at', 'DATETIME DEFAULT NULL'],
-    ['consultation_completed_at', 'DATETIME DEFAULT NULL']
+    ['consultation_completed_at', 'DATETIME DEFAULT NULL'],
+    ['referral_user_id', 'BIGINT UNSIGNED DEFAULT NULL']
   ]) {
     try { await query(`ALTER TABLE appointments ADD COLUMN ${column} ${definition}`); }
     catch (error) { if (error.code !== 'ER_DUP_FIELDNAME') throw error; }
@@ -1938,6 +1939,23 @@ export const initDB = async () => {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE,
       FOREIGN KEY (follower_id) REFERENCES admin_users(id) ON DELETE RESTRICT
+    );
+  `);
+
+  await query(`
+    CREATE TABLE IF NOT EXISTS patient_medical_history_logs (
+      id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+      patient_id BIGINT UNSIGNED NOT NULL,
+      prev_medical_history TEXT,
+      new_medical_history TEXT,
+      prev_allergy_history TEXT,
+      new_allergy_history TEXT,
+      operator_id BIGINT UNSIGNED DEFAULT NULL,
+      operator_name VARCHAR(100) DEFAULT '',
+      remark VARCHAR(255) DEFAULT '',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_pmhl_patient_created (patient_id, created_at),
+      FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
     );
   `);
 

@@ -35,6 +35,8 @@ const filteredProducts = computed(() => {
 
   if (activeStatusTab.value === 'on') {
     list = list.filter(product => product.status === 'on')
+  } else if (activeStatusTab.value === 'admin_only') {
+    list = list.filter(product => product.status === 'admin_only')
   } else if (activeStatusTab.value === 'off') {
     list = list.filter(product => product.status === 'off')
   } else if (activeStatusTab.value === 'distribution') {
@@ -66,15 +68,15 @@ const operationColumnWidth = computed(() => {
 
   let maxButtons = 1
   for (const row of paginatedProducts.value) {
-    if (row.status === 'on' || row.status === 'off' || row.isDistribution) {
+    if (row.status === 'on' || row.status === 'admin_only' || row.status === 'off' || row.isDistribution) {
       maxButtons = Math.max(maxButtons, 4)
     }
   }
 
-  if (maxButtons === 4) return '320px'
-  if (maxButtons === 3) return '240px'
-  if (maxButtons === 2) return '160px'
-  return '80px'
+  if (maxButtons === 4) return '252px'
+  if (maxButtons === 3) return '192px'
+  if (maxButtons === 2) return '132px'
+  return '76px'
 })
 
 watch(operationColumnWidth, () => {
@@ -134,7 +136,7 @@ async function handleToggle(productId: string) {
   if (index === -1) return
 
   const product = products.value[index]
-  const nextStatus = product.status === 'on' ? 'off' : 'on'
+  const nextStatus = product.status === 'off' ? 'on' : 'off'
 
   try {
     await request.put(`/api/admin/products/${productId}`, { status: nextStatus })
@@ -221,6 +223,13 @@ onMounted(fetchProducts)
           </div>
           <div
             class="filter-tab"
+            :class="{ active: activeStatusTab === 'admin_only' }"
+            @click="activeStatusTab = 'admin_only'"
+          >
+            仅后台开单
+          </div>
+          <div
+            class="filter-tab"
             :class="{ active: activeStatusTab === 'distribution' }"
             @click="activeStatusTab = 'distribution'"
           >
@@ -267,7 +276,7 @@ onMounted(fetchProducts)
                   </div>
                   <div class="product-info">
                     <div
-                      :style="{ fontWeight: '600', color: product.status === 'on' ? '#1F2937' : '#9CA3AF' }"
+                      :style="{ fontWeight: '600', color: product.status !== 'off' ? '#1F2937' : '#9CA3AF' }"
                       style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
                     >
                       {{ product.name }}
@@ -278,10 +287,10 @@ onMounted(fetchProducts)
                   </div>
                 </div>
               </td>
-              <td :style="{ fontWeight: '700', color: product.status === 'on' ? '#1F2937' : '#9CA3AF' }">
+              <td :style="{ fontWeight: '700', color: product.status !== 'off' ? '#1F2937' : '#9CA3AF' }">
                 ¥{{ product.price.toLocaleString() }}
               </td>
-              <td :style="{ color: product.status === 'on' ? '#1F2937' : '#9CA3AF', fontWeight: '600' }">
+              <td :style="{ color: product.status !== 'off' ? '#1F2937' : '#9CA3AF', fontWeight: '600' }">
                 {{ product.stock }}
               </td>
               <td :style="{ color: product.isDistribution ? '#F5A623' : '#9CA3AF', fontWeight: '600' }">
@@ -290,11 +299,12 @@ onMounted(fetchProducts)
                 </span>
                 <span v-else>—</span>
               </td>
-              <td :style="{ fontWeight: '600', color: product.status === 'on' ? '#1F2937' : '#9CA3AF' }">
+              <td :style="{ fontWeight: '600', color: product.status !== 'off' ? '#1F2937' : '#9CA3AF' }">
                 {{ product.sales }}
               </td>
               <td>
                 <span v-if="product.status === 'on'" class="status-tag green">已上架</span>
+                <span v-else-if="product.status === 'admin_only'" class="status-tag blue">仅后台开单</span>
                 <span v-else class="status-tag gray">已下架</span>
               </td>
               <td>
@@ -304,7 +314,7 @@ onMounted(fetchProducts)
               <td class="action-col" :style="{ width: operationColumnWidth, minWidth: operationColumnWidth }">
                 <div class="actions">
                   <button v-permission="'product:edit'" class="btn btn-xs btn-outline" @click="handleEdit(product.id)">编辑</button>
-                  <button v-permission="'product:status'" v-if="product.status === 'on'" class="btn btn-xs btn-danger" @click="handleToggle(product.id)">下架</button>
+                  <button v-permission="'product:status'" v-if="product.status !== 'off'" class="btn btn-xs btn-danger" @click="handleToggle(product.id)">下架</button>
                   <button v-permission="'product:status'" v-else class="btn btn-xs btn-success" @click="handleToggle(product.id)">上架</button>
                   <button v-permission="'product:promotion'" v-if="product.isDistribution" class="btn btn-xs btn-warning" @click="handleToggleDistribution(product.id)">取消推广</button>
                   <button v-permission="'product:promotion'" v-else class="btn btn-xs btn-outline" @click="handleToggleDistribution(product.id)">设为推广</button>

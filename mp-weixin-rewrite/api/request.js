@@ -194,6 +194,7 @@ function getSessionSnapshot() {
   return {
     token: normalizeAccessToken(wx.getStorageSync('access_token')),
     revision: store && typeof store.getRevision === 'function' ? store.getRevision() : 0,
+    generation: store && typeof store.getLoginGeneration === 'function' ? store.getLoginGeneration() : 0,
   };
 }
 
@@ -319,6 +320,11 @@ function request(options) {
         if (response.statusCode === 401 && options.url !== '/auth/wx-login' && options.url !== '/auth/password-login') {
           // A response belongs to the session that issued the request, not a later login.
           if (!isCurrentSession(snapshot)) {
+            const current = getSessionSnapshot();
+            if (current.token && current.token !== snapshot.token && current.generation === snapshot.generation) {
+              retryRequestWithToken(options, { token: current.token, snapshot: current }, resolve, reject);
+              return;
+            }
             reject(createRequestError('登录状态已变更，请重新发起请求', 401));
             return;
           }

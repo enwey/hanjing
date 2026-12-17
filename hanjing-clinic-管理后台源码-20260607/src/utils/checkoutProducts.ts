@@ -74,7 +74,7 @@ export async function fetchCheckoutProducts(request: any): Promise<CheckoutProdu
   }
 
   return (res.data || [])
-    .filter((product: any) => product.status === 'on')
+    .filter((product: any) => product.status === 'on' || product.status === 'admin_only')
     .map((product: any) => ({
       id: String(product.id),
       name: product.name,
