@@ -11,6 +11,6 @@ export function validateProduct(input) {
   const extra=[input.backend_rate_x ?? 0,input.backend_rate_y ?? 0];
   if(extra.some(v=>v===''||!['number','string'].includes(typeof v)||!Number.isFinite(Number(v))||Number(v)<0||Number(v)>100||Math.abs(Number(v)*100-Math.round(Number(v)*100))>1e-8))return '后台推荐佣金比例需为0-100且最多两位小数';
   if(input.backend_referral_enabled!==undefined && ![0,1,false,true].includes(input.backend_referral_enabled))return '后台推荐开关无效';
-  if(Number(input.backend_referral_enabled)===1 && Number(extra[1])+rates.reduce((s,v)=>s+Number(v),0)>100)return '已有上级推荐佣金与两级佣金合计不能超过100%';
+  if(Number(input.backend_referral_enabled)===1 && Math.max(Number(extra[0]),Number(extra[1]))+rates.reduce((s,v)=>s+Number(v),0)>100)return '后台推荐佣金与两级分销佣金合计不能超过100%';
   return '';
 }

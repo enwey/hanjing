@@ -32,6 +32,7 @@ Page({
     teamCount: 0,
     level2Count: 0,
     totalSalesLabel: '0.00',
+    superior: null,
     members: [],
   },
 
@@ -81,12 +82,27 @@ Page({
         ? Number(info.totalSales || 0)
         : members.reduce((sum, item) => sum + Number(item.totalSalesAmount || 0), 0);
 
+      const rawSuperior = (membersResponse && membersResponse.data && membersResponse.data.superior) || null;
+      const superior = rawSuperior
+        ? {
+            id: String(rawSuperior.id || 'superior'),
+            nickname: rawSuperior.nickname || '推荐人',
+            avatar: normalizeImageUrl(rawSuperior.avatar || rawSuperior.avatarUrl || rawSuperior.avatar_url),
+            avatarLoaded: false,
+            roleLabel: rawSuperior.roleLabel || '我的上级',
+            levelLabel: LEVEL_LABEL_MAP[rawSuperior.level] || '',
+            levelClass: rawSuperior.level || '',
+            joinedAtText: rawSuperior.joinedAt ? formatChinaDate(rawSuperior.joinedAt) : '',
+          }
+        : null;
+
       this.setData({
         hasLoaded: true,
         loading: false,
         teamCount: Number(info.teamCount || 0),
         level2Count: Number(info.teamLevel2Count || 0),
         totalSalesLabel: formatSalesAmountLabel(totalSalesAmount),
+        superior,
         members,
       });
     } catch (error) {
@@ -111,6 +127,16 @@ Page({
       item.id === memberId ? Object.assign({}, item, { avatarLoaded: true }) : item
     );
     this.setData({ members });
+  },
+
+  handleSuperiorAvatarLoad() {
+    if (!this.data.superior) return;
+    this.setData({ 'superior.avatarLoaded': true });
+  },
+
+  handleSuperiorAvatarError() {
+    if (!this.data.superior) return;
+    this.setData({ 'superior.avatarLoaded': false, 'superior.avatar': '' });
   },
 
   handleAvatarError(event) {

@@ -83,6 +83,9 @@ interface QueueItem {
   age?: number;
   type?: string;
   source?: string;
+  cashierOrderId?: number | null;
+  cashierOrderNo?: string;
+  cashierOrderStatus?: string;
   consultFee?: number;
   depositAmount?: number;
   originalIndex?: number;
@@ -187,7 +190,10 @@ const fetchAppointments = async (isSilent = false) => {
       consultFee: item.consult_fee || 0,
       depositAmount: item.deposit_amount || 0,
       originalIndex: index,
-      postponeCount: item.postpone_count || 0
+      postponeCount: item.postpone_count || 0,
+      cashierOrderId: item.cashier_order_id || null,
+      cashierOrderNo: item.cashier_order_no || '',
+      cashierOrderStatus: item.cashier_order_status || ''
     }))
 
     // For each appointment, fetch its pre-exam vitals if confirmed, checked_in or completed
@@ -1055,8 +1061,8 @@ async function submitCreateAppt() {
               <t-button v-permission="'medical_record:view'" size="extra-small" theme="primary" variant="outline" @click="goToEmr(currentPatient)">
                 开始看诊
               </t-button>
-              <t-button v-permission="'order:add'" size="extra-small" theme="warning" variant="outline" v-if="(['order:add', 'order:view'].every(hasPermission))" @click="openCheckoutDialog(currentPatient)">
-                额外收费
+              <t-button v-permission="'order:add'" size="extra-small" theme="warning" variant="outline" v-if="(['order:add', 'order:view'].every(hasPermission))" :disabled="Boolean(currentPatient.cashierOrderId)" @click="openCheckoutDialog(currentPatient)">
+                {{ currentPatient.cashierOrderId ? (currentPatient.cashierOrderStatus === 'pending' ? '已有待支付订单' : '已开单') : '额外收费' }}
               </t-button>
               <t-button v-permission="'queue:call'" size="extra-small" theme="default" variant="outline" @click="callPatient(currentPatient.patientName, currentPatient.doctorName)">
                 叫号

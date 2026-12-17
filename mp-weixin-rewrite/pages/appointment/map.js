@@ -33,9 +33,9 @@ Page({
                 latitude,
                 longitude,
                 name,
-                width: 32,
-                height: 32,
-                iconPath: '/static/icons/map-pin.svg',
+                width: 38,
+                height: 44,
+                iconPath: '/static/icons/map-pin-active.svg',
               },
             ]
           : [],

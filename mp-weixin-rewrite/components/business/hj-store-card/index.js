@@ -1,4 +1,5 @@
 const { getStoreCoverUrl } = require('../../../common/utils/image-url');
+const navigation = require('../../../common/utils/navigation');
 
 Component({
   properties: {
@@ -30,6 +31,27 @@ Component({
     },
     handleTap() {
       this.triggerEvent('click', this.data.store);
+    },
+    handleAddressTap() {
+      const store = this.data.store || {};
+      const latitude = Number(store.latitude);
+      const longitude = Number(store.longitude);
+      if (!latitude || !longitude) {
+        wx.showToast({ title: '未配置位置信息', icon: 'none' });
+        return;
+      }
+      navigation.openPage(
+        '/pages/appointment/map?latitude=' +
+          encodeURIComponent(latitude) +
+          '&longitude=' +
+          encodeURIComponent(longitude) +
+          '&name=' +
+          encodeURIComponent(store.name || '') +
+          '&address=' +
+          encodeURIComponent(store.address || '') +
+          '&coverUrl=' +
+          encodeURIComponent(store.coverUrl || '')
+      );
     },
   },
 });

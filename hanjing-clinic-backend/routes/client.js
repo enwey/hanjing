@@ -852,9 +852,10 @@ async function mergeUserAccountIntoExistingUser(sourceUserId, targetUserId, { op
        SET openid = ?,
            phone = COALESCE(phone, ?),
            avatar_url = COALESCE(NULLIF(avatar_url, ''), ?),
-           self_patient_id = COALESCE(self_patient_id, ?)
+           self_patient_id = COALESCE(self_patient_id, ?),
+           bound_promoter_id = COALESCE(bound_promoter_id, ?)
        WHERE id = ?`,
-      [nextTargetOpenid, phoneEnc, sourceUser.avatar_url || sourceSelf?.avatar_url || targetSelf?.avatar_url || null, targetSelf?.id || sourceSelf?.id || null, targetUserId]
+      [nextTargetOpenid, phoneEnc, sourceUser.avatar_url || sourceSelf?.avatar_url || targetSelf?.avatar_url || null, targetSelf?.id || sourceSelf?.id || null, sourceUser.bound_promoter_id || null, targetUserId]
     );
     await conn.execute(`DELETE FROM users WHERE id = ?`, [sourceUserId]);
 
@@ -5092,8 +5093,10 @@ app.post('/api/v1/appointments', authenticateWxToken, async (req, res) => {
       );
       const newId = insertResult[0]?.insertId || insertResult.insertId;
       const referralCode = req.body.referralCode || req.body.referral_code;
-      await attachAppointmentReferral(conn, newId, referralCode);
-      await attachBoundBackendReferral(conn, newId, req.user.id);
+      const hasBoundBackend = await attachBoundBackendReferral(conn, newId, req.user.id);
+      if (!hasBoundBackend) {
+        await attachAppointmentReferral(conn, newId, referralCode);
+      }
       await conn.execute(`UPDATE doctor_schedules SET booked_slots = booked_slots + 1 WHERE id = ?`, [schedule.id]);
       await notifyBusiness(conn, 'appointment', newId, 'created');
       return { id: newId };
@@ -7756,10 +7759,15 @@ app.post('/api/v1/distribution/bind', authenticateWxToken, async (req, res) => {
       if (String(parentUserId) === String(childUserId)) return { status: 'ignored_self', activatedUserId: null };
 
       // Lock the child even when it has no relationship row yet.
-      const childUser = await readOne('SELECT id, nickname FROM users WHERE id = ? FOR UPDATE', [childUserId]);
+      const childUser = await readOne('SELECT id, nickname, bound_promoter_id FROM users WHERE id = ? FOR UPDATE', [childUserId]);
       const existing = await readOne(
         'SELECT id FROM distribution_relationships WHERE child_user_id = ? LIMIT 1', [childUserId]);
-      if (existing) return { status: 'already_bound', activatedUserId: null };
+      let hasActiveBoundBackend = false;
+      if (childUser?.bound_promoter_id) {
+        const activeBound = await readOne("SELECT id FROM distributors WHERE id = ? AND source_type = 'backend' AND status = 'active' LIMIT 1", [childUser.bound_promoter_id]);
+        hasActiveBoundBackend = Boolean(activeBound);
+      }
+      if (existing || hasActiveBoundBackend) return { status: 'already_bound', activatedUserId: null };
 
       const visited = new Set([String(childUserId)]);
       let ancestor = parentUserId;
@@ -7901,9 +7909,61 @@ app.get('/api/v1/distribution/invite-info', authenticateWxToken, async (req, res
 app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
   try {
     const parentUserId = req.user.id;
+    let superior = null;
+    const relParent = await get(
+      `SELECT r.parent_user_id, r.parent_distributor_id, r.created_at,
+              pu.nickname AS parent_nickname, pu.avatar_url AS parent_avatar,
+              pd.nickname AS dist_nickname, pd.level AS dist_level, pd.status AS dist_status
+       FROM distribution_relationships r
+       LEFT JOIN users pu ON pu.id = r.parent_user_id
+       LEFT JOIN distributors pd ON pd.user_id = r.parent_user_id OR pd.id = r.parent_distributor_id
+       WHERE r.child_user_id = ? AND r.level = 1
+       LIMIT 1`,
+      [parentUserId]
+    );
+    if (relParent && relParent.parent_user_id) {
+      superior = {
+        id: String(relParent.parent_user_id),
+        nickname: relParent.dist_nickname || relParent.parent_nickname || '推荐人',
+        avatar: publicAvatar(relParent.parent_avatar),
+        level: relParent.dist_level || 'member',
+        roleLabel: '我的上级',
+        joinedAt: formatDate(relParent.created_at)
+      };
+    } else {
+      const boundDoc = await get(
+        `SELECT bd.id, bd.nickname, bd.level, pa.login_name
+         FROM users u
+         JOIN distributors bd ON bd.id = u.bound_promoter_id
+         LEFT JOIN promoter_accounts pa ON pa.distributor_id = bd.id
+         WHERE u.id = ? AND bd.source_type = 'backend' AND bd.status = 'active'
+         LIMIT 1`,
+        [parentUserId]
+      );
+      if (boundDoc) {
+        superior = {
+          id: `doctor_${boundDoc.id}`,
+          nickname: boundDoc.nickname || boundDoc.login_name || '推广医生',
+          avatar: '',
+          level: boundDoc.level || 'member',
+          roleLabel: '推广医生',
+          joinedAt: ''
+        };
+      } else if (relParent && relParent.parent_distributor_id && relParent.dist_status === 'active') {
+        superior = {
+          id: `dist_${relParent.parent_distributor_id}`,
+          nickname: relParent.dist_nickname || '推荐人',
+          avatar: '',
+          level: relParent.dist_level || 'member',
+          roleLabel: '我的上级',
+          joinedAt: formatDate(relParent.created_at)
+        };
+      }
+    }
+
     const currentDistributor = await get(`SELECT id FROM distributors WHERE user_id = ?`, [parentUserId]);
     if (!currentDistributor) {
-      return res.json({ code: 0, message: 'success', data: { list: [], total: 0 } });
+      return res.json({ code: 0, message: 'success', data: { list: [], total: 0, superior } });
     }
     const relationships = await query(
       `SELECT r.child_user_id, r.level as relation_level, u.nickname, u.avatar_url, u.created_at as joined_at, d.level, d.id as distributor_id
@@ -8006,7 +8066,8 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
       message: 'success',
       data: {
         list,
-        total: list.length
+        total: list.length,
+        superior
       }
     });
   } catch (error) {

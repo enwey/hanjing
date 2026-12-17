@@ -136,6 +136,10 @@ async function handleToggle(productId: string) {
   if (index === -1) return
 
   const product = products.value[index]
+  if (product.status === 'admin_only') {
+    MessagePlugin.warning('「仅后台开单」商品请通过“编辑”修改售卖状态')
+    return
+  }
   const nextStatus = product.status === 'off' ? 'on' : 'off'
 
   try {
@@ -314,8 +318,8 @@ onMounted(fetchProducts)
               <td class="action-col" :style="{ width: operationColumnWidth, minWidth: operationColumnWidth }">
                 <div class="actions">
                   <button v-permission="'product:edit'" class="btn btn-xs btn-outline" @click="handleEdit(product.id)">编辑</button>
-                  <button v-permission="'product:status'" v-if="product.status !== 'off'" class="btn btn-xs btn-danger" @click="handleToggle(product.id)">下架</button>
-                  <button v-permission="'product:status'" v-else class="btn btn-xs btn-success" @click="handleToggle(product.id)">上架</button>
+                  <button v-permission="'product:status'" v-if="product.status === 'on'" class="btn btn-xs btn-danger" @click="handleToggle(product.id)">下架</button>
+                  <button v-permission="'product:status'" v-else-if="product.status === 'off'" class="btn btn-xs btn-success" @click="handleToggle(product.id)">上架</button>
                   <button v-permission="'product:promotion'" v-if="product.isDistribution" class="btn btn-xs btn-warning" @click="handleToggleDistribution(product.id)">取消推广</button>
                   <button v-permission="'product:promotion'" v-else class="btn btn-xs btn-outline" @click="handleToggleDistribution(product.id)">设为推广</button>
                   <button v-permission="'product:delete'" class="btn btn-xs btn-danger" @click="handleDelete(product.id)">删除</button>

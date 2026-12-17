@@ -1252,6 +1252,10 @@ const APPOINTMENT_REFERRAL_DOCTOR_NAME_SQL = `(SELECT COALESCE(NULLIF(d.nickname
    LEFT JOIN promoter_accounts pa ON pa.distributor_id = d.id
    WHERE d.id = a.referral_promoter_id AND (d.source_type = 'backend' OR d.user_id IS NULL)
    LIMIT 1)`;
+const APPOINTMENT_CASHIER_ORDER_FIELDS_SQL = `
+  (SELECT o.id FROM orders o WHERE o.appointment_id = a.id AND o.status NOT IN ('cancelled', 'refunded') ORDER BY o.id DESC LIMIT 1) AS cashier_order_id,
+  (SELECT o.order_no FROM orders o WHERE o.appointment_id = a.id AND o.status NOT IN ('cancelled', 'refunded') ORDER BY o.id DESC LIMIT 1) AS cashier_order_no,
+  (SELECT o.status FROM orders o WHERE o.appointment_id = a.id AND o.status NOT IN ('cancelled', 'refunded') ORDER BY o.id DESC LIMIT 1) AS cashier_order_status`;
 
 const APPOINTMENT_REFERRAL_PROMOTER_NAME_SQL = `(SELECT COALESCE(NULLIF(d2.nickname, ''), NULLIF(pu2.nickname, ''), d2.invite_code)
    FROM users pu2
@@ -1464,7 +1468,7 @@ app.get('/api/admin/appointments', authenticateToken, async (req, res) => {
 
       const offset = (page - 1) * pageSize;
       const dataSql = `
-        SELECT a.*, ${APPOINTMENT_REFERRAL_DOCTOR_NAME_SQL} AS referral_doctor_name, ${APPOINTMENT_REFERRAL_PROMOTER_NAME_SQL} AS referral_promoter_name, p.patient_no, p.name as patient_name, p.phone as patient_phone, p.gender as patient_gender, p.age as patient_age
+        SELECT a.*, ${APPOINTMENT_REFERRAL_DOCTOR_NAME_SQL} AS referral_doctor_name, ${APPOINTMENT_REFERRAL_PROMOTER_NAME_SQL} AS referral_promoter_name, ${APPOINTMENT_CASHIER_ORDER_FIELDS_SQL}, p.patient_no, p.name as patient_name, p.phone as patient_phone, p.gender as patient_gender, p.age as patient_age
         FROM appointments a
         JOIN patients p ON a.patient_id = p.id
         WHERE 1=1 ${listWhere}
@@ -1489,7 +1493,7 @@ app.get('/api/admin/appointments', authenticateToken, async (req, res) => {
       });
     } else {
       const dataSql = `
-        SELECT a.*, ${APPOINTMENT_REFERRAL_DOCTOR_NAME_SQL} AS referral_doctor_name, ${APPOINTMENT_REFERRAL_PROMOTER_NAME_SQL} AS referral_promoter_name, p.patient_no, p.name as patient_name, p.phone as patient_phone, p.gender as patient_gender, p.age as patient_age
+        SELECT a.*, ${APPOINTMENT_REFERRAL_DOCTOR_NAME_SQL} AS referral_doctor_name, ${APPOINTMENT_REFERRAL_PROMOTER_NAME_SQL} AS referral_promoter_name, ${APPOINTMENT_CASHIER_ORDER_FIELDS_SQL}, p.patient_no, p.name as patient_name, p.phone as patient_phone, p.gender as patient_gender, p.age as patient_age
         FROM appointments a
         JOIN patients p ON a.patient_id = p.id
         WHERE 1=1 ${listWhere}
@@ -1624,6 +1628,7 @@ app.get('/api/admin/appointments/:id', authenticateToken, async (req, res) => {
              st.name AS store_name,
              ${APPOINTMENT_REFERRAL_DOCTOR_NAME_SQL} AS referral_doctor_name,
              ${APPOINTMENT_REFERRAL_PROMOTER_NAME_SQL} AS referral_promoter_name,
+             ${APPOINTMENT_CASHIER_ORDER_FIELDS_SQL},
              p.patient_no, p.name as patient_name, p.phone as patient_phone, p.gender as patient_gender, p.age as patient_age, p.user_id as patient_user_id,
              p.medical_history as patient_medical_history, p.allergy_history as patient_allergy_history,
              COALESCE(ml.code, 'normal') AS member_level
@@ -2575,7 +2580,7 @@ app.put('/api/admin/patients/:id', authenticateToken, async (req, res) => {
     const patient = await get(
       `SELECT p.*, u.id as user_id, u.phone as user_phone, COALESCE(ml.code, 'normal') AS member_level
        FROM patients p
-       JOIN users u ON p.user_id = u.id
+       LEFT JOIN users u ON p.user_id = u.id
        LEFT JOIN user_memberships um ON um.user_id = u.id
        LEFT JOIN member_levels ml ON ml.id = um.level_id
        WHERE p.id = ?`,
@@ -2798,6 +2803,55 @@ app.get('/api/admin/patients/:id', authenticateToken, async (req, res) => {
               (SELECT r.follower_id FROM patient_crm_records r WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1) as follower_id,
               (SELECT au.name FROM patient_crm_records r JOIN admin_users au ON au.id = r.follower_id WHERE r.patient_id = p.id ORDER BY r.id DESC LIMIT 1) as follower_name,
               (SELECT stage FROM patient_crm_records WHERE patient_id = p.id ORDER BY id DESC LIMIT 1) as crm_stage,
+              COALESCE(
+                (
+                  SELECT COALESCE(NULLIF(bd.nickname, ''), NULLIF(bpa.login_name, ''), bd.invite_code)
+                  FROM distributors bd
+                  LEFT JOIN promoter_accounts bpa ON bpa.distributor_id = bd.id
+                  WHERE bd.id = u.bound_promoter_id
+                    AND (bd.source_type = 'backend' OR bd.user_id IS NULL)
+                  LIMIT 1
+                ),
+                (
+                  SELECT COALESCE(NULLIF(d.nickname, ''), NULLIF(pa.login_name, ''), d.invite_code)
+                  FROM distribution_relationships dr
+                  JOIN distributors d ON d.id = dr.parent_distributor_id
+                  LEFT JOIN promoter_accounts pa ON pa.distributor_id = d.id
+                  WHERE dr.child_user_id = p.user_id AND dr.level = 1
+                    AND dr.parent_distributor_id IS NOT NULL
+                    AND (d.source_type = 'backend' OR d.user_id IS NULL)
+                  ORDER BY dr.created_at ASC
+                  LIMIT 1
+                )
+              ) as referral_doctor_name,
+              COALESCE(
+                (
+                  SELECT COALESCE(d.nickname, pu.nickname, pu.phone)
+                  FROM distribution_relationships dr
+                  JOIN users pu ON dr.parent_user_id = pu.id
+                  LEFT JOIN distributors d ON d.user_id = pu.id
+                  WHERE dr.child_user_id = p.user_id AND dr.level = 1 AND dr.parent_user_id IS NOT NULL
+                  ORDER BY dr.created_at ASC
+                  LIMIT 1
+                ),
+                (
+                  SELECT COALESCE(NULLIF(bd.nickname, ''), NULLIF(bpa.login_name, ''), bd.invite_code)
+                  FROM distributors bd
+                  LEFT JOIN promoter_accounts bpa ON bpa.distributor_id = bd.id
+                  WHERE bd.id = u.bound_promoter_id
+                    AND (bd.source_type = 'backend' OR bd.user_id IS NULL)
+                  LIMIT 1
+                ),
+                (
+                  SELECT COALESCE(d.nickname, pu.nickname, pu.phone)
+                  FROM distribution_relationships dr
+                  LEFT JOIN users pu ON dr.parent_user_id = pu.id
+                  LEFT JOIN distributors d ON d.user_id = pu.id OR d.id=dr.parent_distributor_id
+                  WHERE dr.child_user_id = p.user_id AND dr.level=1
+                  ORDER BY dr.created_at ASC
+                  LIMIT 1
+                )
+              ) as referral_promoter_name,
               (
                 SELECT COALESCE(d.nickname, pu.nickname, pu.phone)
                 FROM distribution_relationships dr
@@ -2808,7 +2862,7 @@ app.get('/api/admin/patients/:id', authenticateToken, async (req, res) => {
                 LIMIT 1
               ) as referrer_name
        FROM patients p
-       JOIN users u ON p.user_id = u.id
+       LEFT JOIN users u ON p.user_id = u.id
        LEFT JOIN user_memberships um ON um.user_id = u.id
        LEFT JOIN member_levels ml ON ml.id = um.level_id
        WHERE p.id = ?`,
@@ -2880,6 +2934,9 @@ app.get('/api/admin/patients/:id', authenticateToken, async (req, res) => {
     patient.user_phone = formatAdminPhone(patient.user_phone);
     if (patient.referrer_name && String(patient.referrer_name).startsWith('det:')) {
       patient.referrer_name = formatAdminPhone(patient.referrer_name);
+    }
+    if (patient.referral_promoter_name && String(patient.referral_promoter_name).startsWith('det:')) {
+      patient.referral_promoter_name = formatAdminPhone(patient.referral_promoter_name);
     }
 
     // Fetch family members with their latest ESS and Snore results
@@ -5721,14 +5778,23 @@ app.get('/api/admin/distribution/promoters/:id/team', authenticateToken, async (
     const scope=relationReadScope(req.user,'dr');
     if (!promoter) return res.status(404).json({ code: 404, message: '推广员不存在' });
 
-    const l1 = await query(
-      `SELECT dr.child_user_id as user_id, COALESCE(d.nickname, u.nickname) as name, u.phone, d.level, d.id as distributor_id, dr.created_at
-       FROM distribution_relationships dr
-       JOIN users u ON dr.child_user_id = u.id
-       LEFT JOIN distributors d ON u.id = d.user_id
-       WHERE (dr.parent_user_id = ? OR dr.parent_distributor_id=?) AND dr.level = 1 AND ${scope.sql}`,
-      [promoter.user_id,id,...scope.params]
-    );
+    const l1 = promoter.source_type === 'backend'
+      ? await query(
+          `SELECT u.id as user_id, u.nickname as name, u.phone, NULL as level, NULL as distributor_id, u.created_at
+           FROM users u
+           WHERE u.bound_promoter_id = ?
+              OR EXISTS (SELECT 1 FROM distribution_relationships dr WHERE dr.child_user_id = u.id AND dr.parent_distributor_id = ? AND dr.level = 1 AND ${scope.sql})
+           ORDER BY u.id DESC`,
+          [id, id, ...scope.params]
+        )
+      : await query(
+          `SELECT dr.child_user_id as user_id, COALESCE(d.nickname, u.nickname) as name, u.phone, d.level, d.id as distributor_id, dr.created_at
+           FROM distribution_relationships dr
+           JOIN users u ON dr.child_user_id = u.id
+           LEFT JOIN distributors d ON u.id = d.user_id
+           WHERE (dr.parent_user_id = ? OR dr.parent_distributor_id=?) AND dr.level = 1 AND ${scope.sql}`,
+          [promoter.user_id,id,...scope.params]
+        );
 
     const l2 = await query(
       `SELECT dr.child_user_id as user_id, COALESCE(d.nickname, u.nickname) as name, u.phone, d.level, d.id as distributor_id, dr.created_at
@@ -7801,11 +7867,12 @@ app.get('/api/admin/appointments/:id/pre-exam', authenticateToken, async (req, r
 // Bind distributor to patient
 app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req, res) => {
   const { id } = req.params;
-  const { promoter_id, promoter_user_id } = req.body;
+  const { promoter_id, promoter_user_id, clear } = req.body;
+  const shouldClearDoctor = promoter_id === null || promoter_id === 'none' || clear === true;
   if (!await verifyPatientAccess(id, req.user)) {
     return res.status(403).json({ code: 403, message: '您无权维护该患者的推广关系' });
   }
-  if (!promoter_id && !promoter_user_id) {
+  if (!shouldClearDoctor && !promoter_id && !promoter_user_id) {
     return res.status(400).json({ code: 400, message: '请选择推广人' });
   }
   try {
@@ -7820,13 +7887,19 @@ app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req,
       const patient = await readOne('SELECT user_id, name FROM patients WHERE id = ? FOR UPDATE', [id]);
       if (!patient) rejectBinding('患者不存在', 404);
       if (!patient.user_id) rejectBinding('患者尚未关联小程序账号');
+      const childUserId = patient.user_id;
+      const childUser = await readOne('SELECT id, nickname FROM users WHERE id = ? FOR UPDATE', [childUserId]);
+      if (shouldClearDoctor) {
+        await conn.execute('UPDATE users SET bound_promoter_id = NULL WHERE id = ?', [childUserId]);
+        const referredName = String(patient.name || childUser?.nickname || `用户${childUserId}`).trim();
+        return { activatedUserId: null, referredName, promoterId: null, promoterUserId: null, cleared: true };
+      }
       const promoter = promoter_id
         ? await readOne('SELECT id, user_id, status, source_type FROM distributors WHERE id = ? LIMIT 1 FOR UPDATE', [promoter_id])
         : await readOne('SELECT id, user_id, status, source_type FROM distributors WHERE user_id = ? LIMIT 1 FOR UPDATE', [promoter_user_id]);
       if (!promoter || !['active', 'pending'].includes(promoter.status)) {
         rejectBinding('推广人不存在或已停用');
       }
-      const childUserId = patient.user_id;
       const isBackendPromoter = promoter.source_type === 'backend' || !promoter.user_id;
       const parentUserId = isBackendPromoter ? null : promoter.user_id;
       const parentDistributorId = isBackendPromoter ? promoter.id : null;
@@ -7834,7 +7907,15 @@ app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req,
 
       // Match the client bind protocol: lock the user whose parent edge changes,
       // then every ancestor before reading that ancestor's parent edge.
-      const childUser = await readOne('SELECT id, nickname FROM users WHERE id = ? FOR UPDATE', [childUserId]);
+      if (isBackendPromoter) {
+        await conn.execute('UPDATE users SET bound_promoter_id = ? WHERE id = ?', [promoter.id, childUserId]);
+        if (promoter.status === 'pending') {
+          await conn.execute("UPDATE distributors SET status = 'active' WHERE id = ? AND status = 'pending'", [promoter.id]);
+          await notifyBusiness(conn, 'promoter', promoter.id, 'status');
+        }
+        const referredName = String(patient.name || childUser?.nickname || `用户${childUserId}`).trim();
+        return { activatedUserId: null, referredName, promoterId: promoter.id, promoterUserId: null };
+      }
       const visited = new Set([String(childUserId)]);
       let ancestor = parentUserId;
       let grandParent = null;
@@ -7870,7 +7951,7 @@ app.post('/api/admin/patients/:id/bind-promoter', authenticateToken, async (req,
       const referredName = String(patient.name || childUser?.nickname || `用户${childUserId}`).trim();
       return { activatedUserId: promoter.status === 'pending' && parentUserId ? parentUserId : null, referredName, promoterId: promoter.id, promoterUserId: parentUserId };
     });
-    res.json({ code: 200, message: '绑定推广人成功' });
+    res.json({ code: 200, message: bindResult.cleared ? '已解除推广医生绑定' : '绑定推广人成功' });
     if (bindResult.activatedUserId) {
       setImmediate(() => sendWechatSubscribeMessage({
         userId: bindResult.activatedUserId,
@@ -7959,6 +8040,18 @@ app.post('/api/admin/orders', authenticateToken, async (req, res) => {
         ({ current: lockedAppointment } = await lockAppointmentChange(conn, appointment));
         if (['cancelled', 'no_show', 'refunding', 'refunded'].includes(lockedAppointment.status)) {
           fail('该预约已取消、爽约或退款，不能继续收银', 409);
+        }
+        const [[existingAppointmentOrder]] = await conn.execute(
+          `SELECT id, order_no, status FROM orders WHERE appointment_id = ? AND status NOT IN ('cancelled', 'refunded') LIMIT 1 FOR UPDATE`,
+          [lockedAppointment.id]
+        );
+        if (existingAppointmentOrder) {
+          fail(
+            existingAppointmentOrder.status === 'pending'
+              ? `该预约已有一笔待支付的收银订单（${existingAppointmentOrder.order_no}），请先完成支付或取消原订单后再操作`
+              : `该预约已开具收银订单（${existingAppointmentOrder.order_no}），同一预约不能重复开单`,
+            409
+          );
         }
       }
       // Lock in stable order; the stock check and decrement share this transaction.

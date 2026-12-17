@@ -398,18 +398,22 @@ async function handleFileChangeWithSpecToggle(event: Event) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 8px;
+  padding: 5px 10px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.78);
   border: 1px solid #e1e8f5;
   color: #5d6b80;
   font-size: 12px;
-  line-height: 1;
+  line-height: 1.3;
+  white-space: nowrap;
+  max-width: 100%;
 }
 
 .rule-chip b {
   color: #2f3c52;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 @media (max-width: 640px) {

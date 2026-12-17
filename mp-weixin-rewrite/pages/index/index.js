@@ -78,6 +78,8 @@ function normalizeStore(store, location) {
     coverUrl: store.coverUrl || store.cover_url || store.imageUrl || store.image_url || '',
     imageUrls: store.imageUrls || store.image_urls || [],
     address: store.address || store.location || '',
+    latitude: Number.isFinite(latitude) ? latitude : 0,
+    longitude: Number.isFinite(longitude) ? longitude : 0,
     businessHours: store.businessHours || store.openingHours || '',
     doctorCount: Number(store.doctorCount || 0),
     tags: Array.isArray(store.tags) ? store.tags.slice(0, 3) : [],

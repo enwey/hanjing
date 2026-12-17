@@ -750,13 +750,14 @@ onUnmounted(() => {
       v-model:visible="isPasswordVisible"
       header="修改密码"
       width="450px"
+      destroy-on-close
       confirm-btn="确认修改"
       cancel-btn="取消"
       @confirm="handleSavePassword"
       @cancel="isPasswordVisible = false"
       :confirm-loading="isSavingPassword"
     >
-      <div style="padding: 8px 0; display: flex; flex-direction: column; gap: 16px;">
+      <div v-if="isPasswordVisible" style="padding: 8px 0; display: flex; flex-direction: column; gap: 16px;">
         <div style="display: flex; flex-direction: column; gap: 6px;">
           <span style="font-size: 13px; color: #4B5563; font-weight: 500;">原始密码</span>
           <t-input v-model="passwordForm.oldPassword" type="password" autocomplete="current-password" placeholder="请输入原始密码" clearable />

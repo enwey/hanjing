@@ -89,6 +89,8 @@ const patient = ref({
   level: '',
   source: '',
   referrer: '',
+  referralDoctor: '',
+  referralPromoter: '',
   regDate: '',
   totalVisits: 0,
   totalSpent: 0,
@@ -273,6 +275,8 @@ const loadPatientDetails = async () => {
       level: levelMap[p.member_level] || '',
       source: formatSource(p.source),
       referrer: p.referrer_name || '',
+      referralDoctor: p.referral_doctor_name || '',
+      referralPromoter: p.referral_promoter_name || p.referrer_name || '',
       regDate: formatDate(p.created_at),
       totalVisits: validVisitAppointments.length,
       totalSpent: (p.total_spent || 0) / 100,
@@ -852,15 +856,18 @@ const loadPromoters = async () => {
   if (!hasPermission('promoter:view')) return
   try {
     const res: any = await request.get('/api/admin/distribution/promoters')
-    promoters.value = (res.data || []).filter((item:any) => ['active','pending'].includes(item.status)).map((item: any) => {
-      const typeLabel = item.source_type === 'backend' ? '后台推广员' : '小程序推广员'
+    const doctorOptions = (res.data || []).filter((item:any) => item.source_type === 'backend' && ['active','pending'].includes(item.status)).map((item: any) => {
       const contact = item.user_phone || item.login_name || '无手机号'
       const name = item.nickname || item.login_name || item.user_phone || item.id
       return {
-        label: `${name}（${typeLabel} · ${contact}）`,
+        label: `${name}（${contact}）`,
         value: String(item.id)
       }
     })
+    promoters.value = [
+      { label: '无推广医生（解除绑定）', value: 'none' },
+      ...doctorOptions
+    ]
   } catch (error) {
     console.error('Failed to load promoters:', error)
   }
@@ -868,20 +875,21 @@ const loadPromoters = async () => {
 
 async function handleBindPromoter() {
   if (!selectedPromoterId.value) {
-    MessagePlugin.warning('请选择推广人')
+    MessagePlugin.warning('请选择推广医生')
     return
   }
+  const isClear = selectedPromoterId.value === 'none'
   bindingPromoter.value = true
   try {
     await request.post(`/api/admin/patients/${patientId.value}/bind-promoter`, {
-      promoter_id: Number(selectedPromoterId.value)
+      promoter_id: isClear ? null : Number(selectedPromoterId.value)
     })
-    MessagePlugin.success('推广关系已保存')
+    MessagePlugin.success(isClear ? '已解除推广医生绑定' : '推广医生已保存')
     selectedPromoterId.value = ''
     await loadPatientDetails()
   } catch (error: any) {
     console.error(error)
-    MessagePlugin.error(error?.response?.data?.message || '保存推广关系失败')
+    MessagePlugin.error(error?.response?.data?.message || '保存推广医生失败')
   } finally {
     bindingPromoter.value = false
   }
@@ -1105,14 +1113,18 @@ async function handleSaveMedicalHistory() {
               <div class="info-item"><div class="info-label">来源</div><div class="info-value"><span v-if="patient.source" class="tag tag-green">{{ patient.source }}</span><span v-else>未记录</span></div></div>
               <div class="info-item"><div class="info-label">会员等级</div><div class="info-value"><span v-if="patient.level" class="tag tag-gold">{{ patient.level }}</span><span v-else>未记录</span></div></div>
               <div class="info-item">
-                <div class="info-label">推荐人</div>
+                <div class="info-label">推广医生</div>
                 <div class="info-value">
-                  <div style="margin-bottom: 8px;">{{ patient.referrer || '无推荐人' }}</div>
+                  <div style="margin-bottom: 8px;">{{ patient.referralDoctor || '无推广医生' }}</div>
                   <div style="display: flex; gap: 8px;">
-                    <t-select :disabled="!hasPermission('promoter:view')" v-model="selectedPromoterId" :options="promoters" filterable placeholder="搜索姓名或手机号选择推广人" clearable size="small" style="min-width: 240px;" />
+                    <t-select :disabled="!hasPermission('promoter:view')" v-model="selectedPromoterId" :options="promoters" filterable placeholder="搜索姓名或手机号选择推广医生" clearable size="small" style="min-width: 240px;" />
                     <button v-permission="'patient:bind_promoter'" class="btn btn-xs btn-outline" :disabled="bindingPromoter" @click="handleBindPromoter">保存</button>
                   </div>
                 </div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">推广人员</div>
+                <div class="info-value">{{ patient.referralPromoter || '无' }}</div>
               </div>
               <div class="info-item"><div class="info-label">注册时间</div><div class="info-value">{{ patient.regDate }}</div></div>
             </div>

@@ -20,6 +20,13 @@ export async function appointmentBillingItems(request: any, _products: CheckoutP
   const appointment = res.data
   if (['cancelled', 'no_show', 'refunding', 'refunded'].includes(appointment.status)) throw new Error('该预约不能继续收银')
   if (appointment.status === 'pending_payment') throw new Error('请先在预约收费中结清挂号费及定金')
+  if (appointment.cashier_order_id) {
+    throw new Error(
+      appointment.cashier_order_status === 'pending'
+        ? `该预约已有一笔待支付的收银订单（${appointment.cashier_order_no || ''}），请先完成支付或取消原订单后再操作`
+        : `该预约已开具收银订单（${appointment.cashier_order_no || ''}），不能重复开单`
+    )
+  }
   return []
 }
 

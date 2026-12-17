@@ -318,10 +318,10 @@ function openStoreAccounts(store: Store) {
           <t-textarea v-model="editStore.address" :autosize="{ minRows: 2 }" />
         </t-form-item>
         <t-form-item label="经纬度">
-          <div style="display:flex; gap:8px; width:100%;">
-            <t-input v-model="editStore.latitude" placeholder="纬度" />
-            <t-input v-model="editStore.longitude" placeholder="经度" />
-            <t-button variant="outline" @click="openMapPicker">地图选址</t-button>
+          <div style="display:flex; align-items:center; gap:8px; width:100%;">
+            <t-input v-model="editStore.latitude" placeholder="纬度" style="flex:1; min-width:0;" />
+            <t-input v-model="editStore.longitude" placeholder="经度" style="flex:1; min-width:0;" />
+            <t-button variant="outline" style="flex-shrink:0;" @click="openMapPicker">地图选址</t-button>
           </div>
         </t-form-item>
         <t-form-item label="联系电话">

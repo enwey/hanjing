@@ -17,17 +17,28 @@ export async function attachAppointmentReferral(conn, appointmentId, code) {
 }
 
 export async function attachBoundBackendReferral(conn, appointmentId, userId) {
-  if (!appointmentId || !userId) return;
-  const [[bound]] = await conn.execute(
+  if (!appointmentId || !userId) return false;
+  let [[bound]] = await conn.execute(
     `SELECT d.id AS distributor_id, d.invite_code
-     FROM distribution_relationships dr
-     JOIN distributors d ON d.id = dr.parent_distributor_id
-     WHERE dr.child_user_id = ? AND dr.level = 1
-       AND dr.parent_distributor_id IS NOT NULL
+     FROM users u
+     JOIN distributors d ON d.id = u.bound_promoter_id
+     WHERE u.id = ? AND u.bound_promoter_id IS NOT NULL
        AND d.source_type = 'backend' AND d.status = 'active'
      LIMIT 1`,
     [userId]
   );
+  if (!bound) {
+    [[bound]] = await conn.execute(
+      `SELECT d.id AS distributor_id, d.invite_code
+       FROM distribution_relationships dr
+       JOIN distributors d ON d.id = dr.parent_distributor_id
+       WHERE dr.child_user_id = ? AND dr.level = 1
+         AND dr.parent_distributor_id IS NOT NULL
+         AND d.source_type = 'backend' AND d.status = 'active'
+       LIMIT 1`,
+      [userId]
+    );
+  }
   if (bound) {
     await conn.execute(
       'UPDATE appointments SET referral_promoter_id = ?, referral_code = COALESCE(referral_code, ?) WHERE id = ? AND referral_promoter_id IS NULL',
@@ -49,6 +60,7 @@ export async function attachBoundBackendReferral(conn, appointmentId, userId) {
       [miniBound.parent_user_id, appointmentId]
     );
   }
+  return Boolean(bound);
 }
 
 export async function snapshotReferralOrder(conn, orderId, appointmentId = null) {
@@ -69,8 +81,9 @@ export async function createReferralCommissions(conn, order, userId) {
   if (!saved || !saved.pay_at || Number(saved.pay_amount)<=0 || saved.distribution_processed) return;
   const [items]=await conn.execute('SELECT * FROM order_items WHERE order_id=? ORDER BY id',[order.id]);
   const [[direct]]=await conn.execute('SELECT * FROM distribution_relationships WHERE child_user_id=? AND level=1 FOR UPDATE',[userId]);
+  const [[buyer]]=await conn.execute('SELECT nickname, bound_promoter_id FROM users WHERE id=?',[userId]);
   const eligible=items.some(i=>Number(i.backend_referral_enabled_snapshot)===1);
-  if ((!direct && !(saved.referral_promoter_id && eligible)) ||
+  if ((!direct && !buyer?.bound_promoter_id && !(saved.referral_promoter_id && eligible)) ||
       !items.some(i=>Number(i.is_distribution_snapshot)===1 || Number(i.backend_referral_enabled_snapshot)===1)) {
     await conn.execute('UPDATE orders SET distribution_processed=1 WHERE id=?',[order.id]);
     return;
@@ -95,15 +108,24 @@ export async function createReferralCommissions(conn, order, userId) {
     bases[index]++;
     remainder--;
   }
-  const [[buyer]]=await conn.execute('SELECT nickname FROM users WHERE id=?',[userId]);
-  let [[referrer]]=await conn.execute("SELECT * FROM distributors WHERE id=? AND source_type='backend' AND status='active'",[saved.referral_promoter_id || 0]);
-  if (!referrer && direct?.parent_distributor_id && eligible) {
-    [[referrer]] = await conn.execute("SELECT * FROM distributors WHERE id=? AND source_type='backend' AND status='active'", [direct.parent_distributor_id]);
+  const hasAppointment = Boolean(saved.appointment_id);
+  let activeBoundDistributorId = null;
+  if (buyer?.bound_promoter_id) {
+    const [[activeBoundRow]] = await conn.execute("SELECT id FROM distributors WHERE id=? AND source_type='backend' AND status='active' LIMIT 1", [buyer.bound_promoter_id]);
+    if (activeBoundRow) activeBoundDistributorId = activeBoundRow.id;
+  }
+  const boundDistributorId = activeBoundDistributorId || direct?.parent_distributor_id || null;
+  let referrer = null;
+  if (hasAppointment) {
+    [[referrer]] = await conn.execute("SELECT * FROM distributors WHERE id=? AND source_type='backend' AND status='active'", [saved.referral_promoter_id || 0]);
+    if (!referrer && boundDistributorId) {
+      [[referrer]] = await conn.execute("SELECT * FROM distributors WHERE id=? AND source_type='backend' AND status='active'", [boundDistributorId]);
+    }
   }
   let mode=null,first=direct;
   const [[converted]]=await conn.execute('SELECT order_id FROM promoter_conversions WHERE appointment_id=?',[saved.appointment_id||0]);
   if(referrer && eligible && !converted) {
-    const isSameBoundPromoter = !!direct && Number(direct.parent_distributor_id) === Number(referrer.id);
+    const isSameBoundPromoter = Boolean(boundDistributorId) && Number(boundDistributorId) === Number(referrer.id);
     let hasPriorPaidOrder = false;
     if (isSameBoundPromoter) {
       const [[prior]] = await conn.execute(
@@ -113,15 +135,10 @@ export async function createReferralCommissions(conn, order, userId) {
       );
       hasPriorPaidOrder = !!prior;
     }
-    mode = (!direct || (isSameBoundPromoter && !hasPriorPaidOrder)) ? 'new' : 'existing';
+    mode = ((!direct && !activeBoundDistributorId) || (isSameBoundPromoter && !hasPriorPaidOrder)) ? 'new' : 'existing';
     if(saved.appointment_id) await conn.execute('INSERT INTO promoter_conversions(appointment_id,order_id,distributor_id,mode) VALUES(?,?,?,?)',[saved.appointment_id,saved.id,referrer.id,mode]);
-    if(!direct) {
-      await conn.execute('INSERT INTO distribution_relationships(parent_user_id,parent_distributor_id,child_user_id,level) VALUES(NULL,?,?,1)',[referrer.id,userId]);
-      first={parent_user_id:null,parent_distributor_id:referrer.id};
-      // Existing direct children now have this backend promoter at level two.
-      await conn.execute(`INSERT INTO distribution_relationships(parent_user_id,parent_distributor_id,child_user_id,level)
-        SELECT NULL,?,child_user_id,2 FROM distribution_relationships WHERE parent_user_id=? AND level=1
-        ON DUPLICATE KEY UPDATE parent_user_id=NULL,parent_distributor_id=VALUES(parent_distributor_id)`,[referrer.id,userId]);
+    if(!activeBoundDistributorId && !direct?.parent_distributor_id) {
+      await conn.execute('UPDATE users SET bound_promoter_id = ? WHERE id = ?', [referrer.id, userId]);
     }
   }
   const resolve=async edge=>{
@@ -146,8 +163,8 @@ export async function createReferralCommissions(conn, order, userId) {
     const isReferral=!!mode && Number(item.backend_referral_enabled_snapshot)===1;
     if(isReferral) grant(referrer,mode==='new'?3:4,mode==='new'?'referral_new':'referral_existing',k,Number(mode==='new'?item.backend_rate_x_snapshot:item.backend_rate_y_snapshot));
     if(Number(item.is_distribution_snapshot)===1) {
-      if(!(isReferral&&Number(l1?.id)===Number(referrer.id)))grant(l1,1,'tier',k,Number(item.commission_rate_level1_snapshot ?? item.commission_rate_snapshot));
-      if(l2&&!(isReferral&&Number(l2.id)===Number(referrer.id)))grant(l2,2,'tier',k,Number(item.commission_rate_level2_snapshot || 0));
+      if(l1&&l1.source_type!=='backend'&&!(isReferral&&Number(l1.id)===Number(referrer?.id)))grant(l1,1,'tier',k,Number(item.commission_rate_level1_snapshot ?? item.commission_rate_snapshot));
+      if(l2&&l2.source_type!=='backend'&&!(isReferral&&Number(l2.id)===Number(referrer?.id)))grant(l2,2,'tier',k,Number(item.commission_rate_level2_snapshot || 0));
     }
   });
   if([...grants.values()].reduce((sum,g)=>sum+g.amount,0)>paid)throw businessError('订单佣金配置超过实付金额',409);

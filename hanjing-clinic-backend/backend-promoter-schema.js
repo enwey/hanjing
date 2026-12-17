@@ -49,6 +49,9 @@ export async function initBackendPromoterSchema(query) {
   await add('distribution_orders','calculation_snapshot','JSON NULL');
   await query('ALTER TABLE withdraw_records MODIFY user_id BIGINT UNSIGNED NULL');
   await add('withdraw_records','distributor_id','BIGINT UNSIGNED NULL');
+  await add('users','bound_promoter_id','BIGINT UNSIGNED NULL');
+  await query(`UPDATE users u JOIN distribution_relationships dr ON dr.child_user_id=u.id AND dr.level=1 AND dr.parent_distributor_id IS NOT NULL
+    SET u.bound_promoter_id=dr.parent_distributor_id WHERE u.bound_promoter_id IS NULL`);
   await query(`UPDATE withdraw_records w JOIN distributors d ON d.user_id=w.user_id
     SET w.distributor_id=d.id WHERE w.distributor_id IS NULL`);
 }

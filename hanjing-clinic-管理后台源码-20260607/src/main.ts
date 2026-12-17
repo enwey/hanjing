@@ -20,20 +20,23 @@ app.directive('permission', permission)
 if (typeof document !== 'undefined') {
   const disableAutofill = (el: Element) => {
     if (window.location.pathname.startsWith('/login')) return
+    if (el instanceof HTMLFormElement) {
+      el.setAttribute('autocomplete', 'off')
+      return
+    }
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return
     if (el instanceof HTMLInputElement && ['password', 'checkbox', 'radio', 'file', 'hidden'].includes(el.type)) return
-    if (!el.hasAttribute('autocomplete')) {
-      el.setAttribute('autocomplete', 'off')
-    }
-    if (!el.hasAttribute('data-lpignore')) {
-      el.setAttribute('data-lpignore', 'true')
-    }
+    // Avoid "new-password" on non-password inputs (which can trigger Chrome's password popup); "one-time-code" suppresses saved-password suggestions.
+    el.setAttribute('autocomplete', 'one-time-code')
+    el.setAttribute('data-lpignore', 'true')
+    el.setAttribute('data-form-type', 'other')
+    el.setAttribute('data-1p-ignore', 'true')
   }
 
   const scanNode = (node: Node) => {
     if (!(node instanceof Element)) return
     disableAutofill(node)
-    node.querySelectorAll('input, textarea').forEach(disableAutofill)
+    node.querySelectorAll('form, input, textarea').forEach(disableAutofill)
   }
 
   const observer = new MutationObserver((mutations) => {
@@ -43,12 +46,16 @@ if (typeof document !== 'undefined') {
     }
   })
 
-  if (document.body) {
+  const startAutofillGuard = () => {
+    if (!document.body) return
+    scanNode(document.body)
     observer.observe(document.body, { childList: true, subtree: true })
+  }
+
+  if (document.body) {
+    startAutofillGuard()
   } else {
-    document.addEventListener('DOMContentLoaded', () => {
-      if (document.body) observer.observe(document.body, { childList: true, subtree: true })
-    })
+    document.addEventListener('DOMContentLoaded', startAutofillGuard)
   }
 
   document.addEventListener(

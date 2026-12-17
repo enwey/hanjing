@@ -42,6 +42,9 @@ interface QueueItem {
   status: string;
   originalIndex?: number;
   postponeCount?: number;
+  cashierOrderId?: number | null;
+  cashierOrderNo?: string;
+  cashierOrderStatus?: string;
 }
 
 const getTodayDateString = () => {
@@ -78,7 +81,10 @@ const fetchAppointments = async (isSilent = false) => {
       symptom: item.symptom_desc || '无主诉描述',
       status: item.status,
       originalIndex: index,
-      postponeCount: item.postpone_count || 0
+      postponeCount: item.postpone_count || 0,
+      cashierOrderId: item.cashier_order_id || null,
+      cashierOrderNo: item.cashier_order_no || '',
+      cashierOrderStatus: item.cashier_order_status || ''
     }))
 
     const schedRes: any = await request.get(`/api/admin/appointments/options/schedules?date=${todayStr}`)
@@ -979,8 +985,8 @@ const filteredTodayAppointments = computed(() => {
               <t-button v-permission="'queue:call'" size="extra-small" theme="default" variant="outline" @click="callPatient(q.current, q.doctorName)">
                 叫号
               </t-button>
-              <t-button v-permission="'order:add'" size="extra-small" theme="warning" variant="outline" v-if="(['order:add', 'order:view'].every(hasPermission))" @click="openCheckoutDialog(q.current)">
-                额外收费
+              <t-button v-permission="'order:add'" size="extra-small" theme="warning" variant="outline" v-if="(['order:add', 'order:view'].every(hasPermission))" :disabled="Boolean(q.current.cashierOrderId)" @click="openCheckoutDialog(q.current)">
+                {{ q.current.cashierOrderId ? (q.current.cashierOrderStatus === 'pending' ? '已有待支付订单' : '已开单') : '额外收费' }}
               </t-button>
             </div>
           </div>

@@ -6,6 +6,9 @@
 .stats-item__value { display: block; font-size: 34rpx; font-weight: 600; color: #1f2937; }
 .stats-item__label { display: block; margin-top: 8rpx; font-size: 24rpx; color: #6b7280; }
 .distribution-empty { min-height: 45vh; display: flex; align-items: center; justify-content: center; }
+.superior-wrap { background: #ffffff; margin: 24rpx 24rpx 0; border-radius: 16rpx; padding: 20rpx 24rpx 24rpx; }
+.section-caption { font-size: 24rpx; color: #6b7280; margin-bottom: 16rpx; font-weight: 500; }
+.member-card__tier--superior { color: #b45309; background: rgba(245, 158, 11, 0.14); }
 .team-list-wrap { background: #ffffff; margin: 24rpx; border-radius: 16rpx; }
 .member-list { display: flex; flex-direction: column; gap: 18rpx; }
 .member-list { padding: 24rpx; }

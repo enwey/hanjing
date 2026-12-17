@@ -40,7 +40,8 @@ app.get('/api/promoter/qr',async(req,res)=>res.json({code:200,data:await promote
 app.get('/api/promoter/dashboard',async(req,res)=>{
   const id=req.user.promoter_id;await settleCommissions(null,id);
   const row=await context(req),ledger=await transaction(conn=>readCommissionLedger(conn,id,null));
-  const teams=await query('SELECT level,COUNT(*) AS n FROM distribution_relationships WHERE parent_distributor_id=? GROUP BY level',[id]);
+  const boundCountRow=await get(`SELECT COUNT(*) AS n FROM users u WHERE u.bound_promoter_id=? OR EXISTS(SELECT 1 FROM distribution_relationships r WHERE r.child_user_id=u.id AND r.parent_distributor_id=? AND r.level=1)`,[id,id]);
+  const l1=Number(boundCountRow?.n||0),l2=0;
   const orders=await get(`SELECT COUNT(*) AS n,COALESCE(SUM(pay_amount),0) AS total FROM orders WHERE id IN(SELECT order_id FROM distribution_orders WHERE distributor_id=? AND status!='refunded')`,[id]);
   const referralPatients=await get(`SELECT COUNT(DISTINCT COALESCE(patient_id,user_id)) AS patient_count,COUNT(*) AS appointment_count FROM appointments WHERE referral_promoter_id=?`,[id]);
   const referralStats=await get(`SELECT
@@ -50,26 +51,26 @@ app.get('/api/promoter/dashboard',async(req,res)=>{
     COUNT(DISTINCT CASE WHEN status!='refunded' AND commission_kind='referral_new' THEN order_id END) AS referral_new_count,
     COUNT(DISTINCT CASE WHEN status!='refunded' AND commission_kind='referral_existing' THEN order_id END) AS referral_existing_count
     FROM distribution_orders WHERE distributor_id=?`,[id]);
-  const l1=Number(teams.find(x=>x.level===1)?.n||0),l2=Number(teams.find(x=>x.level===2)?.n||0);
   const settledCommission=Number(referralStats?.settled_commission||0);
   res.json({code:200,data:{promoter:identity(row),summary:{teamCount:l1,teamLevel2Count:l2,totalInvites:l1+l2,referredPatientCount:Number(referralPatients?.patient_count||0),referredAppointmentCount:Number(referralPatients?.appointment_count||0),referralNewCount:Number(referralStats?.referral_new_count||0),referralExistingCount:Number(referralStats?.referral_existing_count||0),totalOrders:orders.n,totalSales:orders.total,availableCommission:Math.max(0,settledCommission-ledger.withdrawn-ledger.reserved),totalCommission:Number(referralStats?.total_commission||0),withdrawnAmount:ledger.withdrawn,frozenCommission:Number(referralStats?.frozen_commission||0),pendingWithdrawAmount:ledger.reserved,reconciliationRequired:needsReconciliation(row,ledger)},recentCommissions:(await commissions(id)).slice(0,10)}});
 });
 app.get('/api/promoter/team',async(req,res)=>{
   const search=String(req.query.search||'').trim().toLowerCase();
   const digits=search.replace(/[\s-]/g,'');
-  const list=await query(`SELECT r.child_user_id AS id,u.nickname,u.phone,r.level AS relationLevel,r.created_at AS joinedAt,
-    COALESCE(upperUser.nickname,upperPromoter.nickname) AS upperName,
+  const promoterId=req.user.promoter_id;
+  const list=await query(`SELECT u.id,u.nickname,u.phone,1 AS relationLevel,u.created_at AS joinedAt,
+    upperPromoter.nickname AS upperName,
     IF(member.id IS NULL,'小程序用户','小程序推广员') AS levelLabel,
     (SELECT COUNT(*) FROM orders o WHERE o.user_id=u.id AND o.pay_at IS NOT NULL AND o.status!='refunded'
-      AND EXISTS(SELECT 1 FROM distribution_orders c WHERE c.order_id=o.id AND c.distributor_id=r.parent_distributor_id AND c.status!='refunded')) AS orderCount,
+      AND EXISTS(SELECT 1 FROM distribution_orders c WHERE c.order_id=o.id AND c.distributor_id=? AND c.status!='refunded')) AS orderCount,
     (SELECT COALESCE(SUM(o.pay_amount),0) FROM orders o WHERE o.user_id=u.id AND o.pay_at IS NOT NULL AND o.status!='refunded'
-      AND EXISTS(SELECT 1 FROM distribution_orders c WHERE c.order_id=o.id AND c.distributor_id=r.parent_distributor_id AND c.status!='refunded')) AS totalSales
-    FROM distribution_relationships r JOIN users u ON u.id=r.child_user_id
+      AND EXISTS(SELECT 1 FROM distribution_orders c WHERE c.order_id=o.id AND c.distributor_id=? AND c.status!='refunded')) AS totalSales
+    FROM users u
     LEFT JOIN distributors member ON member.user_id=u.id
-    LEFT JOIN distribution_relationships direct ON direct.child_user_id=u.id AND direct.level=1
-    LEFT JOIN users upperUser ON upperUser.id=direct.parent_user_id
-    LEFT JOIN distributors upperPromoter ON upperPromoter.id=direct.parent_distributor_id
-    WHERE r.parent_distributor_id=? ORDER BY r.level,r.id DESC`,[req.user.promoter_id]);
+    LEFT JOIN distributors upperPromoter ON upperPromoter.id=?
+    WHERE u.bound_promoter_id=?
+       OR EXISTS(SELECT 1 FROM distribution_relationships r WHERE r.child_user_id=u.id AND r.parent_distributor_id=? AND r.level=1)
+    ORDER BY u.id DESC`,[promoterId,promoterId,promoterId,promoterId,promoterId]);
   const filtered=search?list.filter(r=>{
     const fullPhone=decryptPII(r.phone)||'';
     return String(r.nickname||'').toLowerCase().includes(search)||String(r.upperName||'').toLowerCase().includes(search)||(/^\d{3,}$/.test(digits)&&fullPhone.includes(digits));
@@ -84,8 +85,7 @@ app.get('/api/promoter/patients',async(req,res)=>{
     a.user_id,a.patient_id,(SELECT COUNT(*) FROM orders o WHERE o.appointment_id=a.id AND o.pay_at IS NOT NULL
       AND o.status IN ('paid','processing','shipping','shipped','delivered','completed')
       AND o.type <> 'appointment_deposit'
-      AND o.total_amount > COALESCE(JSON_EXTRACT(o.cashier_context,'$.appointment_fees.consult_fee') + 0,0)
-        + COALESCE(JSON_EXTRACT(o.cashier_context,'$.appointment_fees.deposit_amount') + 0,0)) AS order_count
+      AND EXISTS(SELECT 1 FROM distribution_orders c WHERE c.order_id=o.id AND c.distributor_id=a.referral_promoter_id AND c.status!='refunded')) AS order_count
     FROM appointments a JOIN patients p ON p.id=a.patient_id LEFT JOIN users u ON u.id=COALESCE(p.user_id,a.user_id) WHERE a.referral_promoter_id=? ORDER BY a.id DESC`,[req.user.promoter_id]);
   res.json({code:200,data:{list:list.map(r=>({...r,id:String(r.id),patient_id:String(r.patient_id),name:r.patient_name,patientName:r.patient_name,phone:mask(r.patient_phone)||mask(r.user_phone),progressCode:r.order_count?'purchased':'appointed',progressLabel:r.order_count?'已成单':'已预约',orderCount:r.order_count,appointmentCount:1})),total:list.length}});
 });

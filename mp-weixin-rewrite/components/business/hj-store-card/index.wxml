@@ -28,7 +28,7 @@
         <text wx:for="{{store.tags}}" wx:key="*this" class="store-card-tag">{{item}}</text>
       </view>
     </view>
-    <view class="store-card-address">
+    <view class="store-card-address" catchtap="handleAddressTap">
       <image class="store-card-icon" src="/static/icons/map-pin.svg" />
       <text>{{store.address}}</text>
     </view>

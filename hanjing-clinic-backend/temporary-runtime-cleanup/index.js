@@ -32,7 +32,7 @@ const fail=(message,statusCode=400)=>Object.assign(new Error(message),{statusCod
 const quote=s=>{if(!/^[a-z_]+$/.test(s))throw fail('无效的数据表');return '`'+s+'`';};
 const tmp=t=>quote('tmp_cleanup_'+t);
 const plans=new Map();
-const nullOnly = new Set(['treatment_records.device_product_id','patient_devices.device_product_id','appointments.ess_assessment_id','appointments.snore_assessment_id','appointments.referral_promoter_id','orders.referral_promoter_id']);
+const nullOnly = new Set(['treatment_records.device_product_id','patient_devices.device_product_id','appointments.ess_assessment_id','appointments.snore_assessment_id','appointments.referral_promoter_id','orders.referral_promoter_id','users.bound_promoter_id']);
 export function validateGroups(ids) {
  if(!Array.isArray(ids)||!ids.length||ids.some(id=>!groups.some(g=>g.id===id)))throw fail('请选择有效的业务范围');
  return [...new Set(ids)].sort();
@@ -62,7 +62,7 @@ export async function runCleanupPlan(ids, execute=false, expectedHash=null, acto
   }
   const [fkRows]=await conn.query('SELECT TABLE_NAME t,COLUMN_NAME c,REFERENCED_TABLE_NAME p,REFERENCED_COLUMN_NAME pc FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL');
   const edges=[...new Map(fkRows.map(r=>[`${r.t}.${r.c}.${r.p}`,r])).values()];
-  for(const [t,c,p] of [['orders','appointment_id','appointments'],['appointment_reschedule_history','appointment_id','appointments'],['fulfillment_factory_items','active_mold_id','fulfillment_molds'],['appointments','referral_promoter_id','distributors'],['orders','referral_promoter_id','distributors']]){
+  for(const [t,c,p] of [['orders','appointment_id','appointments'],['appointment_reschedule_history','appointment_id','appointments'],['fulfillment_factory_items','active_mold_id','fulfillment_molds'],['appointments','referral_promoter_id','distributors'],['orders','referral_promoter_id','distributors'],['users','bound_promoter_id','distributors']]){
    if(columns.get(t)?.some(x=>x.c===c)&&!edges.some(e=>e.t===t&&e.c===c&&e.p===p))edges.push({t,c,p,pc:'id'});
   }
   edges.push({t:'products',c:'category',p:'product_categories',pc:'code'});
@@ -112,7 +112,7 @@ export async function runCleanupPlan(ids, execute=false, expectedHash=null, acto
     else throw fail(`关联到受保护表 ${e.t}，已停止清理`,409);
    }
   }
-  for(const e of edges.filter(e=>nullOnly.has(e.t+'.'+e.c))){const [[r]]=await conn.query(`SELECT COUNT(*) n FROM ${quote(e.t)} c JOIN ${tmp(e.p)} p ON c.${quote(e.c)}=p.${quote(e.pc)}`);if(Number(r.n))updates.push({table:e.t,column:e.c,count:Number(r.n),label:e.c==='referral_promoter_id'?'解除推广员归属，保留订单和预约（同时清理对应推广码/模式）':e.c==='device_product_id'?'解除诊疗设备的商品引用，保留诊疗记录':'解除预约的评估引用'});}
+  for(const e of edges.filter(e=>nullOnly.has(e.t+'.'+e.c))){const [[r]]=await conn.query(`SELECT COUNT(*) n FROM ${quote(e.t)} c JOIN ${tmp(e.p)} p ON c.${quote(e.c)}=p.${quote(e.pc)}`);if(Number(r.n))updates.push({table:e.t,column:e.c,count:Number(r.n),label:e.c==='referral_promoter_id'?'解除推广员归属，保留订单和预约（同时清理对应推广码/模式）':e.c==='bound_promoter_id'?'解除患者账号绑定的后台推广医生，保留患者与微信登录账号':e.c==='device_product_id'?'解除诊疗设备的商品引用，保留诊疗记录':'解除预约的评估引用'});}
   if(affected.some(t=>t.table==='users'))updates.push({table:'users',label:'随患者一并删除微信登录账号及绑定关系、日志、提现卡与授权记录',count:0});
   else if(affected.some(t=>t.table==='patients'))updates.push({table:'users',label:'保留登录账号，清零关联账号积分并重置头像、性别与生日等个人资料；会员与优惠券使用记录随患者清理',count:0});
   if(affected.some(t=>t.table==='appointments'))updates.push({table:'doctor_schedules',label:'重算相关排班的预约占用',count:0});
@@ -138,7 +138,7 @@ export async function runCleanupPlan(ids, execute=false, expectedHash=null, acto
     await conn.query(`UPDATE ${quote(e.t)} c JOIN ${tmp(e.p)} p ON c.${quote(e.c)}=p.${quote(e.pc)} SET c.${quote(field)}=NULL`);
    }
    if(tables.includes(e.t))await conn.query(`UPDATE ${quote(e.t)} c JOIN ${tmp(e.p)} p ON c.${quote(e.c)}=p.${quote(e.pc)} SET c.${quote(e.c)}=NULL`);
-   else if(e.t==='users'&&e.c==='self_patient_id')await conn.query(`UPDATE users c JOIN ${tmp(e.p)} p ON c.self_patient_id=p.id SET c.self_patient_id=NULL`);
+   else if(e.t==='users'&&['self_patient_id','bound_promoter_id'].includes(e.c))await conn.query(`UPDATE users c JOIN ${tmp(e.p)} p ON c.${quote(e.c)}=p.${quote(e.pc)} SET c.${quote(e.c)}=NULL`);
   }
   const remaining=new Set(tables);const order=[];
   while(remaining.size){const leaf=[...remaining].find(p=>!edges.some(e=>e.p===p&&remaining.has(e.t)&&e.t!==p&&(strictParent(e)||columns.get(e.t)?.find(c=>c.c===e.c)?.n!=='YES')));if(!leaf)throw fail('存在不可清理的循环关联，已回滚',409);order.push(leaf);remaining.delete(leaf);}

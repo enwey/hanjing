@@ -988,10 +988,10 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
         <button
           v-if="hasPermission('order:add') && hasPermission('order:view') && hasPermission('medical_record:complete')"
           class="btn btn-warning"
-          :disabled="loading || submitting || savingOnly"
+          :disabled="loading || submitting || savingOnly || Boolean(appt?.cashier_order_id)"
           @click="openCheckoutAndComplete"
         >
-          收费并结束就诊
+          {{ appt?.cashier_order_id ? (appt.cashier_order_status === 'pending' ? '已有待支付订单' : '已开单收银') : '收费并结束就诊' }}
         </button>
         <button v-permission="'medical_record:complete'" class="btn btn-primary" :disabled="submitting || savingOnly" @click="handleSubmit">
           {{ submitting ? '提交中...' : '保存并结束就诊' }}
