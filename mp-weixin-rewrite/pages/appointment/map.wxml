@@ -6,7 +6,7 @@
       wx:if="{{latitude && longitude}}"
       id="storeMap"
       class="store-map"
-      latitude="{{latitude}}"
+      latitude="{{centerLatitude || latitude}}"
       longitude="{{longitude}}"
       scale="16"
       markers="{{markers}}"
@@ -18,16 +18,6 @@
     </view>
 
     <view class="store-card">
-      <view wx:if="{{coverUrl}}" class="store-cover">
-        <image
-          class="store-cover-image {{coverLoaded ? 'store-cover-image--loaded' : ''}}"
-          src="{{coverUrl}}"
-          mode="aspectFill"
-          bindload="handleCoverLoad"
-          binderror="handleCoverError"
-        />
-      </view>
-
       <view class="store-info">
         <text class="store-name">{{name}}</text>
         <text class="store-address">{{address}}</text>

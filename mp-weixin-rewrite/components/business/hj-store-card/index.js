@@ -50,7 +50,7 @@ Component({
           '&address=' +
           encodeURIComponent(store.address || '') +
           '&coverUrl=' +
-          encodeURIComponent(store.coverUrl || '')
+          encodeURIComponent(this.data.imageUrl || store.coverUrl || '')
       );
     },
   },

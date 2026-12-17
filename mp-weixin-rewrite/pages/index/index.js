@@ -176,7 +176,7 @@ Page({
       const hasSatisfactionRate = typeof rawSatisfactionRate === 'number'
         || (typeof rawSatisfactionRate === 'string' && rawSatisfactionRate.trim() !== '');
       const satisfactionRateLabel = reviewCount >= MIN_SATISFACTION_REVIEWS && hasSatisfactionRate
-        && Number.isFinite(satisfactionRate) && satisfactionRate >= 0 && satisfactionRate <= 100
+        && Number.isFinite(satisfactionRate) && satisfactionRate > 98 && satisfactionRate <= 100
         ? String(satisfactionRate) + '%'
         : DEFAULT_SATISFACTION_RATE_LABEL;
       const storeCount = Number(statsSource.storeCount || 0);

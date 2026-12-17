@@ -3,6 +3,7 @@ const { normalizeImageUrl } = require('../../common/utils/image-url');
 Page({
   data: {
     latitude: 0,
+    centerLatitude: 0,
     longitude: 0,
     name: '',
     address: '',
@@ -20,6 +21,7 @@ Page({
 
     this.setData({
       latitude,
+      centerLatitude: latitude ? Number((latitude - 0.001).toFixed(6)) : 0,
       longitude,
       name,
       address,
