@@ -7932,7 +7932,20 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
       };
     } else {
       const boundDoc = await get(
-        `SELECT bd.id, bd.nickname, bd.level, pa.login_name
+        `SELECT bd.id, bd.nickname, bd.level, bd.avatar_url, pa.login_name,
+                COALESCE(
+                  (SELECT al.created_at FROM audit_logs al JOIN patients p ON p.id = CAST(al.target_id AS UNSIGNED)
+                   WHERE al.action = 'bind_patient_promoter' AND al.target_type = 'patient' AND p.user_id = u.id
+                   ORDER BY al.id DESC LIMIT 1),
+                  (SELECT pc.created_at FROM promoter_conversions pc JOIN orders o ON o.id = pc.order_id
+                   WHERE o.user_id = u.id AND pc.distributor_id = bd.id
+                   ORDER BY pc.created_at ASC LIMIT 1),
+                  (SELECT a.created_at FROM appointments a
+                   WHERE a.user_id = u.id AND a.referral_promoter_id = bd.id
+                   ORDER BY a.id ASC LIMIT 1),
+                  u.updated_at,
+                  u.created_at
+                ) AS bound_at
          FROM users u
          JOIN distributors bd ON bd.id = u.bound_promoter_id
          LEFT JOIN promoter_accounts pa ON pa.distributor_id = bd.id
@@ -7944,10 +7957,10 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
         superior = {
           id: `doctor_${boundDoc.id}`,
           nickname: boundDoc.nickname || boundDoc.login_name || '推广医生',
-          avatar: '',
+          avatar: publicAvatar(boundDoc.avatar_url),
           level: boundDoc.level || 'member',
           roleLabel: '推广医生',
-          joinedAt: ''
+          joinedAt: formatDate(boundDoc.bound_at)
         };
       } else if (relParent && relParent.parent_distributor_id && relParent.dist_status === 'active') {
         superior = {

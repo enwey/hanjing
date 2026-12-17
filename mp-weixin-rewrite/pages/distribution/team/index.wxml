@@ -27,7 +27,7 @@
     </view>
 
     <view wx:if="{{superior}}" class="page-section superior-wrap">
-      <view class="section-caption">我的上级（不计入团队统计）</view>
+      <view class="section-caption">上级</view>
       <view class="member-card superior-card">
         <view class="member-card__avatar">
           <image class="member-card__avatar-placeholder" src="/static/images/brand-logo-v20261105.png" mode="aspectFill"></image>
@@ -38,8 +38,7 @@
             <text class="member-card__name">{{superior.nickname}}</text>
             <text class="member-card__tier member-card__tier--superior">{{superior.roleLabel}}</text>
           </view>
-          <text wx:if="{{superior.joinedAtText}}" class="member-card__meta">绑定于 {{superior.joinedAtText}}</text>
-          <text wx:else class="member-card__meta">当前账号推荐上级</text>
+          <text class="member-card__meta">绑定时间：{{superior.joinedAtText || '暂无'}}</text>
         </view>
         <view wx:if="{{superior.levelLabel}}" class="member-card__aside">
           <text class="member-card__level member-card__level--{{superior.levelClass}}">{{superior.levelLabel}}</text>
