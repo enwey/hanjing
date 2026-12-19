@@ -1,8 +1,8 @@
 <view class="page data-v-50b7be62">
   <hj-navbar title="治疗时间线" showBack="{{true}}" />
   <view class="page-content data-v-50b7be62">
-    <block wx:if="{{hasRealTreatmentRecord}}">
-      <view wx:if="{{deviceModel}}" class="status-card data-v-50b7be62">
+    <block wx:if="{{hasRealTreatmentRecord || timelineItems.length}}">
+      <view wx:if="{{hasRealTreatmentRecord && deviceModel}}" class="status-card data-v-50b7be62">
         <text class="status-title data-v-50b7be62">当前治疗</text>
         <view class="status-row data-v-50b7be62"><text class="status-label data-v-50b7be62">设备型号</text><text class="status-value data-v-50b7be62">{{deviceModel}}</text></view>
         <view class="status-row data-v-50b7be62"><text class="status-label data-v-50b7be62">下颌前移量</text><text class="status-value data-v-50b7be62">{{adjustmentValue ? adjustmentValue + 'mm' : ''}}</text></view>

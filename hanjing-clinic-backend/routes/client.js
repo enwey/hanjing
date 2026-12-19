@@ -6889,38 +6889,158 @@ app.get('/api/v1/treatment/timeline', authenticateWxToken, async (req, res) => {
       return res.json({ code: 0, message: 'success', data: [] });
     }
     const treatment = await resolveTreatmentForPatient(patient, req.query.treatmentId);
-    if (!treatment || isPlaceholderTreatmentRecord(treatment)) {
-      return res.json({ code: 0, message: 'success', data: [] });
-    }
+    const hasRealTreatment = Boolean(treatment && !isPlaceholderTreatmentRecord(treatment));
 
-    const timelines = await query(
-      `SELECT *
-       FROM treatment_timelines
-       WHERE treatment_id = ?
-       ORDER BY event_date DESC, id DESC`,
-      [treatment.id]
-    );
     const formatTime = (d) => {
       if (!d) return '';
       const date = new Date(d);
+      if (Number.isNaN(date.getTime())) return String(d).slice(0, 10);
       const y = date.getFullYear();
       const m = String(date.getMonth() + 1).padStart(2, '0');
       const r = String(date.getDate()).padStart(2, '0');
       return `${y}-${m}-${r}`;
     };
-    res.json({
-      code: 0,
-      message: 'success',
-      data: timelines.map(t => ({
-        id: t.id.toString(),
+    const toTimestamp = (d) => {
+      if (!d) return 0;
+      const t = new Date(d).getTime();
+      return Number.isFinite(t) ? t : 0;
+    };
+    const truncateSummary = (value, max = 80) => {
+      const clean = String(value || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return '';
+      return clean.length > max ? `${clean.slice(0, max)}…` : clean;
+    };
+
+    const [timelines, medicalRecords, fulfillmentEvents] = await Promise.all([
+      hasRealTreatment
+        ? query(
+            `SELECT *
+             FROM treatment_timelines
+             WHERE treatment_id = ?
+             ORDER BY event_date DESC, id DESC`,
+            [treatment.id]
+          )
+        : Promise.resolve([]),
+      query(
+        `SELECT m.id, m.visit_date, m.diagnosis, m.doctor_advice, m.created_at,
+                d.name AS doctor_name, a.type AS appointment_type
+         FROM medical_records m
+         LEFT JOIN doctors d ON d.id = m.doctor_id
+         LEFT JOIN appointments a ON a.id = m.appointment_id
+         WHERE m.patient_id = ?
+         ORDER BY m.visit_date ASC, m.id ASC`,
+        [patient.id]
+      ),
+      query(
+        `SELECT e.id, e.fulfillment_case_id, e.event_type, e.created_at, c.status AS case_status
+         FROM fulfillment_events e
+         JOIN fulfillment_cases c ON c.id = e.fulfillment_case_id
+         JOIN orders o ON o.id = c.order_id
+         WHERE c.patient_id = ?
+           AND o.status IN ('paid', 'processing', 'shipping', 'shipped', 'delivered', 'completed')
+           AND e.event_type IN ('mold_completed', 'factory_batch_created', 'device_received')
+         ORDER BY e.id ASC`,
+        [patient.id]
+      )
+    ]);
+
+    const merged = [];
+
+    for (const t of timelines) {
+      const type = t.event_type || 'milestone';
+      const priority = type === 'adjust' ? 60 : type === 'milestone' ? 50 : 45;
+      merged.push({
+        id: String(t.id),
         date: formatTime(t.event_date),
-        type: t.event_type || 'visit',
+        type,
         title: t.event_title,
         description: t.event_desc || '',
         doctorName: t.doctor_name || '',
         icon: t.icon || '',
-        color: t.color || '#3B6BF5'
-      }))
+        color: t.color || '#3B6BF5',
+        _sortTime: toTimestamp(t.created_at || t.event_date),
+        _priority: priority
+      });
+    }
+
+    medicalRecords.forEach((m, index) => {
+      const apptType = String(m.appointment_type || '').toLowerCase();
+      const isRevisit = apptType === 'revisit' || apptType === 'follow_up' || (index > 0 && apptType !== 'first_visit' && apptType !== 'initial');
+      const summary = truncateSummary(m.doctor_advice) || truncateSummary(m.diagnosis) || '已完成本次就诊评估，请留意后续治疗安排';
+      merged.push({
+        id: `mr_${m.id}`,
+        date: formatTime(m.visit_date || m.created_at),
+        type: isRevisit ? 'revisit' : 'visit',
+        title: isRevisit ? '完成门诊复诊' : '完成门诊初诊',
+        description: summary,
+        doctorName: m.doctor_name || '',
+        icon: 'visit',
+        color: '#3B6BF5',
+        _sortTime: toTimestamp(m.created_at || m.visit_date),
+        _priority: 10
+      });
+    });
+
+    const latestCaseEvents = new Map();
+    for (const e of fulfillmentEvents) {
+      const status = String(e.case_status || '');
+      if (e.event_type === 'mold_completed' && ['pending_assignment', 'assigned'].includes(status)) continue;
+      if (e.event_type === 'factory_batch_created' && ['pending_assignment', 'assigned', 'mold_taken'].includes(status)) continue;
+      if (e.event_type === 'device_received' && !['device_received', 'ready_for_fitting', 'fitted'].includes(status)) continue;
+      latestCaseEvents.set(`${e.fulfillment_case_id}:${e.event_type}`, e);
+    }
+
+    const fulfillmentCopyMap = {
+      mold_completed: {
+        type: 'custom',
+        title: '已完成口腔取模',
+        description: '已采集您的口腔模型数据，即将安排专属设备制作',
+        color: '#6366F1',
+        priority: 20
+      },
+      factory_batch_created: {
+        type: 'custom',
+        title: '设备定制制作中',
+        description: '您的专属阻鼾器正在制作中，完成后门店将通知您到店试戴',
+        color: '#8B5CF6',
+        priority: 30
+      },
+      device_received: {
+        type: 'ready',
+        title: '设备已到店，待试戴',
+        description: '您的定制设备已送达门店并验收合格，请留意门店联系安排试戴',
+        color: '#10B981',
+        priority: 40
+      }
+    };
+
+    for (const e of latestCaseEvents.values()) {
+      const meta = fulfillmentCopyMap[e.event_type];
+      if (!meta) continue;
+      merged.push({
+        id: `fe_${e.id}`,
+        date: formatTime(e.created_at),
+        type: meta.type,
+        title: meta.title,
+        description: meta.description,
+        doctorName: '',
+        icon: 'device',
+        color: meta.color,
+        _sortTime: toTimestamp(e.created_at),
+        _priority: meta.priority
+      });
+    }
+
+    merged.sort((a, b) => {
+      if (b.date !== a.date) return b.date.localeCompare(a.date);
+      if (b._sortTime !== a._sortTime) return b._sortTime - a._sortTime;
+      return b._priority - a._priority;
+    });
+
+    res.json({
+      code: 0,
+      message: 'success',
+      data: merged.map(({ _sortTime, _priority, ...item }) => item)
     });
   } catch (error) {
     res.status(500).json({ code: 500, message: '获取时间线失败' });
@@ -7999,7 +8119,12 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
         `SELECT o.user_id, COUNT(DISTINCT dc.order_id) as count, COALESCE(SUM(dc.order_amount), 0) as sales
          FROM distribution_orders dc
          JOIN orders o ON o.id = dc.order_id
-         WHERE dc.distributor_id = ? AND dc.status != 'refunded' AND o.user_id IN (${placeholders})
+         WHERE dc.distributor_id = ?
+           AND dc.status != 'refunded'
+           AND o.pay_at IS NOT NULL
+           AND o.status IN ('paid', 'processing', 'shipping', 'shipped', 'delivered', 'completed')
+           AND o.type <> 'appointment_deposit'
+           AND o.user_id IN (${placeholders})
          GROUP BY o.user_id`,
         [currentDistributor.id, ...childUserIds]
       );
@@ -8010,18 +8135,11 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
         };
       });
     }
-    let paidOrdersSet = new Set();
     let completedAptsSet = new Set();
     let anyAptsSet = new Set();
 
     if (childUserIds.length > 0) {
       const placeholders = childUserIds.map(() => '?').join(',');
-
-      const paidOrders = await query(
-        `SELECT DISTINCT user_id FROM orders WHERE user_id IN (${placeholders}) AND pay_at IS NOT NULL AND status != 'refunded'`,
-        childUserIds
-      );
-      paidOrders.forEach(o => paidOrdersSet.add(o.user_id));
 
       const completedApts = await query(
         `SELECT DISTINCT user_id FROM appointments WHERE user_id IN (${placeholders}) AND status = 'completed'`,
@@ -8030,7 +8148,7 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
       completedApts.forEach(a => completedAptsSet.add(a.user_id));
 
       const anyApts = await query(
-        `SELECT DISTINCT user_id FROM appointments WHERE user_id IN (${placeholders})`,
+        `SELECT DISTINCT user_id FROM appointments WHERE user_id IN (${placeholders}) AND status != 'cancelled'`,
         childUserIds
       );
       anyApts.forEach(a => anyAptsSet.add(a.user_id));
@@ -8045,7 +8163,7 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
       let statusText = '';
       let statusClass = '';
 
-      if (paidOrdersSet.has(rel.child_user_id)) {
+      if (orderCount > 0) {
         status = 'paid';
         statusText = '已成交';
         statusClass = 'paid';

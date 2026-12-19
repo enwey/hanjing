@@ -3,6 +3,10 @@ const patientContextStore = require('../../../stores/patient-context-store');
 
 const TIMELINE_TYPE_LABEL_MAP = {
   visit: '初诊',
+  revisit: '复诊',
+  custom: '定制',
+  ready: '待试戴',
+  milestone: '交付',
   adjust: '调整',
   followup: '随访',
   advice: '医嘱',

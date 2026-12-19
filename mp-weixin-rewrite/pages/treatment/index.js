@@ -482,7 +482,7 @@ Page({
           { key: 'comfort', label: '平均痛感', value: `${calcAveragePainScore(wearingRecords)}/10` },
           { key: 'streak', label: '连续天数', value: `${summary.streak || 0}天` },
         ],
-        showTimelineLink: hasRealTreatmentRecord,
+        showTimelineLink: hasRealTreatmentRecord || timeline.length > 0,
         timelinePreview: buildTimelinePreview(timeline),
       });
     } catch (error) {
