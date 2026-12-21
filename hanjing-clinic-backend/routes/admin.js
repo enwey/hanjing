@@ -6256,6 +6256,31 @@ app.get('/api/admin/products/:id', authenticateToken, async (req, res) => {
   }
 });
 
+app.put('/api/admin/products/batch-status', authenticateToken, async (req, res) => {
+  const { ids, status } = req.body || {};
+  const validStatuses = ['on', 'admin_only', 'off'];
+  const normalizedIds = Array.isArray(ids)
+    ? Array.from(new Set(ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)))
+    : [];
+  if (normalizedIds.length === 0) {
+    return res.status(400).json({ code: 400, message: '请选择要修改的商品' });
+  }
+  if (!validStatuses.includes(status)) {
+    return res.status(400).json({ code: 400, message: '商品状态不合法' });
+  }
+  try {
+    const placeholders = normalizedIds.map(() => '?').join(',');
+    const result = await run(
+      `UPDATE products SET status = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
+      [status, ...normalizedIds]
+    );
+    res.json({ code: 200, message: '批量更新商品状态成功', data: { updatedCount: Number(result.changes || 0) } });
+  } catch (error) {
+    console.error('Batch update product status error:', error);
+    res.status(500).json({ code: 500, message: '批量更新商品状态失败' });
+  }
+});
+
 app.put('/api/admin/products/:id', authenticateToken, async (req, res) => {
   const { id } = req.params;
   try {
@@ -7021,7 +7046,7 @@ app.get('/api/admin/content/articles', authenticateToken, async (req, res) => {
     const list = await query(
       `SELECT p.id, p.title, p.summary, p.content, p.cover_url, p.tags,
               p.related_product_name, p.related_doctor_name, p.related_doctor_id, p.publish_at, p.sort_weight,
-              p.likes_count, p.comments_count, p.is_top, p.status, p.created_at,
+              p.views_count, p.likes_count, p.comments_count, p.is_top, p.status, p.created_at,
               CASE WHEN p.user_role='admin' THEN '兴康明诊所' ELSE u.nickname END AS nickname, u.phone
        FROM community_posts p
        LEFT JOIN users u ON p.user_id = u.id
@@ -7120,6 +7145,51 @@ app.post('/api/admin/content/articles', authenticateToken, async (req, res) => {
     res.json({ code: 200, message: '保存文章成功', data: { id: result.id } });
   } catch (error) {
     res.status(error.statusCode || 500).json({ code: error.statusCode || 500, message: error.statusCode ? error.message : '保存文章失败' });
+  }
+});
+
+app.put('/api/admin/content/articles/batch-status', authenticateToken, async (req, res) => {
+  const { ids, status, reject_reason } = req.body || {};
+  const validStatuses = ['draft', 'pending', 'approved', 'rejected'];
+  const normalizedIds = Array.isArray(ids)
+    ? Array.from(new Set(ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)))
+    : [];
+  if (normalizedIds.length === 0) {
+    return res.status(400).json({ code: 400, message: '请选择要修改的文章' });
+  }
+  if (!validStatuses.includes(status)) {
+    return res.status(400).json({ code: 400, message: '文章状态不合法' });
+  }
+  try {
+    const placeholders = normalizedIds.map(() => '?').join(',');
+    let result;
+    if (status === 'approved') {
+      result = await run(
+        `UPDATE community_posts
+         SET status = ?, publish_at = COALESCE(publish_at, NOW())
+         WHERE id IN (${placeholders}) AND status <> 'deleted'`,
+        [status, ...normalizedIds]
+      );
+    } else if (status === 'rejected') {
+      const reason = typeof reject_reason === 'string' && reject_reason.trim() ? reject_reason.trim().slice(0, 500) : '后台批量下架';
+      result = await run(
+        `UPDATE community_posts
+         SET status = ?, reject_reason = COALESCE(NULLIF(reject_reason, ''), ?)
+         WHERE id IN (${placeholders}) AND status <> 'deleted'`,
+        [status, reason, ...normalizedIds]
+      );
+    } else {
+      result = await run(
+        `UPDATE community_posts
+         SET status = ?
+         WHERE id IN (${placeholders}) AND status <> 'deleted'`,
+        [status, ...normalizedIds]
+      );
+    }
+    res.json({ code: 200, message: '批量更新文章状态成功', data: { updatedCount: Number(result.changes || 0) } });
+  } catch (error) {
+    console.error('Batch update article status error:', error);
+    res.status(500).json({ code: 500, message: '批量更新文章状态失败' });
   }
 });
 

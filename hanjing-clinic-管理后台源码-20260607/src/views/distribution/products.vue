@@ -35,6 +35,9 @@ const pageSize = ref(30)
 const products = ref<Product[]>([])
 const searchKeyword = ref('')
 const activeStatusTab = ref('all')
+const selectedIds = ref<string[]>([])
+const batchStatus = ref<'on' | 'admin_only' | 'off'>('on')
+const batchUpdating = ref(false)
 
 const filteredProducts = computed(() => {
   let list = products.value
@@ -59,6 +62,7 @@ const filteredProducts = computed(() => {
 
 watch([searchKeyword, activeStatusTab], () => {
   currentPage.value = 1
+  selectedIds.value = []
 })
 
 const paginatedProducts = computed(() => {
@@ -145,8 +149,51 @@ async function fetchProducts() {
   try {
     const res: any = await request.get('/api/admin/products')
     products.value = (res.data || []).map(mapProduct)
+    selectedIds.value = []
   } catch (error) {
     MessagePlugin.error('加载商品列表失败')
+  }
+}
+
+const currentVisibleProducts = computed(() => (isMobile.value ? mobileProducts.value : paginatedProducts.value))
+const allCurrentSelected = computed(() => (
+  currentVisibleProducts.value.length > 0 &&
+  currentVisibleProducts.value.every(item => selectedIds.value.includes(item.id))
+))
+
+function toggleSelectAll(event: Event) {
+  const checked = (event.target as HTMLInputElement).checked
+  selectedIds.value = checked ? currentVisibleProducts.value.map(item => item.id) : []
+}
+
+function toggleSelectItem(id: string, event: Event) {
+  const checked = (event.target as HTMLInputElement).checked
+  if (checked) {
+    if (!selectedIds.value.includes(id)) selectedIds.value = [...selectedIds.value, id]
+  } else {
+    selectedIds.value = selectedIds.value.filter(item => item !== id)
+  }
+}
+
+async function handleBatchStatusChange() {
+  if (!selectedIds.value.length || batchUpdating.value) return
+  batchUpdating.value = true
+  try {
+    await request.put('/api/admin/products/batch-status', {
+      ids: selectedIds.value,
+      status: batchStatus.value
+    })
+    const idSet = new Set(selectedIds.value)
+    products.value.forEach(item => {
+      if (idSet.has(item.id)) item.status = batchStatus.value
+    })
+    const labelMap: Record<string, string> = { on: '已上架', admin_only: '仅后台开单', off: '已下架' }
+    MessagePlugin.success(`已批量更新 ${selectedIds.value.length} 个商品为「${labelMap[batchStatus.value]}」`)
+    selectedIds.value = []
+  } catch (error: any) {
+    MessagePlugin.error(error?.response?.data?.message || '批量修改商品状态失败')
+  } finally {
+    batchUpdating.value = false
   }
 }
 
@@ -300,10 +347,34 @@ onMounted(fetchProducts)
         </div>
       </div>
 
+      <div v-if="!isMobile || selectedIds.length > 0" v-permission="'product:status'" class="batch-action-bar">
+        <span class="batch-action-count">已选 {{ selectedIds.length }} 项</span>
+        <select v-model="batchStatus" class="filter-select batch-status-select">
+          <option value="on">已上架</option>
+          <option value="admin_only">仅后台开单</option>
+          <option value="off">已下架</option>
+        </select>
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          :disabled="!selectedIds.length || batchUpdating"
+          @click="handleBatchStatusChange"
+        >{{ batchUpdating ? '提交中...' : '批量修改状态' }}</button>
+        <button
+          v-if="selectedIds.length > 0"
+          type="button"
+          class="btn btn-outline btn-sm"
+          @click="selectedIds = []"
+        >清空</button>
+      </div>
+
       <div class="panel-body" style="padding: 0;">
         <table v-if="!isMobile" class="data-table product-data-table" v-resizable>
           <thead>
             <tr>
+              <th style="width: 40px; text-align: center;">
+                <input type="checkbox" aria-label="全选当前页商品" :checked="allCurrentSelected" @change="toggleSelectAll" />
+              </th>
               <th class="product-col">商品</th>
               <th>价格</th>
               <th>库存</th>
@@ -316,6 +387,14 @@ onMounted(fetchProducts)
           </thead>
           <tbody>
             <tr v-for="product in paginatedProducts" :key="product.id">
+              <td style="text-align: center;">
+                <input
+                  type="checkbox"
+                  :aria-label="`选择商品 ${product.name}`"
+                  :checked="selectedIds.includes(product.id)"
+                  @change="toggleSelectItem(product.id, $event)"
+                />
+              </td>
               <td>
                 <div class="product-cell">
                   <div :class="getIconBoxClass(product)" style="flex-shrink: 0;">
@@ -370,7 +449,7 @@ onMounted(fetchProducts)
               </td>
             </tr>
             <tr v-if="paginatedProducts.length === 0">
-              <td colspan="9" style="text-align: center; color: #9CA3AF; padding: 40px 0;">暂无商品数据</td>
+              <td colspan="10" style="text-align: center; color: #9CA3AF; padding: 40px 0;">暂无商品数据</td>
             </tr>
           </tbody>
         </table>
@@ -391,6 +470,15 @@ onMounted(fetchProducts)
             >
               <div class="mobile-card-head">
                 <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+                  <input
+                    v-permission="'product:status'"
+                    type="checkbox"
+                    :aria-label="`选择商品 ${product.name}`"
+                    :checked="selectedIds.includes(product.id)"
+                    style="flex-shrink: 0;"
+                    @click.stop
+                    @change="toggleSelectItem(product.id, $event)"
+                  />
                   <div :class="getIconBoxClass(product)" style="flex-shrink: 0;">
                     <AppIcon :name="product.icon" size="24" />
                   </div>
@@ -444,6 +532,27 @@ onMounted(fetchProducts)
   align-items: center;
   justify-content: center;
   width: 100%;
+}
+
+.batch-action-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-bottom: 1px solid #F1F5F9;
+  background: #F8FAFC;
+}
+
+.batch-action-count {
+  font-size: 13px;
+  color: #475569;
+  font-weight: 600;
+}
+
+.batch-status-select {
+  width: 140px;
+  height: 32px;
 }
 
 .product-data-table {

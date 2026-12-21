@@ -3015,6 +3015,9 @@ app.get('/api/v1/community/posts/:id', async (req, res) => {
         await run(`UPDATE community_posts SET views_count = views_count + 1 WHERE id = ?`, [postId]);
         viewsCount += 1;
       }
+    } else {
+      await run(`UPDATE community_posts SET views_count = views_count + 1 WHERE id = ?`, [postId]);
+      viewsCount += 1;
     }
 
     const comments = await query(

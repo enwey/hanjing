@@ -19,10 +19,14 @@ const activeStatusTab = ref('all') // 'all', 'draft', 'pending', 'approved', 're
 
 const currentPage = ref(1)
 const pageSize = ref(30)
+const selectedIds = ref<string[]>([])
+const batchStatus = ref<'approved' | 'draft' | 'pending' | 'rejected'>('approved')
+const batchUpdating = ref(false)
 
 // Reset to page 1 on filter changes
 watch([searchKeyword, activeStatusTab, filterCategory], () => {
   currentPage.value = 1
+  selectedIds.value = []
 })
 
 interface Post {
@@ -116,15 +120,58 @@ async function fetchPosts() {
       author: row.nickname || row.phone || '用户',
       avatar: (row.nickname || row.phone || '用').charAt(0),
       category: parseCategory(row.tags),
-      views: 0,
+      views: Number(row.views_count || 0),
       likes: Number(row.likes_count || 0),
       comments: Number(row.comments_count || 0),
       createTime: formatTime(row.created_at),
       status: row.status || 'draft',
       isTop: Boolean(row.is_top)
     }))
+    selectedIds.value = []
   } catch (error) {
     MessagePlugin.error('加载内容列表失败')
+  }
+}
+
+const currentVisiblePosts = computed(() => (isMobile.value ? mobilePosts.value : paginatedPosts.value))
+const allCurrentSelected = computed(() => (
+  currentVisiblePosts.value.length > 0 &&
+  currentVisiblePosts.value.every(item => selectedIds.value.includes(item.id))
+))
+
+function toggleSelectAll(event: Event) {
+  const checked = (event.target as HTMLInputElement).checked
+  selectedIds.value = checked ? currentVisiblePosts.value.map(item => item.id) : []
+}
+
+function toggleSelectItem(id: string, event: Event) {
+  const checked = (event.target as HTMLInputElement).checked
+  if (checked) {
+    if (!selectedIds.value.includes(id)) selectedIds.value = [...selectedIds.value, id]
+  } else {
+    selectedIds.value = selectedIds.value.filter(item => item !== id)
+  }
+}
+
+async function handleBatchStatusChange() {
+  if (!selectedIds.value.length || batchUpdating.value) return
+  batchUpdating.value = true
+  try {
+    await request.put('/api/admin/content/articles/batch-status', {
+      ids: selectedIds.value,
+      status: batchStatus.value
+    })
+    const idSet = new Set(selectedIds.value)
+    posts.value.forEach(item => {
+      if (idSet.has(item.id)) item.status = batchStatus.value
+    })
+    const labelMap: Record<string, string> = { approved: '已通过', draft: '草稿', pending: '待审核', rejected: '已下架' }
+    MessagePlugin.success(`已批量更新 ${selectedIds.value.length} 篇文章为「${labelMap[batchStatus.value]}」`)
+    selectedIds.value = []
+  } catch (error: any) {
+    MessagePlugin.error(error?.response?.data?.message || '批量修改文章状态失败')
+  } finally {
+    batchUpdating.value = false
   }
 }
 
@@ -539,11 +586,36 @@ watch(operationColumnWidth, () => {
         </div>
       </t-drawer>
 
+      <div v-if="!isMobile || selectedIds.length > 0" v-permission="'content:audit'" class="batch-action-bar">
+        <span class="batch-action-count">已选 {{ selectedIds.length }} 项</span>
+        <select v-model="batchStatus" class="filter-select batch-status-select">
+          <option value="approved">已通过</option>
+          <option value="draft">草稿</option>
+          <option value="pending">待审核</option>
+          <option value="rejected">已下架</option>
+        </select>
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          :disabled="!selectedIds.length || batchUpdating"
+          @click="handleBatchStatusChange"
+        >{{ batchUpdating ? '提交中...' : '批量修改状态' }}</button>
+        <button
+          v-if="selectedIds.length > 0"
+          type="button"
+          class="btn btn-outline btn-sm"
+          @click="selectedIds = []"
+        >清空</button>
+      </div>
+
       <!-- Data Table -->
       <div class="panel-body" style="padding: 0;">
         <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
+              <th style="width: 40px; text-align: center;">
+                <input type="checkbox" aria-label="全选当前页文章" :checked="allCurrentSelected" @change="toggleSelectAll" />
+              </th>
               <th>文章标题</th>
               <th>发布作者</th>
               <th>文章分类</th>
@@ -557,6 +629,14 @@ watch(operationColumnWidth, () => {
           </thead>
           <tbody>
             <tr v-for="post in paginatedPosts" :key="post.id">
+              <td style="text-align: center;">
+                <input
+                  type="checkbox"
+                  :aria-label="`选择文章 ${post.title}`"
+                  :checked="selectedIds.includes(post.id)"
+                  @change="toggleSelectItem(post.id, $event)"
+                />
+              </td>
               <td data-label="文章标题">
                 <div style="font-weight: 600; color: #1F2937; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden;">
                   <span v-if="post.isTop" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #FEF2F2; color: #EF4444; font-weight: 700; flex-shrink: 0;">置顶</span>
@@ -605,7 +685,7 @@ watch(operationColumnWidth, () => {
               </td>
             </tr>
             <tr v-if="paginatedPosts.length === 0">
-              <td colspan="9" style="text-align: center; color: #9CA3AF; padding: 40px 0;">暂无匹配的科普文章数据</td>
+              <td colspan="10" style="text-align: center; color: #9CA3AF; padding: 40px 0;">暂无匹配的科普文章数据</td>
             </tr>
           </tbody>
         </table>
@@ -625,12 +705,23 @@ watch(operationColumnWidth, () => {
               @click="hasPermission('content:edit') && router.push('/content/edit/' + post.id)"
             >
               <div class="mobile-card-head">
-                <div style="min-width: 0; flex: 1;">
-                  <div class="mobile-card-title" style="display: flex; align-items: center; gap: 6px; min-width: 0;">
-                    <span v-if="post.isTop" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #FEF2F2; color: #EF4444; font-weight: 700; flex-shrink: 0;">置顶</span>
-                    <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ post.title }}</span>
+                <div style="display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex: 1;">
+                  <input
+                    v-permission="'content:audit'"
+                    type="checkbox"
+                    :aria-label="`选择文章 ${post.title}`"
+                    :checked="selectedIds.includes(post.id)"
+                    style="margin-top: 4px; flex-shrink: 0;"
+                    @click.stop
+                    @change="toggleSelectItem(post.id, $event)"
+                  />
+                  <div style="min-width: 0; flex: 1;">
+                    <div class="mobile-card-title" style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+                      <span v-if="post.isTop" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #FEF2F2; color: #EF4444; font-weight: 700; flex-shrink: 0;">置顶</span>
+                      <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ post.title }}</span>
+                    </div>
+                    <div class="mobile-card-sub">{{ post.author }} · {{ post.category }}</div>
                   </div>
-                  <div class="mobile-card-sub">{{ post.author }} · {{ post.category }}</div>
                 </div>
                 <span class="status-tag gray" v-if="post.status === 'draft'">草稿</span>
                 <span class="status-tag gold" v-else-if="post.status === 'pending'">待审核</span>
@@ -638,7 +729,7 @@ watch(operationColumnWidth, () => {
                 <span class="status-tag red" v-else-if="post.status === 'rejected'">已下架</span>
               </div>
               <div class="mobile-card-body">
-                <div class="mobile-card-row"><span>互动数据</span><span>赞 {{ post.likes }} · 评 {{ post.comments }}</span></div>
+                <div class="mobile-card-row"><span>互动数据</span><span>阅 {{ post.views }} · 赞 {{ post.likes }} · 评 {{ post.comments }}</span></div>
                 <div class="mobile-card-row"><span>发布时间</span><span>{{ post.createTime }}</span></div>
               </div>
               <div class="mobile-card-actions" @click.stop>
@@ -758,6 +849,26 @@ watch(operationColumnWidth, () => {
 </template>
 
 <style scoped>
+.batch-action-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-bottom: 1px solid #F1F5F9;
+  background: #F8FAFC;
+}
+
+.batch-action-count {
+  font-size: 13px;
+  color: #475569;
+  font-weight: 600;
+}
+
+.batch-status-select {
+  width: 120px;
+  height: 32px;
+}
 .content-header-actions { display:flex;gap:12px;align-items:center; }
 .report-filter { margin-bottom:16px; }
 .comment-toolbar { display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap; }
