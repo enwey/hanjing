@@ -4121,9 +4121,9 @@ app.put('/api/v1/user/family-members/:id', authenticateWxToken, async (req, res)
         if (isSelfEditing) {
           await conn.execute(
             `UPDATE users
-             SET gender = ?, age = ?, birthday = ?, id_card = ?, avatar_url = COALESCE(?, avatar_url)
+             SET gender = ?, birthday = ?, avatar_url = COALESCE(?, avatar_url)
              WHERE id = ?`,
-            [genderVal, ageVal, birthdayVal, idCardEnc, avatarClean, req.user.id]
+            [genderVal, birthdayVal, avatarClean, req.user.id]
           );
         }
       }
