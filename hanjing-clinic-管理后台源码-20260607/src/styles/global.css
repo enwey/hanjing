@@ -269,9 +269,15 @@ div::-webkit-scrollbar-thumb:hover {
   white-space: nowrap;
   text-decoration: none !important;
 }
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
 .btn-primary {
   background: var(--primary-500);
   color: #fff;
+  border: 1px solid transparent;
 }
 .btn-primary:hover {
   background: #2A52D4;
@@ -1568,6 +1574,12 @@ div::-webkit-scrollbar-thumb:hover {
     display: flex !important;
     gap: 10px !important;
     padding-top: 12px !important;
+  }
+
+  .t-dialog__footer > div {
+    display: flex !important;
+    width: 100% !important;
+    gap: 10px !important;
   }
 
   .t-dialog__footer .t-button {

@@ -36,6 +36,7 @@ const products = ref<Product[]>([])
 const searchKeyword = ref('')
 const activeStatusTab = ref('all')
 const selectedIds = ref<string[]>([])
+const batchDialogVisible = ref(false)
 const batchStatus = ref<'on' | 'admin_only' | 'off'>('on')
 const batchUpdating = ref(false)
 
@@ -175,6 +176,12 @@ function toggleSelectItem(id: string, event: Event) {
   }
 }
 
+function openBatchStatusDialog() {
+  if (!selectedIds.value.length) return
+  batchStatus.value = 'on'
+  batchDialogVisible.value = true
+}
+
 async function handleBatchStatusChange() {
   if (!selectedIds.value.length || batchUpdating.value) return
   batchUpdating.value = true
@@ -190,6 +197,7 @@ async function handleBatchStatusChange() {
     const labelMap: Record<string, string> = { on: '已上架', admin_only: '仅后台开单', off: '已下架' }
     MessagePlugin.success(`已批量更新 ${selectedIds.value.length} 个商品为「${labelMap[batchStatus.value]}」`)
     selectedIds.value = []
+    batchDialogVisible.value = false
   } catch (error: any) {
     MessagePlugin.error(error?.response?.data?.message || '批量修改商品状态失败')
   } finally {
@@ -281,7 +289,19 @@ onMounted(fetchProducts)
         <div class="page-title">商品管理</div>
         <div class="page-title-sub">统一管理小程序商城商品，上下架与是否参与分销都在这里设置</div>
       </div>
-      <button v-permission="'product:add'" class="btn btn-primary" @click="handleAdd"><AppIcon name="plus" /> 添加商品</button>
+      <div class="header-actions">
+        <button
+          v-permission="'product:status'"
+          type="button"
+          class="btn"
+          :class="selectedIds.length > 0 ? 'btn-primary' : 'btn-outline'"
+          :disabled="selectedIds.length === 0"
+          @click="openBatchStatusDialog"
+        >
+          批量修改状态{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
+        </button>
+        <button v-permission="'product:add'" class="btn btn-primary" @click="handleAdd"><AppIcon name="plus" /> 添加商品</button>
+      </div>
     </div>
 
     <div class="panel">
@@ -344,28 +364,17 @@ onMounted(fetchProducts)
               <AppIcon name="search" />
             </template>
           </t-input>
+          <button
+            v-if="selectedIds.length > 0"
+            v-permission="'product:status'"
+            type="button"
+            class="btn btn-primary btn-sm"
+            style="flex-shrink: 0; white-space: nowrap; height: 36px; border-radius: 999px; padding: 0 14px;"
+            @click="openBatchStatusDialog"
+          >
+            批量改状态 ({{ selectedIds.length }})
+          </button>
         </div>
-      </div>
-
-      <div v-if="!isMobile || selectedIds.length > 0" v-permission="'product:status'" class="batch-action-bar">
-        <span class="batch-action-count">已选 {{ selectedIds.length }} 项</span>
-        <select v-model="batchStatus" class="filter-select batch-status-select">
-          <option value="on">已上架</option>
-          <option value="admin_only">仅后台开单</option>
-          <option value="off">已下架</option>
-        </select>
-        <button
-          type="button"
-          class="btn btn-primary btn-sm"
-          :disabled="!selectedIds.length || batchUpdating"
-          @click="handleBatchStatusChange"
-        >{{ batchUpdating ? '提交中...' : '批量修改状态' }}</button>
-        <button
-          v-if="selectedIds.length > 0"
-          type="button"
-          class="btn btn-outline btn-sm"
-          @click="selectedIds = []"
-        >清空</button>
       </div>
 
       <div class="panel-body" style="padding: 0;">
@@ -522,10 +531,32 @@ onMounted(fetchProducts)
         />
       </div>
     </div>
+
+    <t-dialog
+      v-model:visible="batchDialogVisible"
+      header="批量修改商品状态"
+      width="420px"
+      :confirm-btn="{ content: '保存', loading: batchUpdating }"
+      @confirm="handleBatchStatusChange"
+    >
+      <div class="batch-dialog-tip">已选中 {{ selectedIds.length }} 个商品，请选择目标状态：</div>
+      <t-radio-group v-model="batchStatus" class="batch-status-radio-group">
+        <t-radio value="on">已上架</t-radio>
+        <t-radio value="admin_only">仅后台开单</t-radio>
+        <t-radio value="off">已下架</t-radio>
+      </t-radio-group>
+    </t-dialog>
   </div>
 </template>
 
 <style scoped>
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .actions {
   display: flex;
   gap: 6px;
@@ -534,25 +565,22 @@ onMounted(fetchProducts)
   width: 100%;
 }
 
-.batch-action-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 16px;
-  border-bottom: 1px solid #F1F5F9;
-  background: #F8FAFC;
-}
-
-.batch-action-count {
+.batch-dialog-tip {
   font-size: 13px;
   color: #475569;
-  font-weight: 600;
+  margin-bottom: 14px;
 }
 
-.batch-status-select {
-  width: 140px;
-  height: 32px;
+.batch-status-radio-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start !important;
+  gap: 12px;
+}
+
+.batch-status-radio-group :deep(.t-radio) {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
 }
 
 .product-data-table {

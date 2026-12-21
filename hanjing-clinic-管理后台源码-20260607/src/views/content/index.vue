@@ -20,6 +20,7 @@ const activeStatusTab = ref('all') // 'all', 'draft', 'pending', 'approved', 're
 const currentPage = ref(1)
 const pageSize = ref(30)
 const selectedIds = ref<string[]>([])
+const batchDialogVisible = ref(false)
 const batchStatus = ref<'approved' | 'draft' | 'pending' | 'rejected'>('approved')
 const batchUpdating = ref(false)
 
@@ -153,6 +154,12 @@ function toggleSelectItem(id: string, event: Event) {
   }
 }
 
+function openBatchStatusDialog() {
+  if (!selectedIds.value.length) return
+  batchStatus.value = 'approved'
+  batchDialogVisible.value = true
+}
+
 async function handleBatchStatusChange() {
   if (!selectedIds.value.length || batchUpdating.value) return
   batchUpdating.value = true
@@ -168,6 +175,7 @@ async function handleBatchStatusChange() {
     const labelMap: Record<string, string> = { approved: '已通过', draft: '草稿', pending: '待审核', rejected: '已下架' }
     MessagePlugin.success(`已批量更新 ${selectedIds.value.length} 篇文章为「${labelMap[batchStatus.value]}」`)
     selectedIds.value = []
+    batchDialogVisible.value = false
   } catch (error: any) {
     MessagePlugin.error(error?.response?.data?.message || '批量修改文章状态失败')
   } finally {
@@ -433,7 +441,21 @@ watch(operationColumnWidth, () => {
         <div class="page-title">科普文章</div>
         <div class="page-title-sub">共 {{ stats.total }} 篇科普文章，包含 {{ stats.pending }} 篇待审核内容</div>
       </div>
-      <div class="content-header-actions"><button v-permission="'content:audit'" class="btn btn-outline" @click="openReports">举报处理</button><button v-if="!isMobile" v-permission="'content:add'" class="btn btn-primary" @click="router.push('/content/edit')"><AppIcon name="plus" />  撰写科普文章</button></div>
+      <div class="content-header-actions">
+        <button
+          v-if="!isMobile || selectedIds.length > 0"
+          v-permission="'content:audit'"
+          type="button"
+          class="btn"
+          :class="selectedIds.length > 0 ? 'btn-primary' : 'btn-outline'"
+          :disabled="selectedIds.length === 0"
+          @click="openBatchStatusDialog"
+        >
+          批量修改状态{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
+        </button>
+        <button v-permission="'content:audit'" class="btn btn-outline" @click="openReports">举报处理</button>
+        <button v-if="!isMobile" v-permission="'content:add'" class="btn btn-primary" @click="router.push('/content/edit')"><AppIcon name="plus" />  撰写科普文章</button>
+      </div>
     </div>
 
     <!-- 统计卡片 -->
@@ -586,28 +608,6 @@ watch(operationColumnWidth, () => {
         </div>
       </t-drawer>
 
-      <div v-if="!isMobile || selectedIds.length > 0" v-permission="'content:audit'" class="batch-action-bar">
-        <span class="batch-action-count">已选 {{ selectedIds.length }} 项</span>
-        <select v-model="batchStatus" class="filter-select batch-status-select">
-          <option value="approved">已通过</option>
-          <option value="draft">草稿</option>
-          <option value="pending">待审核</option>
-          <option value="rejected">已下架</option>
-        </select>
-        <button
-          type="button"
-          class="btn btn-primary btn-sm"
-          :disabled="!selectedIds.length || batchUpdating"
-          @click="handleBatchStatusChange"
-        >{{ batchUpdating ? '提交中...' : '批量修改状态' }}</button>
-        <button
-          v-if="selectedIds.length > 0"
-          type="button"
-          class="btn btn-outline btn-sm"
-          @click="selectedIds = []"
-        >清空</button>
-      </div>
-
       <!-- Data Table -->
       <div class="panel-body" style="padding: 0;">
         <table v-if="!isMobile" class="data-table" v-resizable>
@@ -759,6 +759,21 @@ watch(operationColumnWidth, () => {
     <t-dialog v-model:visible="rejectionVisible" header="拒绝发布" width="480px" :confirm-btn="{ content: '确认拒绝', loading: moderationBusy }" @confirm="confirmReject">
       <t-form label-align="top"><t-form-item label="拒绝原因"><t-textarea v-model="rejectionReason" :maxlength="500" placeholder="请说明需要修改的内容，作者将收到此原因" /></t-form-item></t-form>
     </t-dialog>
+    <t-dialog
+      v-model:visible="batchDialogVisible"
+      header="批量修改文章状态"
+      width="420px"
+      :confirm-btn="{ content: '保存', loading: batchUpdating }"
+      @confirm="handleBatchStatusChange"
+    >
+      <div class="batch-dialog-tip">已选中 {{ selectedIds.length }} 篇文章，请选择目标状态：</div>
+      <t-radio-group v-model="batchStatus" class="batch-status-radio-group">
+        <t-radio value="approved">已通过</t-radio>
+        <t-radio value="draft">草稿</t-radio>
+        <t-radio value="pending">待审核</t-radio>
+        <t-radio value="rejected">已下架</t-radio>
+      </t-radio-group>
+    </t-dialog>
     <t-dialog v-model:visible="reportsVisible" header="举报处理" width="min(960px, 94vw)" :footer="false">
       <div class="report-filter"><t-radio-group v-model="reportStatus" variant="default-filled" @change="reportPage = 1; fetchReports()"><t-radio-button value="pending">待处理</t-radio-button><t-radio-button value="all">全部</t-radio-button></t-radio-group></div>
       <t-table :data="reports" :loading="reportsLoading" row-key="id" :columns="[{colKey:'title',title:'举报对象',ellipsis:true},{colKey:'reason',title:'举报原因',width:140},{colKey:'result_text',title:'处理说明',ellipsis:true},{colKey:'status',title:'状态',width:100},{colKey:'operation',title:'操作',width:80}]">
@@ -849,25 +864,22 @@ watch(operationColumnWidth, () => {
 </template>
 
 <style scoped>
-.batch-action-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 10px 16px;
-  border-bottom: 1px solid #F1F5F9;
-  background: #F8FAFC;
-}
-
-.batch-action-count {
+.batch-dialog-tip {
   font-size: 13px;
   color: #475569;
-  font-weight: 600;
+  margin-bottom: 14px;
 }
 
-.batch-status-select {
-  width: 120px;
-  height: 32px;
+.batch-status-radio-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start !important;
+  gap: 12px;
+}
+
+.batch-status-radio-group :deep(.t-radio) {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
 }
 .content-header-actions { display:flex;gap:12px;align-items:center; }
 .report-filter { margin-bottom:16px; }
