@@ -570,6 +570,15 @@ function openStoreAccounts(store: Store) {
             <t-button size="small" theme="primary" variant="outline">选用</t-button>
           </div>
         </div>
+        <div class="map-picker-footer">
+          <span class="map-picker-tip">未配置地图 Key 时仅支持道路级搜索；如需精确到楼栋，可前往腾讯地图点选坐标后手动填入。</span>
+          <a
+            class="map-picker-ext-link"
+            href="https://lbs.qq.com/getPoint/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >打开腾讯坐标拾取器 ↗</a>
+        </div>
       </div>
     </t-dialog>
   </div>
@@ -645,6 +654,33 @@ function openStoreAccounts(store: Store) {
   color: #94A3B8;
   font-size: 13px;
   padding: 36px 12px;
+}
+.map-picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #F1F5F9;
+  flex-wrap: wrap;
+}
+.map-picker-tip {
+  font-size: 12px;
+  color: #64748B;
+  line-height: 1.4;
+  flex: 1;
+  min-width: 200px;
+}
+.map-picker-ext-link {
+  font-size: 12px;
+  font-weight: 500;
+  color: #2563EB;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.map-picker-ext-link:hover {
+  text-decoration: underline;
 }
 
 .store-thumb {
