@@ -2,6 +2,11 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
+
+const { isMobile } = useIsMobile()
 
 interface Banner {
   id: string;
@@ -39,6 +44,19 @@ const paginatedBanners = computed(() => {
   const end = start + pageSize.value
   return filteredBanners.value.slice(start, end)
 })
+
+const {
+  displayItems: mobileBanners,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(
+  isMobile,
+  filteredBanners,
+  paginatedBanners,
+  () => [activeTab.value, searchKeyword.value],
+  fetchBanners
+)
 
 watch([activeTab, searchKeyword], () => {
   currentPage.value = 1
@@ -268,7 +286,7 @@ watch(operationColumnWidth, () => {
       </div>
 
       <div class="panel-body">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th>排序</th>
@@ -333,6 +351,48 @@ watch(operationColumnWidth, () => {
             </tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :item-count="mobileBanners.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div
+              v-for="b in mobileBanners"
+              :key="b.id"
+              class="mobile-card is-clickable"
+              @click="handleEdit(b.id)"
+            >
+              <div class="mobile-card-head">
+                <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+                  <div class="banner-preview-box" style="flex-shrink: 0;" :style="{ background: b.previewColor }">
+                    {{ b.previewText }}
+                  </div>
+                  <div style="min-width: 0; flex: 1;">
+                    <div class="mobile-card-title" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ b.title }}</div>
+                    <div class="mobile-card-sub">排序 #{{ b.sort }} · {{ b.validity }}</div>
+                  </div>
+                </div>
+                <span class="status-tag green" v-if="b.status === 'active'">展示中</span>
+                <span class="status-tag gray" v-else-if="b.status === 'inactive'">已下架</span>
+                <span class="status-tag gray" v-else-if="b.status === 'expired'">已过期</span>
+              </div>
+              <div class="mobile-card-body">
+                <div class="mobile-card-row"><span>跳转链接</span><span>{{ b.link || '—' }}</span></div>
+              </div>
+              <div class="mobile-card-actions" @click.stop>
+                <button v-permission="'banner:edit'" class="btn btn-xs btn-outline" @click="moveSort(b.id, 'up')" :disabled="banners.findIndex(item => item.id === b.id) === 0">↑</button>
+                <button v-permission="'banner:edit'" class="btn btn-xs btn-outline" @click="moveSort(b.id, 'down')" :disabled="banners.findIndex(item => item.id === b.id) === banners.length - 1">↓</button>
+                <button v-permission="'banner:edit'" class="btn btn-xs btn-danger" @click="handleToggle(b.id)" v-if="b.status === 'active'">下架</button>
+                <button v-permission="'banner:edit'" class="btn btn-xs btn-success" @click="handleToggle(b.id)" v-if="b.status === 'inactive'">上架</button>
+                <button v-permission="'banner:delete'" class="btn btn-xs btn-danger" @click="handleDelete(b.id)" v-if="b.status === 'expired' || b.status === 'inactive'">删除</button>
+              </div>
+            </div>
+            <div v-if="mobileBanners.length === 0" class="mobile-card-empty">暂无匹配的轮播图数据</div>
+          </div>
+        </MobilePullList>
       </div>
       
       <!-- 分页 footer -->
@@ -508,5 +568,14 @@ select.form-control {
 }
 .status-tag.gray::before {
   background: #9CA3AF;
+}
+
+@media (max-width: 768px) {
+  .filter-input {
+    width: 100% !important;
+  }
+  .panel-body {
+    padding: 0 !important;
+  }
 }
 </style>

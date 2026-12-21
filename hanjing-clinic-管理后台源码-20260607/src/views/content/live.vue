@@ -5,6 +5,11 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import ImageUploadField from '@/components/ImageUploadField.vue'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
+
+const { isMobile } = useIsMobile()
 
 type LiveStatus = 'upcoming' | 'live' | 'replay'
 
@@ -88,6 +93,19 @@ const paginatedRooms = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value
   return filteredRooms.value.slice(start, start + pageSize.value)
 })
+
+const {
+  displayItems: mobileRooms,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(
+  isMobile,
+  filteredRooms,
+  paginatedRooms,
+  () => [activeTab.value, searchKeyword.value],
+  fetchRooms
+)
 
 const stats = computed(() => ({
   total: rooms.value.length,
@@ -402,7 +420,7 @@ onMounted(async () => {
       </div>
 
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th>直播封面</th>
@@ -463,6 +481,56 @@ onMounted(async () => {
             </tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :item-count="mobileRooms.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div
+              v-for="room in mobileRooms"
+              :key="room.id"
+              class="mobile-card"
+              :class="{ 'is-clickable': hasPermission('live:edit') }"
+              @click="hasPermission('live:edit') && handleEdit(room.id)"
+            >
+              <div class="mobile-card-head">
+                <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+                  <img :src="room.coverUrl || defaultCover" class="cover-image" style="width: 64px; height: 36px; flex-shrink: 0;" alt="直播封面" @error="handleImageError">
+                  <div style="min-width: 0; flex: 1;">
+                    <div class="mobile-card-title" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ room.title }}</div>
+                    <div class="mobile-card-sub">主播: {{ room.anchorName || '--' }} · 房间 {{ room.wechatRoomId || '--' }}</div>
+                  </div>
+                </div>
+                <span class="status-tag" :class="getStatusClass(room.status)">
+                  {{ getStatusLabel(room.status) }}
+                </span>
+              </div>
+              <div class="mobile-card-body">
+                <div class="mobile-card-row"><span>开播时间</span><span>{{ formatTime(room.startTime) }}</span></div>
+                <div class="mobile-card-row"><span>关联商品</span><span>{{ getProductNames(room.productIds) }}</span></div>
+                <div class="mobile-card-row"><span>观看人数</span><strong>{{ room.viewerCount }}</strong></div>
+              </div>
+              <div class="mobile-card-actions" @click.stop>
+                <button
+                  v-permission="'live:sync'"
+                  class="btn btn-xs btn-outline"
+                  :disabled="!room.wechatRoomId || syncingId === room.id"
+                  @click="handleSyncWechat(room.id)"
+                >
+                  {{ syncingId === room.id ? '同步中...' : '同步微信信息' }}
+                </button>
+                <button v-permission="'live:edit'" v-if="room.status !== 'upcoming'" class="btn btn-xs btn-outline" @click="updateStatus(room.id, 'upcoming')">设为预告</button>
+                <button v-permission="'live:edit'" v-if="room.status !== 'live'" class="btn btn-xs btn-success" @click="updateStatus(room.id, 'live')">设为直播中</button>
+                <button v-permission="'live:edit'" v-if="room.status !== 'replay'" class="btn btn-xs btn-outline" @click="updateStatus(room.id, 'replay')">设为回放</button>
+                <button v-permission="'live:delete'" class="btn btn-xs btn-danger" @click="handleDelete(room.id)">删除</button>
+              </div>
+            </div>
+            <div v-if="!loading && mobileRooms.length === 0" class="mobile-card-empty">暂无直播数据</div>
+          </div>
+        </MobilePullList>
       </div>
 
       <div class="pagination-footer">
@@ -764,6 +832,26 @@ select.form-control {
 @media (max-width: 1200px) {
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .tip-card {
+    margin-bottom: 0;
+    padding: 12px 14px;
+  }
+  .stat-grid {
+    gap: 10px;
+    margin-bottom: 0;
+  }
+  .stat-card {
+    padding: 14px;
+  }
+  .filter-input {
+    width: 100% !important;
+  }
+  .form-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

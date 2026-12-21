@@ -3,6 +3,12 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useRouter } from 'vue-router'
 import request from '@/utils/request'
+import { hasPermission } from '@/utils/permission'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
+
+const { isMobile } = useIsMobile()
 
 interface Product {
   id: string
@@ -60,6 +66,19 @@ const paginatedProducts = computed(() => {
   const end = start + pageSize.value
   return filteredProducts.value.slice(start, end)
 })
+
+const {
+  displayItems: mobileProducts,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(
+  isMobile,
+  filteredProducts,
+  paginatedProducts,
+  () => [activeStatusTab.value, searchKeyword.value],
+  fetchProducts
+)
 
 const operationColumnWidth = computed(() => {
   if (paginatedProducts.value.length === 0) {
@@ -258,7 +277,7 @@ onMounted(fetchProducts)
       </div>
 
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table product-data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table product-data-table" v-resizable>
           <thead>
             <tr>
               <th class="product-col">商品</th>
@@ -331,6 +350,54 @@ onMounted(fetchProducts)
             </tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :item-count="mobileProducts.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div
+              v-for="product in mobileProducts"
+              :key="product.id"
+              class="mobile-card"
+              :class="{ 'is-clickable': hasPermission('product:edit') }"
+              @click="hasPermission('product:edit') && handleEdit(product.id)"
+            >
+              <div class="mobile-card-head">
+                <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+                  <div :class="getIconBoxClass(product)" style="flex-shrink: 0;">
+                    <AppIcon :name="product.icon" size="24" />
+                  </div>
+                  <div style="min-width: 0; flex: 1;">
+                    <div class="mobile-card-title" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ product.name }}</div>
+                    <div class="mobile-card-sub">{{ product.categoryName }} · ¥{{ product.price.toLocaleString() }}</div>
+                  </div>
+                </div>
+                <span v-if="product.status === 'on'" class="status-tag green">已上架</span>
+                <span v-else-if="product.status === 'admin_only'" class="status-tag blue">仅后台开单</span>
+                <span v-else class="status-tag gray">已下架</span>
+              </div>
+              <div class="mobile-card-body">
+                <div class="mobile-card-row"><span>库存 / 销量</span><span>{{ product.stock }} / {{ product.sales }}</span></div>
+                <div class="mobile-card-row">
+                  <span>一级佣金</span>
+                  <span v-if="product.isDistribution">{{ product.commission1 }}% (¥{{ ((product.price * product.commission1) / 100).toLocaleString(undefined, { maximumFractionDigits: 0 }) }})</span>
+                  <span v-else>普通商品</span>
+                </div>
+              </div>
+              <div class="mobile-card-actions" @click.stop>
+                <button v-permission="'product:status'" v-if="product.status === 'on'" class="btn btn-xs btn-danger" @click="handleToggle(product.id)">下架</button>
+                <button v-permission="'product:status'" v-else-if="product.status === 'off'" class="btn btn-xs btn-success" @click="handleToggle(product.id)">上架</button>
+                <button v-permission="'product:promotion'" v-if="product.isDistribution" class="btn btn-xs btn-warning" @click="handleToggleDistribution(product.id)">取消推广</button>
+                <button v-permission="'product:promotion'" v-else class="btn btn-xs btn-outline" @click="handleToggleDistribution(product.id)">设为推广</button>
+                <button v-permission="'product:delete'" class="btn btn-xs btn-danger" @click="handleDelete(product.id)">删除</button>
+              </div>
+            </div>
+            <div v-if="mobileProducts.length === 0" class="mobile-card-empty">暂无商品数据</div>
+          </div>
+        </MobilePullList>
       </div>
 
       <div class="pagination-footer">
@@ -627,5 +694,11 @@ onMounted(fetchProducts)
 
 .filter-input:focus {
   border-color: #3B6BF5;
+}
+
+@media (max-width: 768px) {
+  .filter-input {
+    width: 100% !important;
+  }
 }
 </style>

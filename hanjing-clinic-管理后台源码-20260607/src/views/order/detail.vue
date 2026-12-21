@@ -963,4 +963,14 @@ select.form-control {
 .status-tag.red::before {
   background: #EF4444;
 }
+
+@media (max-width: 768px) {
+  .card-grid-2,
+  .info-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .info-item:nth-child(even) {
+    border-left: none;
+  }
+}
 </style>

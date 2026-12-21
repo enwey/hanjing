@@ -4,6 +4,12 @@ import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import ImageUploadField from '@/components/ImageUploadField.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
+import { hasPermission } from '@/utils/permission'
+
+const { isMobile } = useIsMobile()
 
 const router = useRouter()
 const currentPage = ref(1)
@@ -124,6 +130,19 @@ const paginatedStores = computed(() => {
   return stores.value.slice(start, end)
 })
 
+const {
+  displayItems: mobileStores,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(
+  isMobile,
+  computed(() => stores.value),
+  paginatedStores,
+  () => 0,
+  fetchStores
+)
+
 function openEdit(store: any) {
   isEdit.value = true
   editStore.value = { 
@@ -211,8 +230,18 @@ function openStoreAccounts(store: Store) {
 
 <template>
   <div class="page-container">
+    <button
+      v-if="isMobile"
+      v-permission="'store:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="新增门店"
+      @click="openCreate"
+    >
+      <AppIcon name="plus" />
+    </button>
     <!-- Header -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">门店管理</div>
         <div class="page-title-sub">管理所有门店/诊所信息</div>
@@ -221,13 +250,13 @@ function openStoreAccounts(store: Store) {
     </div>
 
     <!-- 门店卡片 -->
-    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:20px;">
+    <div v-if="!isMobile" class="store-card-grid">
       <div v-for="store in paginatedStores" :key="store.id" class="panel" style="margin-bottom:0;">
         <div class="panel-body" style="padding: 20px;">
           <!-- 上半部分：图标 + 基本信息 -->
           <div style="display:flex;gap:16px;">
             <div class="store-thumb" :style="{ background: store.coverUrl ? '#F8FAFC' : store.iconBg }">
-              <img v-if="store.coverUrl" class="store-thumb-img" :src="store.coverUrl" :alt="store.name">
+              <img v-if="store.coverUrl" class="store-thumb-img" :src="store.coverUrl" :alt="store.name" @error="store.coverUrl = ''">
               <AppIcon v-else :name="store.icon" size="36" />
             </div>
             <div style="flex:1; min-width: 0;">
@@ -285,8 +314,85 @@ function openStoreAccounts(store: Store) {
       </div>
     </div>
 
+    <MobilePullList
+      v-else
+      :has-more="mobileHasMore"
+      :item-count="mobileStores.length"
+      :on-refresh="handleMobileRefresh"
+      :on-load-more="handleMobileLoadMore"
+    >
+      <div class="store-card-grid">
+        <div
+          v-for="store in mobileStores"
+          :key="store.id"
+          class="panel"
+          :class="{ 'is-clickable': hasPermission('store:edit') }"
+          style="margin-bottom:0;"
+          @click="hasPermission('store:edit') && openEdit(store)"
+        >
+          <div class="panel-body" style="padding: 20px;">
+            <div style="display:flex;gap:12px;">
+              <div class="store-thumb" :style="{ background: store.coverUrl ? '#F8FAFC' : store.iconBg }">
+                <img v-if="store.coverUrl" class="store-thumb-img" :src="store.coverUrl" :alt="store.name" @error="store.coverUrl = ''">
+                <AppIcon v-else :name="store.icon" size="28" />
+              </div>
+              <div style="flex:1; min-width: 0;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                  <span style="font-size:15px;font-weight:700;color:#111827;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ store.name }}</span>
+                  <span :class="['status-tag', store.status === 'open' ? 'green' : (store.status === 'closed' ? 'gray' : 'gold')]" style="flex-shrink:0;">
+                    {{ store.status === 'open' ? '营业中' : (store.status === 'closed' ? '已停用' : '筹备中') }}
+                  </span>
+                </div>
+                <div style="font-size:12px;color:#6B7280;line-height:1.5;word-break:break-word;">{{ store.address }}</div>
+                <div style="font-size:12px;color:#9CA3AF;margin-top:4px;word-break:break-word;">
+                  <AppIcon name="phone" /> {{ store.phone || '未填写电话' }} · <AppIcon name="clock" /> {{ store.status === 'prepare' ? '待定' : (store.hours || []).map(h => `${h.openTime}-${h.closeTime}`).join(' ') }}
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
+                  <span v-for="tag in store.features" :key="tag" style="font-size: 11px; background: #ECFDF5; color: #16A34A; padding: 2.5px 6px; border-radius: 4px; font-weight: 500;">
+                    {{ tag }}
+                  </span>
+                  <span v-if="!store.features || store.features.length === 0" style="font-size: 11px; background: #F3F4F6; color: #9CA3AF; padding: 2.5px 6px; border-radius: 4px;">
+                    暂无特色标签
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:0;margin-top:12px;padding-top:12px;border-top:1px solid #F3F4F6;">
+              <div style="flex:1;min-width:0;text-align:center;border-right:1px solid #F3F4F6;">
+                <div style="font-size:18px;font-weight:800;color:#3B6BF5;">{{ store.doctors }}</div>
+                <div style="font-size:11px;color:#9CA3AF;">坐诊医生</div>
+              </div>
+              <div style="flex:1;min-width:0;text-align:center;border-right:1px solid #F3F4F6;">
+                <div style="font-size:18px;font-weight:800;color:#22C55E;">{{ store.devices }}</div>
+                <div style="font-size:11px;color:#9CA3AF;">监测设备</div>
+              </div>
+              <div style="flex:1;min-width:0;text-align:center;border-right:1px solid #F3F4F6;">
+                <div style="font-size:18px;font-weight:800;color:#F59E0B;">{{ store.monthBookings }}</div>
+                <div style="font-size:11px;color:#9CA3AF;">本月预约</div>
+              </div>
+              <div style="flex:1;min-width:0;text-align:center;">
+                <div style="font-size:18px;font-weight:800;color:#374151;">{{ store.monthRevenue }}</div>
+                <div style="font-size:11px;color:#9CA3AF;">本月营收</div>
+              </div>
+            </div>
+
+            <div class="store-card-actions" @click.stop>
+              <button v-permission="'store:edit'" class="btn btn-sm btn-outline" @click="openEdit(store)">编辑信息</button>
+              <button v-permission="'schedule:view'" class="btn btn-sm btn-outline" @click="openStoreSchedule(store)">排班管理</button>
+              <button v-permission="'member:view'" class="btn btn-sm btn-outline" @click="openStoreAccounts(store)">人员配置</button>
+              <button v-permission="'store:report'" class="btn btn-sm btn-outline" @click="router.push('/store/report/' + store.id)">数据报表</button>
+              <button v-permission="'store:delete'" v-if="store.status !== 'closed'" class="btn btn-sm btn-outline" @click="handleDisable(store)">停用</button>
+            </div>
+          </div>
+        </div>
+        <div v-if="mobileStores.length === 0" class="mobile-card-empty">暂无门店数据</div>
+      </div>
+    </MobilePullList>
+
     <!-- 分页 -->
     <t-pagination
+      v-if="!isMobile"
       v-model:current="currentPage"
       v-model:pageSize="pageSize"
       :total="stores.length"
@@ -512,5 +618,31 @@ function openStoreAccounts(store: Store) {
 }
 .status-tag.gray::before {
   background: #9ca3af;
+}
+.store-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+}
+
+.store-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.store-card-actions > .btn {
+  flex: 1 1 calc(50% - 4px);
+  min-width: 0;
+}
+
+@media (max-width: 768px) {
+  .store-card-grid .panel-body {
+    padding: 14px !important;
+  }
+  .store-card-grid .panel.is-clickable {
+    cursor: pointer;
+  }
 }
 </style>

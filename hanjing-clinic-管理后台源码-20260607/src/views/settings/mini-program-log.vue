@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+import MobilePullList from '@/components/MobilePullList.vue'
 
 interface MiniProgramLog {
   id: number
@@ -36,6 +38,10 @@ const traceId = ref('')
 const diagnostics = ref<any>({})
 const loadError = ref('')
 const loading = ref(false)
+const loadingMore = ref(false)
+const selectedLog = ref<MiniProgramLog | null>(null)
+const { isMobile } = useIsMobile()
+const mobileHasMore = computed(() => logs.value.length < total.value)
 
 const levelOptions = [
   { label: '全部等级', value: '' },
@@ -132,8 +138,8 @@ function emptyReasons() {
   ]
 }
 
-async function fetchLogs() {
-  loading.value = true
+async function fetchLogs(append = false) {
+  if (!append) loading.value = true
   loadError.value = ''
   try {
     const res: any = await request.get('/api/admin/mini-program-logs', {
@@ -146,13 +152,22 @@ async function fetchLogs() {
         traceId: traceId.value,
       },
     })
-    logs.value = res.data?.list || []
+    const nextList: MiniProgramLog[] = res.data?.list || []
+    if (append) {
+      const existingIds = new Set(logs.value.map(item => item.id))
+      const deduped = nextList.filter(item => !existingIds.has(item.id))
+      logs.value = [...logs.value, ...deduped]
+    } else {
+      logs.value = nextList
+    }
     total.value = Number(res.data?.total || 0)
     unfilteredTotal.value = Number(res.data?.unfilteredTotal || 0)
     diagnostics.value = res.data?.diagnostics || {}
   } catch (error) {
-    logs.value = []
-    total.value = 0
+    if (!append) {
+      logs.value = []
+      total.value = 0
+    }
     const err: any = error
     loadError.value = err?.response?.data?.message || err?.message || '加载小程序日志失败'
     diagnostics.value = err?.response?.data?.data?.diagnostics || {}
@@ -162,14 +177,34 @@ async function fetchLogs() {
   }
 }
 
+const handleMobileRefresh = async () => {
+  currentPage.value = 1
+  await fetchLogs(false)
+}
+
+const handleMobileLoadMore = async () => {
+  if (loadingMore.value || !mobileHasMore.value) return
+  loadingMore.value = true
+  try {
+    currentPage.value += 1
+    await fetchLogs(true)
+  } finally {
+    loadingMore.value = false
+  }
+}
+
 watch([keyword, level, event, traceId], () => {
   currentPage.value = 1
-  fetchLogs()
+  fetchLogs(false)
 })
 
-watch([currentPage, pageSize], fetchLogs)
+watch([currentPage, pageSize], () => {
+  if (!isMobile.value) {
+    fetchLogs(false)
+  }
+})
 
-onMounted(fetchLogs)
+onMounted(() => fetchLogs(false))
 </script>
 
 <template>
@@ -179,7 +214,7 @@ onMounted(fetchLogs)
         <div class="page-title">小程序日志</div>
         <div class="page-title-sub">记录小程序登录、接口请求、页面异常等排查信息。</div>
       </div>
-      <t-button theme="primary" :loading="loading" @click="fetchLogs">刷新</t-button>
+      <t-button theme="primary" :loading="loading" @click="() => { currentPage = 1; fetchLogs(false) }">刷新</t-button>
     </div>
 
     <div class="panel">
@@ -202,57 +237,94 @@ onMounted(fetchLogs)
       </div>
 
       <div class="panel-body table-wrap">
-        <table v-if="logs.length > 0" class="data-table">
-          <thead>
-            <tr>
-              <th>时间</th>
-              <th>等级</th>
-              <th>事件</th>
-              <th>页面 / 接口</th>
-              <th>错误信息</th>
-              <th>设备</th>
-              <th>Trace ID</th>
-              <th>详情</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in logs" :key="row.id">
-              <td class="muted small">{{ formatTime(row.created_at) }}</td>
-              <td>
-                <t-tag :theme="levelTheme(row.level)" variant="light" size="small">{{ row.level }}</t-tag>
-              </td>
-              <td>{{ row.event }}</td>
-              <td>
-                <div>{{ row.route || '-' }}</div>
-                <div class="muted small">{{ row.method }} {{ row.api_url }} {{ row.status_code || '' }}</div>
-              </td>
-              <td class="message-cell">{{ row.message || '-' }}</td>
-              <td>
-                <div>{{ row.device_model || row.platform || '-' }}</div>
-                <div class="muted small">{{ row.env_version }} / {{ row.network_type || '-' }} / SDK {{ row.sdk_version || '-' }}</div>
-              </td>
-              <td class="trace">{{ row.trace_id || '-' }}</td>
-              <td>
-                <t-popup placement="left" show-arrow>
-                  <template #content>
-                    <pre class="extra-pre">{{ parseExtra(row.extra) }}</pre>
-                  </template>
-                  <t-button size="small" variant="text">查看</t-button>
-                </t-popup>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <template v-if="!isMobile">
+          <table v-if="logs.length > 0" class="data-table">
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>等级</th>
+                <th>事件</th>
+                <th>页面 / 接口</th>
+                <th>错误信息</th>
+                <th>设备</th>
+                <th>Trace ID</th>
+                <th>详情</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in logs" :key="row.id">
+                <td class="muted small">{{ formatTime(row.created_at) }}</td>
+                <td>
+                  <t-tag :theme="levelTheme(row.level)" variant="light" size="small">{{ row.level }}</t-tag>
+                </td>
+                <td>{{ row.event }}</td>
+                <td>
+                  <div>{{ row.route || '-' }}</div>
+                  <div class="muted small">{{ row.method }} {{ row.api_url }} {{ row.status_code || '' }}</div>
+                </td>
+                <td class="message-cell">{{ row.message || '-' }}</td>
+                <td>
+                  <div>{{ row.device_model || row.platform || '-' }}</div>
+                  <div class="muted small">{{ row.env_version }} / {{ row.network_type || '-' }} / SDK {{ row.sdk_version || '-' }}</div>
+                </td>
+                <td class="trace">{{ row.trace_id || '-' }}</td>
+                <td>
+                  <t-popup placement="left" show-arrow>
+                    <template #content>
+                      <pre class="extra-pre">{{ parseExtra(row.extra) }}</pre>
+                    </template>
+                    <t-button size="small" variant="text">查看</t-button>
+                  </t-popup>
+                </td>
+              </tr>
+            </tbody>
+          </table>
 
-        <div v-else class="empty-state">
-          <div class="empty-title">{{ emptyTitle() }}</div>
-          <ul>
-            <li v-for="item in emptyReasons()" :key="item">{{ item }}</li>
-          </ul>
-        </div>
+          <div v-else class="empty-state">
+            <div class="empty-title">{{ emptyTitle() }}</div>
+            <ul>
+              <li v-for="item in emptyReasons()" :key="item">{{ item }}</li>
+            </ul>
+          </div>
+        </template>
+
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :loading-more="loadingMore"
+          :item-count="logs.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div
+              v-for="row in logs"
+              :key="row.id"
+              class="mobile-card is-clickable"
+              @click="selectedLog = row"
+            >
+              <div class="mobile-card-head">
+                <div style="min-width: 0;">
+                  <div class="mobile-card-title">{{ row.event }}</div>
+                  <div class="mobile-card-sub">{{ formatTime(row.created_at) }}</div>
+                </div>
+                <t-tag :theme="levelTheme(row.level)" variant="light" size="small">{{ row.level }}</t-tag>
+              </div>
+              <div class="mobile-card-body">
+                <div class="mobile-card-row"><span>页面/接口</span><span>{{ row.route || '-' }}{{ row.api_url ? ` (${row.method || ''} ${row.api_url})` : '' }}</span></div>
+                <div class="mobile-card-row"><span>错误信息</span><span>{{ row.message || '-' }}</span></div>
+                <div class="mobile-card-row"><span>设备</span><span>{{ row.device_model || row.platform || '-' }}</span></div>
+                <div class="mobile-card-row"><span>Trace ID</span><span style="font-family: monospace;">{{ row.trace_id || '-' }}</span></div>
+              </div>
+            </div>
+            <div v-if="logs.length === 0" class="mobile-card-empty">
+              <div>{{ emptyTitle() }}</div>
+            </div>
+          </div>
+        </MobilePullList>
       </div>
 
-      <div class="pagination-footer">
+      <div v-if="!isMobile" class="pagination-footer">
         <t-pagination
           v-model:current="currentPage"
           v-model:pageSize="pageSize"
@@ -261,6 +333,28 @@ onMounted(fetchLogs)
         />
       </div>
     </div>
+
+    <t-dialog
+      :visible="!!selectedLog"
+      :header="selectedLog?.event || '日志详情'"
+      width="min(680px, calc(100vw - 24px))"
+      :footer="false"
+      @close="selectedLog = null"
+    >
+      <div v-if="selectedLog" class="log-detail-dialog">
+        <div class="mobile-card-row"><span>时间</span><span>{{ formatTime(selectedLog.created_at) }}</span></div>
+        <div class="mobile-card-row"><span>等级</span><span>{{ selectedLog.level }}</span></div>
+        <div class="mobile-card-row"><span>页面</span><span>{{ selectedLog.route || '-' }}</span></div>
+        <div class="mobile-card-row"><span>接口</span><span>{{ selectedLog.method || '' }} {{ selectedLog.api_url || '-' }} {{ selectedLog.status_code || '' }}</span></div>
+        <div class="mobile-card-row"><span>错误信息</span><span>{{ selectedLog.message || '-' }}</span></div>
+        <div class="mobile-card-row"><span>设备</span><span>{{ selectedLog.device_model || selectedLog.platform || '-' }} / {{ selectedLog.env_version || '-' }} / {{ selectedLog.network_type || '-' }}</span></div>
+        <div class="mobile-card-row"><span>Trace ID</span><span style="font-family: monospace;">{{ selectedLog.trace_id || '-' }}</span></div>
+        <div class="log-detail-extra">
+          <div class="log-detail-extra-label">附加数据 (Extra)</div>
+          <pre class="extra-pre">{{ parseExtra(selectedLog.extra) }}</pre>
+        </div>
+      </div>
+    </t-dialog>
   </div>
 </template>
 
@@ -349,5 +443,55 @@ onMounted(fetchLogs)
   margin: 0;
   padding-left: 20px;
   line-height: 1.9;
+}
+
+.log-detail-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.log-detail-extra {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #eef2f7;
+}
+
+.log-detail-extra-label {
+  font-size: 12px;
+  color: #6b7280;
+  margin-bottom: 6px;
+}
+
+@media (max-width: 768px) {
+  .page-container,
+  .panel {
+    min-width: 0;
+  }
+
+  .filter-left {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .filter-input,
+  .filter-select,
+  .event-select,
+  .filter-trace {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .diagnostic-bar {
+    padding: 10px 0;
+  }
+
+  .extra-pre {
+    max-width: 100%;
+  }
+
+  .empty-state {
+    padding: 24px 12px;
+  }
 }
 </style>

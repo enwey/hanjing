@@ -5,8 +5,13 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { hasPermission } from '@/utils/permission'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
 
 const router = useRouter()
+const { isMobile } = useIsMobile()
+const mobileCategorySheetOpen = ref(false)
 
 const searchKeyword = ref('')
 const filterCategory = ref('')
@@ -74,6 +79,19 @@ const paginatedPosts = computed(() => {
   const end = start + pageSize.value
   return filteredPosts.value.slice(start, end)
 })
+
+const {
+  displayItems: mobilePosts,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(
+  isMobile,
+  filteredPosts,
+  paginatedPosts,
+  () => [searchKeyword.value, activeStatusTab.value, filterCategory.value],
+  fetchPosts
+)
 
 function formatTime(value: string) {
   if (!value) return '—'
@@ -439,7 +457,7 @@ watch(operationColumnWidth, () => {
           </div>
         </div>
 
-        <div style="display: flex; gap: 10px; align-items: center;">
+        <div v-if="!isMobile" style="display: flex; gap: 10px; align-items: center;">
           <select v-model="filterCategory" class="filter-select" style="width: 120px; cursor: pointer;">
             <option value="">全部分类</option>
             <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
@@ -452,11 +470,68 @@ watch(operationColumnWidth, () => {
             style="width: 200px;"
           >
         </div>
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="searchKeyword"
+            name="content-search-keyword"
+            placeholder="搜索标题/作者"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+          <button
+            type="button"
+            class="mobile-filter-toggle-btn"
+            :class="{ active: mobileCategorySheetOpen || !!filterCategory }"
+            @click="mobileCategorySheetOpen = true"
+          >
+            <span>{{ filterCategory || '分类' }}</span>
+          </button>
+        </div>
       </div>
+
+      <t-drawer
+        v-if="isMobile"
+        v-model:visible="mobileCategorySheetOpen"
+        placement="bottom"
+        size="auto"
+        :header="false"
+        :footer="false"
+        class="mobile-sheet-drawer"
+      >
+        <div class="mobile-filter-sheet">
+          <div class="mobile-sheet-handle"></div>
+          <div class="mobile-sheet-header">
+            <span>选择文章分类</span>
+            <button type="button" class="mobile-sheet-close" aria-label="关闭" @click="mobileCategorySheetOpen = false">×</button>
+          </div>
+          <div class="mobile-sheet-body">
+            <div class="mobile-sheet-chips cols-3">
+              <button
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: !filterCategory }"
+                @click="filterCategory = ''; mobileCategorySheetOpen = false"
+              >全部分类</button>
+              <button
+                v-for="cat in categories"
+                :key="cat"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: filterCategory === cat }"
+                @click="filterCategory = cat; mobileCategorySheetOpen = false"
+              >{{ cat }}</button>
+            </div>
+          </div>
+        </div>
+      </t-drawer>
 
       <!-- Data Table -->
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th>文章标题</th>
@@ -472,13 +547,13 @@ watch(operationColumnWidth, () => {
           </thead>
           <tbody>
             <tr v-for="post in paginatedPosts" :key="post.id">
-              <td>
+              <td data-label="文章标题">
                 <div style="font-weight: 600; color: #1F2937; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden;">
                   <span v-if="post.isTop" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #FEF2F2; color: #EF4444; font-weight: 700; flex-shrink: 0;">置顶</span>
                   <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;" :title="post.title">{{ post.title }}</span>
                 </div>
               </td>
-              <td>
+              <td data-label="发布作者">
                 <div class="name-cell" style="min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 8px;">
                   <div class="avatar-xs" :style="{ background: getAvatarBg(post.author), flexShrink: 0 }">
                     {{ post.avatar }}
@@ -486,14 +561,14 @@ watch(operationColumnWidth, () => {
                   <span style="font-size: 13px; color: #4B5563; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ post.author }}</span>
                 </div>
               </td>
-              <td>
+              <td data-label="文章分类">
                 <span style="font-size: 11px; padding: 2px 8px; border-radius: 12px; background: #F3F4F6; color: #4B5563; font-weight: 500;">
                   {{ post.category }}
                 </span>
               </td>
-              <td style="font-weight: 600;">{{ post.views.toLocaleString() }}</td>
-              <td style="font-weight: 600;">{{ post.likes }}</td>
-              <td style="font-weight: 600;">
+              <td data-label="阅读量" style="font-weight: 600;">{{ post.views.toLocaleString() }}</td>
+              <td data-label="点赞数" style="font-weight: 600;">{{ post.likes }}</td>
+              <td data-label="评论数" style="font-weight: 600;">
                 <span
                   v-if="hasPermission('content:view')"
                   class="comment-count-link"
@@ -501,8 +576,8 @@ watch(operationColumnWidth, () => {
                 >{{ post.comments }}</span>
                 <span v-else>{{ post.comments }}</span>
               </td>
-              <td style="font-size: 12px; color: #9CA3AF;">{{ post.createTime }}</td>
-              <td>
+              <td data-label="发布时间" style="font-size: 12px; color: #9CA3AF;">{{ post.createTime }}</td>
+              <td data-label="状态">
                 <span class="status-tag gray" v-if="post.status === 'draft'">草稿</span>
                 <span class="status-tag gold" v-else-if="post.status === 'pending'">待审核</span>
                 <span class="status-tag green" v-else-if="post.status === 'approved'">已通过</span>
@@ -524,6 +599,49 @@ watch(operationColumnWidth, () => {
             </tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :item-count="mobilePosts.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div
+              v-for="post in mobilePosts"
+              :key="post.id"
+              class="mobile-card"
+              :class="{ 'is-clickable': hasPermission('content:edit') }"
+              @click="hasPermission('content:edit') && router.push('/content/edit/' + post.id)"
+            >
+              <div class="mobile-card-head">
+                <div style="min-width: 0; flex: 1;">
+                  <div class="mobile-card-title" style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+                    <span v-if="post.isTop" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #FEF2F2; color: #EF4444; font-weight: 700; flex-shrink: 0;">置顶</span>
+                    <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ post.title }}</span>
+                  </div>
+                  <div class="mobile-card-sub">{{ post.author }} · {{ post.category }}</div>
+                </div>
+                <span class="status-tag gray" v-if="post.status === 'draft'">草稿</span>
+                <span class="status-tag gold" v-else-if="post.status === 'pending'">待审核</span>
+                <span class="status-tag green" v-else-if="post.status === 'approved'">已通过</span>
+                <span class="status-tag red" v-else-if="post.status === 'rejected'">已下架</span>
+              </div>
+              <div class="mobile-card-body">
+                <div class="mobile-card-row"><span>互动数据</span><span>赞 {{ post.likes }} · 评 {{ post.comments }}</span></div>
+                <div class="mobile-card-row"><span>发布时间</span><span>{{ post.createTime }}</span></div>
+              </div>
+              <div class="mobile-card-actions" @click.stop>
+                <button v-permission="'content:audit'" class="btn btn-xs btn-success" @click="approve(post.id)" v-if="post.status === 'pending'">通过</button>
+                <button v-permission="'content:audit'" class="btn btn-xs btn-danger" @click="reject(post.id)" v-if="post.status === 'pending'">拒绝</button>
+                <button v-permission="'content:view'" class="btn btn-xs btn-outline" @click="openComments(post)">评论</button>
+                <button v-permission="'content:edit'" class="btn btn-xs btn-outline" @click="toggleTop(post.id)">{{ post.isTop ? '取消置顶' : '置顶' }}</button>
+                <button v-permission="'content:delete'" class="btn btn-xs btn-danger" style="background: #FEF2F2; color: #EF4444; border: 1px solid #FEE2E2;" @click="handleDelete(post.id)">删除</button>
+              </div>
+            </div>
+            <div v-if="mobilePosts.length === 0" class="mobile-card-empty">暂无匹配的科普文章数据</div>
+          </div>
+        </MobilePullList>
       </div>
 
       <!-- Pagination Footer -->
@@ -908,5 +1026,16 @@ watch(operationColumnWidth, () => {
   font-size: 12px;
   color: #9CA3AF;
   margin-top: 4px;
+}
+
+@media (max-width: 768px) {
+  .content-header-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .stat-grid-3 {
+    margin-bottom: 0;
+    gap: 10px;
+  }
 }
 </style>

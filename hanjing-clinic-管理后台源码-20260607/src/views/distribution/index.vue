@@ -123,7 +123,7 @@ onMounted(() => { fetchOverview(); fetchDistribution() })
 </script>
 
 <template>
-  <div>
+  <div class="distribution-overview">
     <!-- Header -->
     <div class="page-title-row">
       <div>
@@ -199,13 +199,13 @@ onMounted(() => { fetchOverview(); fetchDistribution() })
             </thead>
             <tbody>
               <tr v-for="row in leaderBoard" :key="row.rank">
-                <td style="font-weight: 700; text-align: center; color: #9CA3AF;">
+                <td data-label="排名" style="font-weight: 700; text-align: center; color: #9CA3AF;">
                   <span v-if="row.rank === 1" style="color: #FFD700;"><AppIcon name="medal-gold" /> </span>
                   <span v-else-if="row.rank === 2" style="color: #C0C0C0;"><AppIcon name="medal-silver" /> </span>
                   <span v-else-if="row.rank === 3" style="color: #CD7F32;"><AppIcon name="medal-bronze" /> </span>
                   <span v-else>{{ row.rank }}</span>
                 </td>
-                <td>
+                <td data-label="推广员">
                   <div class="name-cell">
                     <div class="avatar-sm" :style="{ background: row.avatarBg }">
                       {{ row.name.substring(0, 1) }}
@@ -213,13 +213,13 @@ onMounted(() => { fetchOverview(); fetchDistribution() })
                     <span style="font-weight: 600; color: #1F2937;">{{ row.name }}</span>
                   </div>
                 </td>
-                <td>
+                <td data-label="等级">
                   <span style="font-size:11px;padding:2px 8px;border-radius:12px;background:#F3F4F6;color:#4B5563;font-weight:600;">
                     <AppIcon :name="row.emoji" /> {{ row.level }}
                   </span>
                 </td>
-                <td style="font-weight:600;">{{ row.orders }}</td>
-                <td style="font-weight:700;color:#F5A623;">¥{{ yuan(row.commission) }}</td>
+                <td data-label="推广订单" style="font-weight:600;">{{ row.orders }}</td>
+                <td data-label="累计佣金" style="font-weight:700;color:#F5A623;">¥{{ yuan(row.commission) }}</td>
               </tr>
               <tr v-if="!leaderBoard.length"><td colspan="5" class="table-empty">暂无推广员业绩</td></tr>
             </tbody>
@@ -247,12 +247,12 @@ onMounted(() => { fetchOverview(); fetchDistribution() })
             </thead>
             <tbody>
               <tr v-for="(row, idx) in recentCommissions" :key="idx">
-                <td style="font-size:12px;color:#9CA3AF;">{{ row.date }}</td>
-                <td style="font-weight:600;color:#1F2937;">{{ row.promoter }}</td>
-                <td>{{ row.patient }}</td>
-                <td style="font-size:12px;color:#6B7280;">{{ row.product }}</td>
-                <td style="font-weight:600;">¥{{ yuan(row.amount) }}</td>
-                <td style="font-weight:700;color:#22C55E;">+¥{{ yuan(row.commission) }}</td>
+                <td data-label="时间" style="font-size:12px;color:#9CA3AF;">{{ row.date }}</td>
+                <td data-label="推广员" style="font-weight:600;color:#1F2937;">{{ row.promoter }}</td>
+                <td data-label="患者">{{ row.patient }}</td>
+                <td data-label="商品" style="font-size:12px;color:#6B7280;">{{ row.product }}</td>
+                <td data-label="交易额" style="font-weight:600;">¥{{ yuan(row.amount) }}</td>
+                <td data-label="产生佣金" style="font-weight:700;color:#22C55E;">+¥{{ yuan(row.commission) }}</td>
               </tr>
               <tr v-if="!recentCommissions.length"><td colspan="6" class="table-empty">暂无分销业绩动态</td></tr>
             </tbody>
@@ -629,5 +629,61 @@ onMounted(() => { fetchOverview(); fetchDistribution() })
 .stat-card-icon { flex-shrink: 0; }
 @media (max-width: 1100px) {
   .page-title-row { flex-wrap: wrap; gap: 12px; }
+}
+@media (max-width: 768px) {
+  .distribution-overview {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    margin-bottom: 0 !important;
+  }
+  .stat-card {
+    padding: 14px !important;
+    border-radius: 14px !important;
+    min-width: 0;
+  }
+  .stat-card-header {
+    margin-bottom: 10px !important;
+  }
+  .stat-card-icon {
+    width: 32px !important;
+    height: 32px !important;
+    border-radius: 9px !important;
+  }
+  .stat-card-icon svg {
+    width: 16px !important;
+    height: 16px !important;
+  }
+  .stat-card-value {
+    font-size: 20px !important;
+  }
+  .dashboard-grid {
+    gap: 12px !important;
+  }
+  .panel {
+    min-width: 0;
+  }
+  .panel-header {
+    padding: 4px 2px 8px;
+    border-bottom: none;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+  .panel-body {
+    padding: 12px 0 0 !important;
+  }
+  .table-scroll {
+    min-width: 0;
+    overflow-x: hidden !important;
+  }
+  .table-scroll .data-table {
+    min-width: 0 !important;
+  }
 }
 </style>

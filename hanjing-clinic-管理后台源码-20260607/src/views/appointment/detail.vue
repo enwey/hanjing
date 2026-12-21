@@ -2062,4 +2062,14 @@ function handleViewProfile() {
   .previous-vitals-section {
     display: none !important;
   }
+}
+
+@media (max-width: 768px) {
+  .card-grid-2,
+  .info-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .info-item:nth-child(even) {
+    border-left: none;
+  }
 }</style>

@@ -7,8 +7,10 @@ import request from '@/utils/request'
 import { formatShanghaiDateOnly } from '@/utils/dateTime'
 
 import { visibleMenuGroups } from '@/utils/menu'
+import { useIsMobile } from '@/composables/useIsMobile'
 
 const router = useRouter()
+const { isMobile } = useIsMobile()
 const canOpenMenu = (path: string) => {
   try { return visibleMenuGroups(JSON.parse(localStorage.getItem('user_info') || '{}')).some(group => group.items.some(item => item.path === path)) }
   catch { return false }
@@ -415,7 +417,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div>
+  <div class="page-container">
     <!-- Title Row -->
     <div class="page-title-row">
       <div>
@@ -538,7 +540,23 @@ onUnmounted(() => {
           <div class="panel-title">今日预约</div>
           <button v-if="canOpenMenu('/appointment')" class="btn btn-sm btn-outline" @click="router.push('/appointment')">查看全部</button>
         </div>
-        <div class="table-scroll">
+        <div v-if="isMobile" class="mobile-compact-list">
+          <div v-if="!todayAppointments.length" class="mobile-compact-empty">{{ appointmentListError || '暂无今日预约' }}</div>
+          <div v-for="app in todayAppointments" :key="app.id" class="mobile-compact-card">
+            <div class="mobile-compact-row">
+              <div class="mobile-compact-patient">
+                <div class="avatar-sm" :style="{ background: app.avatarColor }">{{ app.patient.slice(0, 1) }}</div>
+                <span class="mobile-compact-title">{{ app.patient }}</span>
+              </div>
+              <span :class="['status-tag', app.statusTheme]">{{ app.status }}</span>
+            </div>
+            <div class="mobile-compact-row mobile-compact-sub">
+              <span>医生：{{ app.doctor }}</span>
+              <span>{{ app.time }}</span>
+            </div>
+          </div>
+        </div>
+        <div v-else class="table-scroll">
         <table class="data-table">
           <thead>
             <tr>
@@ -576,7 +594,20 @@ onUnmounted(() => {
           <div class="panel-title">最新订单</div>
           <button v-if="canOpenMenu('/order')" class="btn btn-sm btn-outline" @click="router.push('/order')">查看全部</button>
         </div>
-        <div class="table-scroll">
+        <div v-if="isMobile" class="mobile-compact-list">
+          <div v-if="!latestOrders.length" class="mobile-compact-empty">{{ orderListError || '暂无最新订单' }}</div>
+          <div v-for="order in latestOrders" :key="order.orderNo" class="mobile-compact-card">
+            <div class="mobile-compact-row">
+              <span class="mobile-compact-id">{{ order.orderNo }}</span>
+              <span :class="['status-tag', order.statusTheme]">{{ order.status }}</span>
+            </div>
+            <div class="mobile-compact-row">
+              <span class="mobile-compact-title">{{ order.product }}</span>
+              <span class="mobile-compact-amount">{{ order.amount }}</span>
+            </div>
+          </div>
+        </div>
+        <div v-else class="table-scroll">
         <table class="data-table">
           <thead>
             <tr>
@@ -938,11 +969,17 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
+  .page-container {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
   .page-title-row {
     align-items: flex-start;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
+    margin-bottom: 0 !important;
   }
   .page-filter-actions {
     width: 100%;
@@ -954,15 +991,135 @@ onUnmounted(() => {
     padding-right: 10px;
   }
   .stat-grid {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 0 !important;
   }
   .stat-card {
-    padding: 20px;
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .stat-card-header {
+    margin-bottom: 10px;
+  }
+  .stat-card-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+  .stat-card-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+  .stat-card-trend {
+    padding: 2px 7px;
+  }
+  .dashboard-grid {
+    gap: 12px;
+  }
+  .dashboard-grid-charts {
+    margin-bottom: 0 !important;
+  }
+  .panel {
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .panel:has(.table-scroll),
+  .panel:has(.mobile-compact-list) {
+    padding: 0 !important;
   }
   .panel-header {
-    align-items: flex-start;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 8px;
+    padding: 0 0 10px;
+    margin-bottom: 0;
+  }
+  .panel-body {
+    padding: 12px 0 0 !important;
+  }
+  .panel:has(.table-scroll) .panel-header,
+  .panel:has(.mobile-compact-list) .panel-header {
+    padding: 0 2px 8px;
+    border-bottom: none;
+  }
+  .mobile-compact-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mobile-compact-card {
+    background: #FFFFFF;
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    border: 1px solid #EDF2F7;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mobile-compact-empty {
+    background: #FFFFFF;
+    border-radius: 14px;
+    padding: 24px 14px;
+    text-align: center;
+    color: #9CA3AF;
+    font-size: 13px;
+    border: 1px solid #EDF2F7;
+  }
+  .mobile-compact-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+  }
+  .mobile-compact-patient {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .mobile-compact-patient .avatar-sm {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .mobile-compact-id {
+    color: #6B7280;
+    font-size: 12px;
+    font-family: monospace;
+  }
+  .mobile-compact-title {
+    color: #111827;
+    font-size: 14px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mobile-compact-amount {
+    color: #111827;
+    font-size: 14px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .mobile-compact-sub {
+    color: #6B7280;
+    font-size: 12px;
+  }
+  .table-scroll {
+    overflow-x: hidden;
+  }
+  .table-scroll .data-table {
+    min-width: 0;
   }
 }
 </style>

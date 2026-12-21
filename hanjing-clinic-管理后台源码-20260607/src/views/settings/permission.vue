@@ -6,6 +6,9 @@ import request from '@/utils/request'
 
 import { permissionCatalog as catalog, fullCatalog } from '@/utils/permissionCatalog'
 import { scopeLabel } from '@/utils/dataScope'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
 
 const router = useRouter()
 
@@ -88,6 +91,21 @@ async function toggleStatus(row: Role) {
 
 onMounted(fetchRoles)
 
+const { isMobile } = useIsMobile()
+const allRoles = computed(() => roles.value)
+const {
+  displayItems: mobileRoles,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(
+  isMobile,
+  allRoles,
+  paginatedRoles,
+  () => roles.value.length,
+  fetchRoles
+)
+
 const operationColumnWidth = computed(() => {
   if (paginatedRoles.value.length === 0) return '80px'
   const hasToggleable = paginatedRoles.value.some(r => r.name !== '超级管理员')
@@ -118,7 +136,7 @@ watch(operationColumnWidth, () => {
     <div class="panel">
       <!-- 表格 -->
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table role-table">
+        <table v-if="!isMobile" class="data-table role-table">
           <colgroup><col class="role-name-col"><col class="role-count-col"><col><col class="role-data-col"><col class="role-status-col"><col class="role-actions-col"></colgroup>
           <thead>
             <tr>
@@ -160,10 +178,54 @@ watch(operationColumnWidth, () => {
             </tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :item-count="mobileRoles.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div
+              v-for="row in mobileRoles"
+              :key="row.id"
+              class="mobile-card is-clickable"
+              @click="editRole(row.id)"
+            >
+              <div class="mobile-card-head">
+                <div style="min-width: 0;">
+                  <div class="mobile-card-title">{{ row.name }}</div>
+                  <div class="mobile-card-sub">成员 {{ row.membersCount }} 人 · {{ row.dataScopeLabel || '个人数据' }}</div>
+                </div>
+                <t-tag v-if="row.status === 'active'" theme="success" variant="light" size="small">启用</t-tag>
+                <t-tag v-else theme="default" variant="light" size="small">禁用</t-tag>
+              </div>
+              <div class="mobile-card-body">
+                <div class="role-mobile-scope">
+                  <span class="role-mobile-scope-label">权限范围</span>
+                  <div class="permission-summaries">
+                    <span v-for="summary in row.scope" :key="summary" class="permission-summary">{{ summary }}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="mobile-card-actions" @click.stop>
+                <button
+                  v-permission="'role:edit'"
+                  v-if="row.name !== '超级管理员'"
+                  :class="['btn', 'btn-xs', row.status === 'active' ? 'btn-danger' : 'btn-success']"
+                  @click="toggleStatus(row)"
+                >
+                  {{ row.status === 'active' ? '禁用' : '启用' }}
+                </button>
+              </div>
+            </div>
+            <div v-if="mobileRoles.length === 0" class="mobile-card-empty">暂无角色数据</div>
+          </div>
+        </MobilePullList>
       </div>
 
       <!-- 分页 -->
-      <div class="pagination-footer">
+      <div v-if="!isMobile" class="pagination-footer">
         <t-pagination
           v-model:current="currentPage"
           v-model:pageSize="pageSize"
@@ -188,4 +250,27 @@ watch(operationColumnWidth, () => {
 .permission-summary { display: inline-block; max-width: 100%; padding: 5px 10px; border-radius: 6px; background: #f3f5f8; color: #4b5563; font-size: 13px; line-height: 1.7; white-space: normal; overflow-wrap: anywhere; }
 .role-permission-cell { vertical-align: middle; }
 @media (max-width: 1100px) { .role-name-col { width: 115px; } .role-count-col { width: 65px; } .role-data-col { width: 115px; } }
+@media (max-width: 768px) {
+  .page-container,
+  .panel {
+    min-width: 0;
+  }
+
+  .role-mobile-scope {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .role-mobile-scope-label {
+    font-size: 12px;
+    color: #6B7280;
+  }
+
+  .permission-summary {
+    font-size: 12px;
+    padding: 3px 8px;
+    line-height: 1.5;
+  }
+}
 </style>

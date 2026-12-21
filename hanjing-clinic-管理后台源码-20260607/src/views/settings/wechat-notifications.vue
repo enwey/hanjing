@@ -3,6 +3,10 @@ import { computed, onMounted, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { hasPermission } from '@/utils/permission'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
 
 interface NotificationConfig {
   event: string; title: string; group: string; connected: boolean; trigger: string
@@ -39,6 +43,22 @@ const filtered = computed(() => items.value.filter(item => !group.value || item.
 const groups = computed(() => [...new Set(items.value.map(item => item.group))])
 const connectedCount = computed(() => items.value.filter(item => item.connected).length)
 const enabledCount = computed(() => items.value.filter(item => item.connected && item.enabled && item.templateId).length)
+const { isMobile } = useIsMobile()
+const canEditNotification = computed(() => hasPermission('wechat_notification:edit'))
+const {
+  displayItems: mobileConfigs,
+  mobileHasMore: mobileConfigHasMore,
+  handleMobileRefresh: handleMobileConfigRefresh,
+  handleMobileLoadMore: handleMobileConfigLoadMore
+} = useMobileClientList(
+  isMobile,
+  filtered,
+  filtered,
+  () => group.value,
+  load
+)
+const logLoadingMore = ref(false)
+const mobileLogHasMore = computed(() => logs.value.length < total.value)
 async function load() {
   loading.value = true
   error.value = ''
@@ -71,17 +91,40 @@ async function save() {
   finally { saving.value = false }
 }
 let logRequest = 0
-async function loadLogs() {
+async function loadLogs(append = false) {
   const id = ++logRequest
-  logLoading.value = true
+  if (!append) logLoading.value = true
   logError.value = ''
   try {
     const result = await request.get('/api/admin/settings/wechat-notifications/logs', { params: { page: page.value, event: logEvent.value } })
     if (id !== logRequest) return
-    logs.value = result.data.list
+    const nextList = result.data.list || []
+    if (append) {
+      const existingIds = new Set(logs.value.map(item => item.id))
+      const deduped = nextList.filter((item: any) => !existingIds.has(item.id))
+      logs.value = [...logs.value, ...deduped]
+    } else {
+      logs.value = nextList
+    }
     total.value = result.data.total
   } catch { if (id === logRequest) logError.value = '发送记录读取失败，请重试。' }
   finally { if (id === logRequest) logLoading.value = false }
+}
+
+const handleMobileLogRefresh = async () => {
+  page.value = 1
+  await loadLogs(false)
+}
+
+const handleMobileLogLoadMore = async () => {
+  if (logLoadingMore.value || !mobileLogHasMore.value) return
+  logLoadingMore.value = true
+  try {
+    page.value += 1
+    await loadLogs(true)
+  } finally {
+    logLoadingMore.value = false
+  }
 }
 function status(item: NotificationConfig) {
   if (!item.connected) return '待接入触发点'
@@ -115,7 +158,7 @@ onMounted(load)
         <div v-if="error" role="alert" class="state-message error">{{ error }} <t-button variant="text" @click="load">重试</t-button></div>
         <div v-else-if="loading" class="state-message"><t-loading size="small" /> 加载中…</div>
         <div v-else class="panel-body table-wrap">
-          <table class="data-table notification-table">
+          <table v-if="!isMobile" class="data-table notification-table">
             <colgroup><col style="width: 21%" /><col style="width: 29%" /><col style="width: 15%" /><col style="width: 27%" /><col style="width: 8%" /></colgroup>
             <thead><tr><th>通知 / 接收对象</th><th>触发条件</th><th>状态</th><th>模板 ID</th><th class="actions">操作</th></tr></thead>
             <tbody>
@@ -129,21 +172,52 @@ onMounted(load)
               <tr v-if="!filtered.length"><td colspan="5" class="empty-cell">暂无通知配置</td></tr>
             </tbody>
           </table>
+          <MobilePullList
+            v-else
+            :has-more="mobileConfigHasMore"
+            :item-count="mobileConfigs.length"
+            :on-refresh="handleMobileConfigRefresh"
+            :on-load-more="handleMobileConfigLoadMore"
+          >
+            <div class="mobile-card-list">
+              <div
+                v-for="item in mobileConfigs"
+                :key="item.event"
+                class="mobile-card"
+                :class="{ 'is-clickable': canEditNotification }"
+                @click="canEditNotification && edit(item)"
+              >
+                <div class="mobile-card-head">
+                  <div style="min-width: 0;">
+                    <div class="mobile-card-title">{{ item.title }}</div>
+                    <div class="mobile-card-sub">{{ item.group }} · {{ item.group === '推广' ? '推广员本人' : '关联小程序用户' }}</div>
+                  </div>
+                  <t-tag :theme="!item.connected ? 'warning' : item.enabled && item.templateId ? 'success' : 'default'" variant="light" size="small">{{ status(item) }}</t-tag>
+                </div>
+                <div class="mobile-card-body">
+                  <div class="mobile-card-row"><span>触发条件</span><span>{{ item.trigger }}</span></div>
+                  <div class="mobile-card-row"><span>模板 ID</span><span class="mono">{{ item.templateId || '未配置' }}</span></div>
+                  <div class="mobile-card-row"><span>配置来源</span><span>{{ item.source }}</span></div>
+                </div>
+              </div>
+              <div v-if="!mobileConfigs.length" class="mobile-card-empty">暂无通知配置</div>
+            </div>
+          </MobilePullList>
         </div>
       </t-tab-panel>
       <t-tab-panel value="logs" label="发送记录">
         <div class="filter-bar">
           <div class="filter-left">
-          <t-select v-model="logEvent" clearable placeholder="全部通知" class="business-filter" @change="() => { page = 1; loadLogs() }">
+          <t-select v-model="logEvent" clearable placeholder="全部通知" class="business-filter" @change="() => { page = 1; loadLogs(false) }">
             <t-option v-for="item in items" :key="item.event" :value="item.event" :label="item.title" />
           </t-select>
-          <t-tooltip content="刷新记录"><t-button variant="outline" shape="square" :loading="logLoading" aria-label="刷新记录" @click="loadLogs"><AppIcon name="refresh" /></t-button></t-tooltip>
+          <t-tooltip content="刷新记录"><t-button variant="outline" shape="square" :loading="logLoading" aria-label="刷新记录" @click="() => { page = 1; loadLogs(false) }"><AppIcon name="refresh" /></t-button></t-tooltip>
           </div>
           <div class="total-text">共 {{ total }} 条记录</div>
         </div>
         <div v-if="logError" class="state-message error" role="alert">{{ logError }}</div>
         <div class="panel-body table-wrap" :aria-busy="logLoading">
-          <table class="data-table log-table">
+          <table v-if="!isMobile" class="data-table log-table">
             <thead><tr><th>时间</th><th>通知</th><th>用户ID</th><th>业务标识</th><th>发送结果</th><th>失败原因</th></tr></thead>
             <tbody>
               <tr v-for="log in logs" :key="log.id">
@@ -155,8 +229,34 @@ onMounted(load)
               <tr v-if="!logs.length"><td colspan="6" class="empty-cell">{{ logLoading ? '加载中…' : '暂无发送记录' }}</td></tr>
             </tbody>
           </table>
+          <MobilePullList
+            v-else
+            :has-more="mobileLogHasMore"
+            :loading-more="logLoadingMore"
+            :item-count="logs.length"
+            :on-refresh="handleMobileLogRefresh"
+            :on-load-more="handleMobileLogLoadMore"
+          >
+            <div class="mobile-card-list">
+              <div v-for="log in logs" :key="log.id" class="mobile-card">
+                <div class="mobile-card-head">
+                  <div style="min-width: 0;">
+                    <div class="mobile-card-title">{{ items.find(item => item.event === log.event)?.title || log.event }}</div>
+                    <div class="mobile-card-sub">{{ formatShanghaiDateTime(log.sent_at) }}</div>
+                  </div>
+                  <t-tag :theme="log.status === 'sent' ? 'success' : log.status === 'failed' ? 'danger' : 'default'" variant="light" size="small">{{ logStatusLabels[log.status] || '未发送' }}</t-tag>
+                </div>
+                <div class="mobile-card-body">
+                  <div class="mobile-card-row"><span>用户ID</span><span>{{ log.user_id }}</span></div>
+                  <div class="mobile-card-row"><span>业务标识</span><span class="mono">{{ log.business_id }}</span></div>
+                  <div class="mobile-card-row"><span>失败原因</span><span>{{ logReasonLabels[log.error_message] || log.error_message || '—' }}</span></div>
+                </div>
+              </div>
+              <div v-if="!logs.length" class="mobile-card-empty">{{ logLoading ? '加载中…' : '暂无发送记录' }}</div>
+            </div>
+          </MobilePullList>
         </div>
-        <div class="pagination-footer"><t-pagination v-model:current="page" :total="total" :page-size="20" :show-page-size="false" @current-change="loadLogs" /></div>
+        <div v-if="!isMobile" class="pagination-footer"><t-pagination v-model:current="page" :total="total" :page-size="20" :show-page-size="false" @current-change="() => loadLogs(false)" /></div>
       </t-tab-panel>
     </t-tabs>
     </div>
@@ -211,4 +311,10 @@ h3 { font-size: 14px; font-weight: 600; margin: 24px 0 16px; color: #1F2937; }
 .field-heading { color: #9CA3AF; font-size: 12px; }
 .dialog-actions { justify-content: flex-end; }
 @media (max-width: 640px) { .total-text { gap: 8px 16px; } .form-row { grid-template-columns: 80px minmax(0, 1fr); } }
+@media (max-width: 768px) {
+  .notification-panel :deep(.t-tabs__nav-container) { padding: 0 12px; background: #fff; border-radius: 12px; margin-bottom: 12px; }
+  .notification-panel :deep(.t-tabs__content) { min-width: 0; }
+  .filter-left { width: 100%; min-width: 0; }
+  .business-filter { flex: 1; min-width: 0; width: auto; }
+}
 </style>

@@ -5,8 +5,12 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import BackendPromoterActions from './BackendPromoterActions.vue'
 import { getShanghaiTodayString } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
 
 const router = useRouter()
+const { isMobile } = useIsMobile()
 const searchKeyword = ref('')
 const sourceFilter = ref('全部来源')
 const sourceOptions = [
@@ -64,6 +68,19 @@ const paginatedDistributors = computed(() => {
   const end = start + pageSize.value
   return filtered.slice(start, end)
 })
+
+const {
+  displayItems: mobileDistributors,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(
+  isMobile,
+  filteredDistributors,
+  paginatedDistributors,
+  () => [searchKeyword.value, activeLevelTab.value, sourceFilter.value],
+  fetchDistributors
+)
 
 async function openDetail(d: Distributor) {
   selectedDistributor.value = d
@@ -211,6 +228,9 @@ function getLevelEmoji(level: string) {
 
 onMounted(fetchDistributors)
 
+const mobileFiltersOpen = ref(false)
+const activeMobileFilterCount = computed(() => (sourceFilter.value && sourceFilter.value !== 'all' ? 1 : 0))
+
 const operationColumnWidth = computed(() => {
   if (paginatedDistributors.value.length === 0) return '80px'
   if (paginatedDistributors.value.some(row => row.source === '后台创建')) return '400px'
@@ -234,9 +254,46 @@ watch(operationColumnWidth, () => {
       </div>
       <div style="display: flex; gap: 8px; align-items: center;">
         <BackendPromoterActions @saved="fetchDistributors" />
-        <button v-permission="'promoter:export'" class="btn btn-outline" @click="handleExport"><AppIcon name="download" />  导出报表</button>
+        <button v-if="!isMobile" v-permission="'promoter:export'" class="btn btn-outline" @click="handleExport"><AppIcon name="download" />  导出报表</button>
       </div>
     </div>
+
+    <t-drawer
+      v-if="isMobile"
+      v-model:visible="mobileFiltersOpen"
+      placement="bottom"
+      size="auto"
+      :header="false"
+      :footer="false"
+      class="mobile-sheet-drawer"
+    >
+      <div class="mobile-filter-sheet">
+        <div class="mobile-sheet-handle"></div>
+        <div class="mobile-sheet-header">
+          <span>筛选推广员</span>
+          <button type="button" class="mobile-sheet-close" aria-label="关闭" @click="mobileFiltersOpen = false">×</button>
+        </div>
+        <div class="mobile-sheet-body">
+          <div>
+            <div class="mobile-sheet-section-title">推广员来源</div>
+            <div class="mobile-sheet-chips cols-3">
+              <button
+                v-for="opt in sourceOptions"
+                :key="opt.value"
+                type="button"
+                class="mobile-sheet-chip"
+                :class="{ active: sourceFilter === opt.value }"
+                @click="sourceFilter = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+        </div>
+        <div class="mobile-sheet-footer">
+          <button type="button" class="mobile-sheet-btn reset" @click="sourceFilter = 'all'">重置</button>
+          <button type="button" class="mobile-sheet-btn confirm" @click="mobileFiltersOpen = false">确定</button>
+        </div>
+      </div>
+    </t-drawer>
 
     <!-- 推广员列表 -->
     <div class="panel">
@@ -253,21 +310,56 @@ watch(operationColumnWidth, () => {
               {{ tab }}
             </div>
           </div>
-          <t-select v-model="sourceFilter" :options="sourceOptions" style="width: 120px" />
+          <t-select v-if="!isMobile" v-model="sourceFilter" :options="sourceOptions" style="width: 120px" />
         </div>
 
         <input 
+          v-if="!isMobile"
           type="text" 
           v-model="searchKeyword" 
           class="filter-input" 
           placeholder="搜索姓名/手机号" 
           style="width: 180px;"
         >
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="searchKeyword"
+            name="promoter-search-keyword"
+            placeholder="搜索姓名/手机号"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+          <button
+            type="button"
+            class="mobile-filter-toggle-btn"
+            :class="{ active: mobileFiltersOpen || activeMobileFilterCount > 0 }"
+            @click="mobileFiltersOpen = !mobileFiltersOpen"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+            </svg>
+            <span>来源</span>
+            <span v-if="activeMobileFilterCount > 0" class="mobile-filter-badge">{{ activeMobileFilterCount }}</span>
+          </button>
+          <button
+            v-permission="'promoter:export'"
+            type="button"
+            class="mobile-filter-toggle-btn icon-only"
+            aria-label="导出"
+            @click="handleExport"
+          >
+            <AppIcon name="download" />
+          </button>
+        </div>
       </div>
 
       <!-- 表格 -->
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th>推广员</th>
@@ -327,6 +419,37 @@ watch(operationColumnWidth, () => {
             </tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :item-count="mobileDistributors.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div v-for="row in mobileDistributors" :key="row.id" class="mobile-card is-clickable" @click="router.push('/promoter/detail/' + row.id)">
+            <div class="mobile-card-head">
+              <div>
+                <div class="mobile-card-title">{{ row.name }}</div>
+                <div class="mobile-card-sub">{{ row.phone || '未填写联系电话' }} · {{ row.source }}</div>
+              </div>
+              <span :class="['status-tag', row.status === 'active' ? 'green' : 'gray']">
+                {{ row.status === 'active' ? '正常' : row.status === 'pending' ? '待激活' : '已停用' }}
+              </span>
+            </div>
+            <div class="mobile-card-body">
+              <div class="mobile-card-row"><span>下线 / 订单</span><span>一级 {{ row.firstLevelDownline }} · 二级 {{ row.secondLevelDownline }} · {{ row.totalOrders }}单</span></div>
+              <div class="mobile-card-row"><span>累计佣金</span><strong style="color:#F5A623;">¥{{ row.totalCommission.toLocaleString() }}</strong></div>
+              <div class="mobile-card-row"><span>可提现</span><strong style="color:#22C55E;">{{ row.withdrawableCommission === null ? '—' : `¥${row.withdrawableCommission.toLocaleString()}` }}</strong></div>
+            </div>
+            <div class="mobile-card-actions" @click.stop>
+              <button class="btn btn-xs btn-outline" @click="openDetail(row)">明细</button>
+              <BackendPromoterActions v-if="row.source==='后台创建'" :promoter-id="row.id" :status="row.status" @saved="fetchDistributors" />
+            </div>
+          </div>
+            <div v-if="mobileDistributors.length === 0" class="mobile-card-empty">暂无匹配的推广员数据</div>
+          </div>
+        </MobilePullList>
       </div>
 
       <!-- 分页 footer -->

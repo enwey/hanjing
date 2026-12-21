@@ -163,7 +163,7 @@ onMounted(() => {
     </div>
 
     <!-- Tab Contents -->
-    <div style="margin-top: 20px;">
+    <div class="tab-content-wrap" style="margin-top: 20px;">
       <!-- Tab 1: Info (Data Overview) -->
       <div v-if="activeTab === 'info'">
         <!-- Stats cards -->
@@ -199,7 +199,7 @@ onMounted(() => {
         </div>
 
         <!-- Team Relationship Preview -->
-        <div class="panel" style="margin-top: 16px;">
+        <div class="panel tree-panel" style="margin-top: 16px;">
           <div class="panel-header"><div class="panel-title"><AppIcon name="tree" />  团队关系</div></div>
           <div class="panel-body">
             <div class="tree-node">
@@ -254,30 +254,30 @@ onMounted(() => {
               </thead>
               <tbody>
                 <tr v-for="(item, idx) in teamData.level1" :key="'l1-'+idx">
-                  <td style="font-weight: 600;">{{ item.name }}</td>
-                  <td>{{ item.phone }}</td>
-                  <td>
+                  <td data-label="姓名" style="font-weight: 600;">{{ item.name }}</td>
+                  <td data-label="电话">{{ item.phone }}</td>
+                  <td data-label="当前级别">
                     <span class="tree-badge purple" v-if="item.level === 'diamond'"><AppIcon name="gem" />  钻石</span>
                     <span class="tree-badge gold" v-else-if="item.level === 'gold'"><AppIcon name="medal-gold" />  金牌</span>
                     <span class="tree-badge silver" v-else-if="item.level === 'silver'"><AppIcon name="medal-silver" />  银牌</span>
                     <span class="tree-badge bronze" v-else-if="item.level === 'bronze'"><AppIcon name="medal-bronze" />  青铜</span>
                     <span style="color: #9CA3AF;" v-else>普通客户</span>
                   </td>
-                  <td>一级下线</td>
-                  <td>{{ item.joinDate ? formatShanghaiDateOnly(item.joinDate) : '—' }}</td>
+                  <td data-label="团队类型">一级下线</td>
+                  <td data-label="加入时间">{{ item.joinDate ? formatShanghaiDateOnly(item.joinDate) : '—' }}</td>
                 </tr>
                 <tr v-for="(item, idx) in teamData.level2" :key="'l2-'+idx">
-                  <td style="font-weight: 600;">{{ item.name }}</td>
-                  <td>{{ item.phone }}</td>
-                  <td>
+                  <td data-label="姓名" style="font-weight: 600;">{{ item.name }}</td>
+                  <td data-label="电话">{{ item.phone }}</td>
+                  <td data-label="当前级别">
                     <span class="tree-badge purple" v-if="item.level === 'diamond'"><AppIcon name="gem" />  钻石</span>
                     <span class="tree-badge gold" v-else-if="item.level === 'gold'"><AppIcon name="medal-gold" />  金牌</span>
                     <span class="tree-badge silver" v-else-if="item.level === 'silver'"><AppIcon name="medal-silver" />  银牌</span>
                     <span class="tree-badge bronze" v-else-if="item.level === 'bronze'"><AppIcon name="medal-bronze" />  青铜</span>
                     <span style="color: #9CA3AF;" v-else>普通客户</span>
                   </td>
-                  <td>二级下线</td>
-                  <td>{{ item.joinDate ? formatShanghaiDateOnly(item.joinDate) : '—' }}</td>
+                  <td data-label="团队类型">二级下线</td>
+                  <td data-label="加入时间">{{ item.joinDate ? formatShanghaiDateOnly(item.joinDate) : '—' }}</td>
                 </tr>
                 <tr v-if="teamData.level1.length === 0 && teamData.level2.length === 0">
                   <td colspan="5" style="text-align: center; color: #9CA3AF; padding: 40px 0;">暂无团队下级关系数据</td>
@@ -303,11 +303,11 @@ onMounted(() => {
             </thead>
             <tbody>
               <tr v-for="(comm, idx) in commissionsList" :key="idx">
-                <td style="font-family: monospace;">{{ comm.order_no }}</td>
-                <td>{{ formatShanghaiDateOnly(comm.created_at) }}</td>
-                <td>{{ comm.product_names || '推广商品' }}</td>
-                <td style="font-weight: 700; color: var(--primary-500);">¥{{ (comm.order_amount / 100).toFixed(2) }}</td>
-                <td>
+                <td data-label="订单单号" style="font-family: monospace;">{{ comm.order_no }}</td>
+                <td data-label="下单日期">{{ formatShanghaiDateOnly(comm.created_at) }}</td>
+                <td data-label="购买商品">{{ comm.product_names || '推广商品' }}</td>
+                <td data-label="交易金额" style="font-weight: 700; color: var(--primary-500);">¥{{ (comm.order_amount / 100).toFixed(2) }}</td>
+                <td data-label="分销结算状态">
                   <span class="status-tag green" v-if="comm.status === 'settled'">已结算</span>
                   <span class="status-tag gold" v-else-if="comm.status === 'pending'">账期锁定</span>
                   <span class="status-tag red" v-else-if="comm.status === 'refunded'">已退回/失效</span>
@@ -337,19 +337,19 @@ onMounted(() => {
             </thead>
             <tbody>
               <tr v-for="(comm, idx) in commissionsList" :key="idx">
-                <td style="font-size: 12px; color: #6B7280;">{{ formatShanghaiDateTime(comm.created_at) }}</td>
-                <td>
+                <td data-label="结算入账时间" style="font-size: 12px; color: #6B7280;">{{ formatShanghaiDateTime(comm.created_at) }}</td>
+                <td data-label="佣金类型">
                   <span class="tag tag-green" v-if="comm.commission_level === 1">一级推广佣金</span>
                   <span class="tag tag-blue" v-else-if="comm.commission_level === 2">二级推广佣金</span>
                   <span class="tag tag-green" v-else-if="comm.commission_kind === 'referral_new'">无上级推荐 X</span>
                   <span class="tag tag-blue" v-else-if="comm.commission_kind === 'referral_existing'">有上级推荐 Y</span>
                   <span class="tag tag-gray" v-else>其他佣金</span>
                 </td>
-                <td style="font-size: 13px;">下级用户 {{ comm.buyer_name || comm.patient_name }} 消费</td>
-                <td style="font-weight: 700; color: #D4930A;">
+                <td data-label="推广来源" style="font-size: 13px;">下级用户 {{ comm.buyer_name || comm.patient_name }} 消费</td>
+                <td data-label="入账金额" style="font-weight: 700; color: #D4930A;">
                   +¥{{ (comm.commission_amount / 100).toFixed(2) }}
                 </td>
-                <td>
+                <td data-label="状态">
                   <span class="status-tag green" v-if="comm.status === 'settled'">已结算</span>
                   <span class="status-tag gold" v-else-if="comm.status === 'pending'">冻结中</span>
                   <span class="status-tag red" v-else-if="comm.status === 'refunded'">已扣回</span>
@@ -702,5 +702,65 @@ onMounted(() => {
 }
 .data-table tr:hover td {
   background: #F9FAFB;
+}
+.page-container {
+  min-width: 0;
+}
+@media (max-width: 768px) {
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tab {
+    flex: 0 0 auto;
+    padding: 10px 14px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .tab-content-wrap {
+    margin-top: 0 !important;
+    min-width: 0;
+  }
+  .card-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .mini-stat {
+    min-width: 0;
+    padding: 12px;
+  }
+  .panel {
+    min-width: 0;
+  }
+  .tree-panel {
+    margin-top: 12px !important;
+    padding: 14px;
+  }
+  .tree-panel .panel-header {
+    padding: 0 0 12px;
+  }
+  .tree-panel .panel-body {
+    padding: 12px 0 0 !important;
+    overflow-x: hidden;
+  }
+  .panel:has(table.data-table) .panel-header {
+    padding: 4px 2px 8px;
+    border-bottom: none;
+  }
+  .panel:has(table.data-table) .panel-body {
+    padding: 12px 0 0 !important;
+    overflow-x: hidden;
+  }
+  .tree-node {
+    flex-wrap: wrap;
+  }
+  .tree-children {
+    padding-left: 16px;
+    margin-left: 8px;
+  }
 }
 </style>

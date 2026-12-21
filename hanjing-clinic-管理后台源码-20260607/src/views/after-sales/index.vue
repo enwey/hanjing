@@ -3,6 +3,10 @@ import { computed, onMounted, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
+const { isMobile } = useIsMobile()
 const loading=ref(false),tickets=ref<any[]>([]),cases=ref<any[]>([]),admins=ref<any[]>([]),visible=ref(false)
 const form=ref<any>({fulfillment_case_id:'',issue_type:'',description:'',assigned_technician_id:''})
 const caseSearch=ref(''),casePage=ref(1),caseTotal=ref(0)
@@ -61,26 +65,43 @@ async function submitAction() {
 function statusTheme(status: string): 'success' | 'primary' | 'warning' | 'default' {
   return status === 'resolved' ? 'success' : status === 'closed' ? 'default' : status === 'processing' ? 'primary' : 'warning'
 }
+const ticketList = computed(() => tickets.value)
+const {
+  displayItems: mobileTickets,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(isMobile, ticketList, ticketList, () => '', load)
 onMounted(load)
 </script>
 <template>
   <div class="page-container">
-    <div class="page-title-row">
+    <button
+      v-if="isMobile"
+      v-permission="'after_sales:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="新建售后工单"
+      @click="openCreate"
+    >
+      <AppIcon name="plus" />
+    </button>
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">售后工作台</div>
         <div class="page-title-sub">跟进设备交付后的微调复查、维修与佩戴问题。</div>
       </div>
       <div class="header-actions">
-        <button class="btn btn-outline" @click="load"><AppIcon name="refresh" /> 刷新</button>
+        <button v-if="!isMobile" class="btn btn-outline" @click="load"><AppIcon name="refresh" /> 刷新</button>
         <button v-permission="'after_sales:add'" class="btn btn-primary" @click="openCreate"><AppIcon name="plus" /> 新建售后工单</button>
       </div>
     </div>
     <div class="panel" :aria-busy="loading">
-      <div class="filter-bar list-toolbar">
+      <div v-if="!isMobile" class="filter-bar list-toolbar">
         <h3>售后工单</h3><span class="list-count">{{ tickets.length }} 条</span>
       </div>
       <div class="panel-body">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th style="min-width: 90px;">工单</th>
@@ -121,6 +142,37 @@ onMounted(load)
             <tr v-if="!tickets.length"><td colspan="10" class="empty">暂无售后工单。</td></tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :item-count="mobileTickets.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div v-for="ticket in mobileTickets" :key="ticket.id" class="mobile-card">
+              <div class="mobile-card-head">
+                <div>
+                  <div class="mobile-card-title">#{{ ticket.id }} · {{ ticket.patient_name || '—' }}</div>
+                  <div class="mobile-card-sub">{{ ticket.issue_type }} · 履约单 #{{ ticket.fulfillment_case_id || '—' }}</div>
+                </div>
+                <t-tag :theme="statusTheme(ticket.status)" size="small" variant="light">{{ labels[ticket.status] || ticket.status }}</t-tag>
+              </div>
+              <div class="mobile-card-body">
+                <div class="mobile-card-row"><span>问题描述</span><span>{{ ticket.description }}</span></div>
+                <div class="mobile-card-row"><span>复查 / 技师</span><span>{{ ticket.next_service_date ? String(ticket.next_service_date).slice(0,10) : '—' }} · {{ ticket.technician_name || '待分配' }}</span></div>
+                <div v-if="ticket.resolution" class="mobile-card-row"><span>处理结果</span><span>{{ ticket.resolution }}</span></div>
+              </div>
+              <div class="mobile-card-actions" @click.stop>
+                <button v-permission="'after_sales:edit'" v-if="['pending','assigned','processing'].includes(ticket.status)" class="btn btn-xs btn-outline" @click="openAction(ticket, 'assigned')">{{ ticket.assigned_technician_id ? '转派' : '分配' }}</button>
+                <button v-permission="'after_sales:edit'" v-if="ticket.status === 'assigned'" class="btn btn-xs btn-primary" @click="openAction(ticket, 'processing')">开始处理</button>
+                <button v-permission="'after_sales:edit'" v-if="ticket.status === 'processing'" class="btn btn-xs btn-success" @click="openAction(ticket, 'resolved')">{{ ticket.issue_type === '微调复查' ? '完成微调' : '解决' }}</button>
+                <button v-permission="'after_sales:edit'" v-if="['pending','assigned','processing','resolved'].includes(ticket.status)" class="btn btn-xs btn-outline" @click="openAction(ticket, 'closed')">关闭</button>
+              </div>
+            </div>
+            <div v-if="!tickets.length" class="mobile-card-empty">暂无售后工单。</div>
+          </div>
+        </MobilePullList>
       </div>
     </div>
   </div>
@@ -143,7 +195,11 @@ onMounted(load)
           <template v-if="isAdjustment">
             <label>后续复查 <span class="required">*</span></label>
             <t-radio-group v-model="actionForm.followUp" class="followup-options" :disabled="actionSaving"><t-radio-button value="continue">继续复查</t-radio-button><t-radio-button value="none">无需再复查</t-radio-button></t-radio-group>
-            <template v-if="actionForm.followUp === 'continue'"><label>下次复查日期 <span class="required">*</span></label><t-date-picker v-model="actionForm.nextDate" format="YYYY-MM-DD" :disable-date="(date: Date) => date <= new Date(today() + 'T23:59:59')" :disabled="actionSaving" style="width: 100%" /></template>
+            <template v-if="actionForm.followUp === 'continue'">
+              <label>下次复查日期 <span class="required">*</span></label>
+              <t-date-picker v-if="!isMobile" v-model="actionForm.nextDate" format="YYYY-MM-DD" :disable-date="(date: Date) => date <= new Date(today() + 'T23:59:59')" :disabled="actionSaving" style="width: 100%" />
+              <input v-else v-model="actionForm.nextDate" type="date" class="mobile-native-date-input mobile-native-date-single" :min="today()" :disabled="actionSaving" />
+            </template>
           </template>
         </template>
         <template v-if="action === 'closed'">
@@ -190,4 +246,9 @@ onMounted(load)
 .form input, .form select, .form textarea { width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; font: inherit; font-weight: 400; color: #1F2937; background: #fff; outline: none; }
 .form input, .form select { height: 36px; }
 .form input:focus, .form select:focus, .form textarea:focus { border-color: var(--primary-500); box-shadow: 0 0 0 2px rgba(59,107,245,.1); }
+@media (max-width: 768px) {
+  .list-toolbar { min-height: auto; flex-direction: row !important; justify-content: space-between !important; align-items: center !important; padding: 4px 2px 8px !important; }
+  .panel-body { padding: 0 !important; overflow-x: hidden; }
+  .mobile-card-list { padding: 0; }
+}
 </style>

@@ -9,6 +9,10 @@ import ClinicalDetails from './ClinicalDetails.vue'
 import MoldDialog from './MoldDialog.vue'
 import FactoryBatches from './FactoryBatches.vue'
 import { today } from './delivery'
+import { useIsMobile } from '@/composables/useIsMobile'
+import MobilePullList from '@/components/MobilePullList.vue'
+const { isMobile } = useIsMobile()
+const mobileLoadingMore = ref(false)
 const view = ref('cases'), moldDialog = ref<any>(null), batchPanel = ref<any>(null)
 const router = useRouter()
 const route = useRoute()
@@ -28,7 +32,9 @@ const actionTitle=computed(()=>({assign:'分配技师',fitting:'确认试戴'} a
 const staffName=(item:any)=>item.real_name||item.name||item.username
 const genderLabel=(value:any)=>({1:'男',2:'女',male:'男',female:'女',男:'男',女:'女'} as any)[value]||'未设置'
 const avatarColor=(name:string)=>['#5A85F5','#7C5CE0','#E6875A','#37A88D','#D96886'][String(name||'').charCodeAt(0)%5]
-async function load(){loading.value=true;try{const [a,b]:any[]=await Promise.all([request.get('/api/admin/fulfillment/cases',{params:{page:page.value,pageSize:pageSize.value,search:search.value.trim()||undefined}}),request.get('/api/admin/fulfillment/technicians')]);if(a.code===200){cases.value=a.data||[];selectedReturns.value=[];total.value=Number(a.pagination?.total||0)}if(b.code===200)admins.value=b.data||[]}catch(e){cases.value=[];total.value=0;console.error(e);MessagePlugin.error('加载履约数据失败')}finally{loading.value=false}}
+async function load(append=false){if(append){mobileLoadingMore.value=true}else{loading.value=true}try{const [a,b]:any[]=await Promise.all([request.get('/api/admin/fulfillment/cases',{params:{page:page.value,pageSize:pageSize.value,search:search.value.trim()||undefined}}),request.get('/api/admin/fulfillment/technicians')]);if(a.code===200){const incoming=a.data||[];if(append){const ids=new Set(cases.value.map((x:any)=>x.id));cases.value=[...cases.value,...incoming.filter((x:any)=>!ids.has(x.id))]}else{cases.value=incoming;selectedReturns.value=[]}total.value=Number(a.pagination?.total||0)}if(b.code===200)admins.value=b.data||[]}catch(e){if(!append){cases.value=[];total.value=0}console.error(e);MessagePlugin.error('加载履约数据失败')}finally{loading.value=false;mobileLoadingMore.value=false}}
+async function handleMobileRefresh(){page.value=1;await load(false)}
+async function handleMobileLoadMore(){if(loading.value||mobileLoadingMore.value||cases.value.length>=total.value)return;page.value+=1;await load(true)}
 async function openAction(type:string,item:any){
   const requestId=++actionRequest
   activeCase.value=item;actionType.value=type;fittingProducts.value=[]
@@ -75,7 +81,7 @@ onMounted(load)
         <div class="page-title">交付管理</div>
         <div class="page-title-sub">管理取模、送厂清单、回货与试戴交付</div>
       </div>
-      <div class="header-actions">
+      <div v-if="!isMobile" class="header-actions">
         <button class="btn btn-outline" @click="refresh"><AppIcon name="refresh" /> 刷新</button>
       </div>
     </div>
@@ -83,11 +89,15 @@ onMounted(load)
     <FactoryBatches v-if="view==='batches'" ref="batchPanel" @changed="load" />
     <div v-else class="panel" :aria-busy="loading">
       <div class="filter-bar list-toolbar">
-        <button v-permission="'fulfillment:receipt'" class="btn btn-primary" :disabled="!selectedReturns.length||savingAction" @click="confirmReceipt([...selectedReturns])">确认所选回货（{{selectedReturns.length}}）</button><h3>履约队列</h3><span class="list-count">{{ total }} 条</span>
+        <button v-if="!isMobile || selectedReturns.length > 0" v-permission="'fulfillment:receipt'" class="btn btn-primary" :disabled="!selectedReturns.length||savingAction" @click="confirmReceipt([...selectedReturns])">确认所选回货（{{selectedReturns.length}}）</button>
+        <div v-if="!isMobile" class="list-toolbar-head">
+          <h3>履约队列</h3>
+          <span class="list-count">{{ total }} 条</span>
+        </div>
         <form class="header-actions" @submit.prevent="searchCases"><input v-model="search" aria-label="搜索履约单" placeholder="患者、档案号、订单号"><button class="btn btn-outline" type="submit">搜索</button></form>
       </div>
       <div class="panel-body">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th><input type="checkbox" aria-label="全选待回货" :checked="cases.some(canReceive)&&cases.filter(canReceive).every(i=>selectedReturns.includes(i.id))" @change="selectedReturns=($event.target as HTMLInputElement).checked?cases.filter(canReceive).map(i=>i.id):[]"></th><th style="min-width: 90px;">履约单</th>
@@ -157,8 +167,45 @@ onMounted(load)
             <tr v-if="!cases.length"><td colspan="11" class="empty">暂无履约单。</td></tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="cases.length < total"
+          :loading-more="mobileLoadingMore"
+          :item-count="cases.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div v-for="item in cases" :key="item.id" class="mobile-card is-clickable" @click="showDetail(item)">
+            <div class="mobile-card-head">
+              <label style="display: flex; align-items: center; gap: 10px;" @click.stop>
+                <input v-if="canReceive(item)" v-model="selectedReturns" type="checkbox" :value="item.id">
+                <div>
+                  <div class="mobile-card-title">#{{ item.id }} · {{ item.patient_name || '—' }}</div>
+                  <div class="mobile-card-sub">{{ item.patient_no || '—' }} · {{ item.patient_phone || '未留手机号' }}</div>
+                </div>
+              </label>
+              <t-tag :theme="item.status === 'fitted' ? 'success' : 'primary'" size="small" variant="light">{{ labels[item.status] || item.status }}</t-tag>
+            </div>
+            <div class="mobile-card-body">
+              <div class="mobile-card-row"><span>阻鼾器</span><span>{{ item.device_product_names || item.devices?.map((d:any) => d.device_product_name || d.device_model).join('；') || '未记录' }}</span></div>
+              <div class="mobile-card-row"><span>订单收款</span><span>{{ paymentLabel(item) }} · {{ paymentMoney(item.pay_amount) }}</span></div>
+              <div class="mobile-card-row"><span>负责技师</span><span>{{ item.technician_name || '待分配' }}</span></div>
+            </div>
+            <div class="mobile-card-actions" @click.stop>
+              <button v-permission="'fulfillment:assign'" v-if="item.status === 'pending_assignment'" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-primary" @click="openAction('assign', item)">分配</button>
+              <button v-permission="'fulfillment:mold'" v-if="item.status === 'assigned'" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-primary" @click="moldDialog.open(item)">取模</button>
+              <button v-permission="'fulfillment:batch'" v-if="['mold_taken','awaiting_return','mold_batched','mold_shipped','factory_received','producing','factory_exception'].includes(item.status)" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-primary" @click="openBatch(item)">送厂批次</button>
+              <button v-permission="'fulfillment:receipt'" v-if="canReceive(item)" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-success" @click="confirmReceipt([item.id])">确认回货</button>
+              <button v-permission="'fulfillment:notify'" v-if="item.status === 'device_received'" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-primary" @click="notify(item)">通知试戴</button>
+              <button v-permission="'fulfillment:fitting'" v-if="['device_received','ready_for_fitting'].includes(item.status)" :disabled="!canAdvanceDelivery(item)" class="btn btn-xs btn-success" @click="openAction('fitting', item)">确认试戴</button>
+            </div>
+          </div>
+            <div v-if="!cases.length" class="mobile-card-empty">暂无履约单。</div>
+          </div>
+        </MobilePullList>
       </div>
-      <t-pagination :current="page" :page-size="pageSize" :total="total" :page-size-options="[20,50,100]" @change="changePage" />
+      <t-pagination v-if="!isMobile" :current="page" :page-size="pageSize" :total="total" :page-size-options="[20,50,100]" @change="changePage" />
     </div>
   </div>
  <MoldDialog ref="moldDialog" @saved="load" />
@@ -180,8 +227,17 @@ onMounted(load)
 .header-actions input { width: 240px; max-width: 100%; min-width: 0; height: 36px; box-sizing: border-box; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 6px; font: inherit; font-size: 13px; }
 .panel > :deep(.t-pagination) { box-sizing: border-box; padding: 12px 20px; }
 .list-toolbar { min-height: 71px; box-sizing: border-box; flex-wrap: nowrap; }
+.list-toolbar-head { display: flex; align-items: center; gap: 10px; }
 .list-toolbar h3 { margin: 0; font-size: 13px; font-weight: 600; color: #374151; }
 .list-count { font-size: 12px; color: #9CA3AF; white-space: nowrap; }
+@media (max-width: 768px) {
+  .list-toolbar { min-height: auto; padding: 4px 0 8px !important; gap: 10px !important; }
+  .list-toolbar-head { width: 100%; justify-content: space-between; }
+  .list-toolbar .header-actions { width: 100%; }
+  .list-toolbar .header-actions input { flex: 1; width: auto; border-radius: 9999px; background: #fff; padding: 0 14px; }
+  .list-toolbar .header-actions .btn { border-radius: 9999px; flex-shrink: 0; }
+  .panel-body { padding: 0 !important; }
+}
 .record-number { font-family: monospace; font-weight: 600; color: var(--primary-500); }
 .patient { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 12px; flex-shrink: 0; }

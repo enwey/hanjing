@@ -4,6 +4,11 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { formatShanghaiDateTime, getShanghaiTodayString } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
+
+const { isMobile } = useIsMobile()
 
 /* ---- 提现记录 数据结构 ---- */
 interface WithdrawApply {
@@ -370,6 +375,19 @@ const paginatedRecords = computed(() => {
   return filtered.slice(start, end)
 })
 
+const {
+  displayItems: mobileRecords,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(
+  isMobile,
+  filteredRecords,
+  paginatedRecords,
+  () => [searchKeyword.value, activeTab.value],
+  fetchWithdraws
+)
+
 function canApprove(record: WithdrawApply) {
   return record.status === 'pending' && (!record.wechatPayoutState || hasPermission('withdraw:paid'))
 }
@@ -702,17 +720,31 @@ watch(operationColumnWidth, () => {
         </div>
 
         <input
+          v-if="!isMobile"
           type="text"
           v-model="searchKeyword"
           class="filter-input"
           placeholder="搜索姓名/手机号/单号"
           style="width: 210px;"
         >
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="searchKeyword"
+            name="withdraw-search-keyword"
+            placeholder="搜索姓名/手机号/单号"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+        </div>
       </div>
 
       <!-- Data Table -->
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th style="width: 50px; text-align: center;">
@@ -795,6 +827,46 @@ watch(operationColumnWidth, () => {
             </tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :item-count="mobileRecords.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div v-for="row in mobileRecords" :key="row.id" class="mobile-card">
+            <div class="mobile-card-head">
+              <label style="display: flex; align-items: center; gap: 10px;">
+                <input type="checkbox" :checked="selectedRowKeys.includes(row.id)" :disabled="!canApprove(row)" @change="toggleSelect(row.id)">
+                <div>
+                  <div class="mobile-card-title">{{ row.name }}</div>
+                  <div class="mobile-card-sub" style="font-family: monospace;">{{ row.no }} · {{ row.phone }}</div>
+                </div>
+              </label>
+              <span class="status-tag" :class="row.status === 'paid' ? 'green' : row.status === 'rejected' ? 'red' : row.status === 'approved' ? 'blue' : 'amber'">
+                {{ payoutLabel(row) || (row.status === 'paid' ? '已打款' : row.status === 'rejected' ? '已拒绝' : row.status === 'approved' ? '待打款' : '待审核') }}
+              </span>
+            </div>
+            <div class="mobile-card-body">
+              <div class="mobile-card-row"><span>提现 / 到账</span><strong>¥{{ row.amount.toFixed(2) }} → ¥{{ row.actualAmount.toFixed(2) }}</strong></div>
+              <div class="mobile-card-row"><span>收款方式</span><span>{{ row.method === 'wechat' ? '微信零钱' : row.method === 'manual' ? '官方手动提现' : '银行卡' }} · {{ formatAccount(row) }}</span></div>
+              <div class="mobile-card-row"><span>申请时间</span><span>{{ formatTime(row.time) }}</span></div>
+            </div>
+            <div class="mobile-card-actions">
+              <template v-if="row.status === 'pending'">
+                <button v-if="canApprove(row)" v-permission="'withdraw:audit'" class="btn btn-xs btn-success" @click="openApprove(row)">通过</button>
+                <button v-permission="'withdraw:audit'" class="btn btn-xs btn-danger" @click="openReject(row)">拒绝</button>
+              </template>
+              <template v-else-if="row.status === 'approved' && (row.method === 'bank' || row.method === 'manual')">
+                <button v-if="row.method === 'bank'" v-permission="'withdraw:account'" class="btn btn-xs btn-outline" @click="openAccount(row)">收款账户</button>
+                <button v-permission="'withdraw:paid'" class="btn btn-xs btn-outline" @click="openPaid(row)">登记打款</button>
+              </template>
+            </div>
+          </div>
+            <div v-if="mobileRecords.length === 0" class="mobile-card-empty">暂无匹配的提现记录数据</div>
+          </div>
+        </MobilePullList>
       </div>
 
       <!-- Pagination Footer -->

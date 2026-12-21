@@ -192,7 +192,7 @@ function handleExport() {
     </div>
 
     <div v-if="reportError" role="alert">{{ reportError }}</div>
-    <div v-if="monthReport" style="margin-bottom: 12px; color: #6B7280;">
+    <div v-if="monthReport" class="report-summary-line" style="margin-bottom: 12px; color: #6B7280;">
       实收 ¥{{ (monthReport.receipts / 100).toFixed(2) }} · 已确认退款 ¥{{ (monthReport.refunds / 100).toFixed(2) }}
     </div>
     <!-- KPI mini-stats cards -->
@@ -209,9 +209,9 @@ function handleExport() {
     </div>
 
     <!-- Double panels layout -->
-    <div class="card-grid-2" style="margin-top: 16px;">
+    <div class="card-grid-2 report-grid" style="margin-top: 16px;">
       <!-- Revenue Trend Chart -->
-      <div class="panel" style="margin: 0;">
+      <div class="panel chart-panel" style="margin: 0;">
         <div class="panel-header"><div class="panel-title">净收款趋势</div></div>
         <div class="panel-body">
           <div ref="revenueTrendChartRef" style="width: 100%; height: 260px;"></div>
@@ -232,10 +232,10 @@ function handleExport() {
           </thead>
           <tbody>
             <tr v-for="(dr, idx) in doctorRankings" :key="idx">
-              <td style="font-weight: 600; color: #1F2937;">{{ dr.name }}</td>
-              <td>{{ dr.visits }}</td>
-              <td style="font-weight: 600; color: var(--primary-500);">{{ dr.revenue }}</td>
-              <td>{{ dr.rate }}</td>
+              <td data-label="医生" style="font-weight: 600; color: #1F2937;">{{ dr.name }}</td>
+              <td data-label="接诊数 (人次)">{{ dr.visits }}</td>
+              <td data-label="净收款" style="font-weight: 600; color: var(--primary-500);">{{ dr.revenue }}</td>
+              <td data-label="好评率">{{ dr.rate }}</td>
             </tr>
             <tr v-if="doctorRankings.length === 0">
               <td colspan="4" style="text-align: center; color: #9CA3AF;">暂无已完成接诊数据</td>
@@ -437,5 +437,57 @@ select.form-control {
 }
 .data-table tr:hover td {
   background: #F9FAFB;
+}
+.page-container {
+  min-width: 0;
+}
+@media (max-width: 768px) {
+  .action-buttons .btn,
+  .action-buttons .form-control {
+    margin-right: 0 !important;
+  }
+  .action-buttons .form-control {
+    width: auto !important;
+    min-height: 32px !important;
+    height: 32px !important;
+    flex: 0 0 auto;
+    border-radius: 9999px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    background: #FFFFFF !important;
+  }
+  .report-summary-line {
+    margin-bottom: 0 !important;
+    font-size: 13px;
+  }
+  .card-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .mini-stat {
+    min-width: 0;
+    padding: 12px;
+  }
+  .report-grid {
+    margin-top: 0 !important;
+    gap: 12px !important;
+  }
+  .panel {
+    min-width: 0;
+  }
+  .chart-panel {
+    padding: 14px;
+  }
+  .chart-panel .panel-header {
+    padding: 0 0 12px;
+  }
+  .chart-panel .panel-body {
+    padding: 12px 0 0 !important;
+    overflow-x: hidden;
+  }
+  .panel:has(table.data-table) .panel-header {
+    padding: 4px 2px 8px;
+    border-bottom: none;
+  }
 }
 </style>

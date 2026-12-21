@@ -10,6 +10,11 @@ import request from '@/utils/request'
 import { createCheckoutLifecycle, type CheckoutAttempt } from '@/utils/checkoutLifecycle'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import PatientCreateDialog from '@/components/PatientCreateDialog.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
+import MobilePullList from '@/components/MobilePullList.vue'
+
+const { isMobile } = useIsMobile()
+const mobileStoreSheetOpen = ref(false)
 import {
   createBillingItem,
   createCashierSession,
@@ -871,7 +876,17 @@ const filteredTodayAppointments = computed(() => {
 <template>
   <div class="page-container">
     <AppointmentChargeDialog ref="appointmentCharge" @changed="fetchAppointments()" />
-    <div class="page-title-row">
+    <button
+      v-if="isMobile"
+      v-permission="'appointment:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="新建预约"
+      @click="router.push('/appointment/create')"
+    >
+      <AppIcon name="plus" />
+    </button>
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">排队分诊控制台</div>
         <div class="page-title-sub">实时呼叫、就诊安排与队列顺延管理</div>
@@ -885,7 +900,7 @@ const filteredTodayAppointments = computed(() => {
     </div>
 
     <!-- 时段过滤面板 -->
-    <div class="panel">
+    <div class="panel queue-filter-panel">
       <div class="doctor-selector-bar" style="border-bottom: none; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;">
         <!-- Left: Time slots Filter Bar exactly like workbench.vue -->
         <div style="flex: 1; min-width: 200px;">
@@ -920,7 +935,7 @@ const filteredTodayAppointments = computed(() => {
         </div>
 
         <!-- Right: Store Selector -->
-        <div class="selector-right" style="flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
+        <div v-if="!isMobile" class="selector-right" style="flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
           <span class="selector-lbl" style="display: inline-flex; align-items: center; gap: 4px;">
             接诊门店：
           </span>
@@ -929,8 +944,58 @@ const filteredTodayAppointments = computed(() => {
             <option v-for="s in storeOptions" :key="s" :value="s">{{ s }}</option>
           </select>
         </div>
+        <div v-else class="mobile-search-filter-row" style="background: transparent !important; border: none !important; padding: 0 !important; height: auto !important;">
+          <button
+            type="button"
+            class="mobile-filter-toggle-btn"
+            style="flex: 1; justify-content: space-between; padding: 0 14px;"
+            :class="{ active: selectedStore !== 'all' }"
+            @click="mobileStoreSheetOpen = true"
+          >
+            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ selectedStore === 'all' ? '全部门店' : selectedStore }}</span>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
+
+    <t-drawer
+      v-if="isMobile"
+      v-model:visible="mobileStoreSheetOpen"
+      placement="bottom"
+      size="auto"
+      :header="false"
+      :footer="false"
+      class="mobile-sheet-drawer"
+    >
+      <div class="mobile-filter-sheet">
+        <div class="mobile-sheet-handle"></div>
+        <div class="mobile-sheet-header">
+          <span>选择接诊门店</span>
+          <button type="button" class="mobile-sheet-close" aria-label="关闭" @click="mobileStoreSheetOpen = false">×</button>
+        </div>
+        <div class="mobile-sheet-body">
+          <div class="mobile-sheet-chips">
+            <button
+              type="button"
+              class="mobile-sheet-chip"
+              :class="{ active: selectedStore === 'all' }"
+              @click="selectedStore = 'all'; mobileStoreSheetOpen = false"
+            >全部门店</button>
+            <button
+              v-for="s in storeOptions"
+              :key="s"
+              type="button"
+              class="mobile-sheet-chip"
+              :class="{ active: selectedStore === s }"
+              @click="selectedStore = s; mobileStoreSheetOpen = false"
+            >{{ s }}</button>
+          </div>
+        </div>
+      </div>
+    </t-drawer>
 
     <div v-if="doctorQueues.length === 0" class="empty-state">
       <div style="font-size: 48px; margin-bottom: 16px; display: flex; justify-content: center; align-items: center;">
@@ -945,7 +1010,12 @@ const filteredTodayAppointments = computed(() => {
       <div style="font-size: 12px; color: #9CA3AF; margin-top: 8px;">请先在排班管理中配置医生今日排班，排班发布且有预约或登记患者后，数据将在此同步。</div>
     </div>
 
-    <div v-else class="queue-grid">
+    <component
+      :is="isMobile ? MobilePullList : 'div'"
+      v-else
+      v-bind="isMobile ? { hasMore: false, itemCount: doctorQueues.length, onRefresh: fetchAppointments, onLoadMore: () => {} } : {}"
+    >
+      <div class="queue-grid">
       <div v-for="q in doctorQueues" :key="q.doctorId" class="doctor-card">
         <div class="doctor-header">
           <div style="display: flex; align-items: center; gap: 12px;">
@@ -1025,7 +1095,8 @@ const filteredTodayAppointments = computed(() => {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </component>
     <!-- 签到预检体征录入弹窗 -->
     <t-dialog
       v-model:visible="checkInVisible"
@@ -1565,5 +1636,38 @@ const filteredTodayAppointments = computed(() => {
 .time-filter-wrapper .filter-tab {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .queue-filter-panel {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .queue-filter-panel .doctor-selector-bar {
+    padding: 0 !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+  }
+  .queue-filter-panel .time-filter-wrapper {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding-bottom: 0 !important;
+  }
+  .queue-filter-panel .time-filter-wrapper .filter-tabs {
+    display: flex !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .queue-filter-panel .mobile-search-filter-row {
+    width: 100% !important;
+  }
+  .queue-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px;
+  }
 }
 </style>

@@ -6,6 +6,9 @@ import { buildRouteNavigationQuery } from '@/utils/routeNavigation'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import ImageUploadField from '@/components/ImageUploadField.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
 
 const router = useRouter()
 const route = useRoute()
@@ -312,8 +315,18 @@ function handleNextWeek() {
 
 <template>
   <div class="page-container">
+    <button
+      v-if="isMobile"
+      v-permission="'doctor:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="添加医生"
+      @click="handleAddDoctor"
+    >
+      <AppIcon name="plus" />
+    </button>
     <!-- Header -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">医生管理</div>
         <div class="page-title-sub">管理坐诊医生信息与排班</div>
@@ -322,12 +335,12 @@ function handleNextWeek() {
     </div>
 
     <!-- Doctor Cards Grid -->
-    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px;">
+    <div class="doctor-card-grid">
       <div v-for="dr in primaryDoctors" :key="dr.id" class="panel" style="margin-bottom: 0;">
         <div class="panel-body" style="text-align: center; padding: 24px;">
           <!-- Doctor Avatar -->
           <div v-if="dr.avatarUrl" style="width: 64px; height: 64px; border-radius: 50%; overflow: hidden; margin: 0 auto 12px; border: 1px solid #E5E7EB;">
-            <img :src="dr.avatarUrl" :alt="dr.name" style="width: 100%; height: 100%; object-fit: cover;">
+            <img :src="dr.avatarUrl" :alt="dr.name" style="width: 100%; height: 100%; object-fit: cover;" @error="dr.avatarUrl = ''">
           </div>
           <div v-else :style="{
             width: '64px',
@@ -386,7 +399,7 @@ function handleNextWeek() {
           </div>
 
           <!-- Actions button bar -->
-          <div style="display: flex; gap: 8px; margin-top: 16px; justify-content: center;">
+          <div class="doctor-actions-row" style="display: flex; gap: 8px; margin-top: 16px; justify-content: center;">
             <button v-permission="'doctor:edit'" class="btn btn-sm btn-outline" style="flex: 1;" v-if="hasPermission('doctor:edit')" @click="handleEditDoctor(dr.id)">编辑</button>
             <button v-permission="'schedule:view'" class="btn btn-sm btn-outline" style="flex: 1;" v-if="hasPermission('schedule:view')" @click="openSchedule(dr.id)">排班</button>
             <button class="btn btn-sm btn-outline" style="flex: 1;" v-if="dr.adminUserId ? hasPermission('store:report') : hasPermission('member:view')" @click="dr.adminUserId ? handleViewData(dr.id) : openAdminAccounts(dr.id)">{{ dr.adminUserId ? '数据' : '开通账号' }}</button>
@@ -397,7 +410,7 @@ function handleNextWeek() {
     </div>
 
     <!-- Schedule Weekly Calendar Panel -->
-    <div v-if="hasPermission('schedule:view')" class="panel" style="margin-top: 16px;">
+    <div v-if="hasPermission('schedule:view')" class="panel schedule-panel" style="margin-top: 16px;">
       <div class="panel-header">
         <div class="panel-title">本周排班 · {{ currentWeek }}</div>
         <div class="panel-actions">
@@ -416,14 +429,14 @@ function handleNextWeek() {
           </thead>
           <tbody>
             <tr v-for="sch in schedules" :key="sch.doctorName">
-              <td style="font-weight: 600; color: #1F2937;">{{ sch.doctorName }}</td>
-              <td><span :class="['status-tag', sch.mon.tagColor]">{{ sch.mon.label }}</span></td>
-              <td><span :class="['status-tag', sch.tue.tagColor]">{{ sch.tue.label }}</span></td>
-              <td><span :class="['status-tag', sch.wed.tagColor]">{{ sch.wed.label }}</span></td>
-              <td><span :class="['status-tag', sch.thu.tagColor]">{{ sch.thu.label }}</span></td>
-              <td><span :class="['status-tag', sch.fri.tagColor]">{{ sch.fri.label }}</span></td>
-              <td><span :class="['status-tag', sch.sat.tagColor]">{{ sch.sat.label }}</span></td>
-              <td><span :class="['status-tag', sch.sun.tagColor]">{{ sch.sun.label }}</span></td>
+              <td data-label="医生" style="font-weight: 600; color: #1F2937;">{{ sch.doctorName }}</td>
+              <td :data-label="scheduleWeekDays[0]?.label || '周一'"><span :class="['status-tag', sch.mon.tagColor]">{{ sch.mon.label }}</span></td>
+              <td :data-label="scheduleWeekDays[1]?.label || '周二'"><span :class="['status-tag', sch.tue.tagColor]">{{ sch.tue.label }}</span></td>
+              <td :data-label="scheduleWeekDays[2]?.label || '周三'"><span :class="['status-tag', sch.wed.tagColor]">{{ sch.wed.label }}</span></td>
+              <td :data-label="scheduleWeekDays[3]?.label || '周四'"><span :class="['status-tag', sch.thu.tagColor]">{{ sch.thu.label }}</span></td>
+              <td :data-label="scheduleWeekDays[4]?.label || '周五'"><span :class="['status-tag', sch.fri.tagColor]">{{ sch.fri.label }}</span></td>
+              <td :data-label="scheduleWeekDays[5]?.label || '周六'"><span :class="['status-tag', sch.sat.tagColor]">{{ sch.sat.label }}</span></td>
+              <td :data-label="scheduleWeekDays[6]?.label || '周日'"><span :class="['status-tag', sch.sun.tagColor]">{{ sch.sun.label }}</span></td>
             </tr>
           </tbody>
         </table>
@@ -701,5 +714,50 @@ select.form-control {
 .required {
   color: #EF4444;
   margin-left: 2px;
+}
+.doctor-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.page-container {
+  min-width: 0;
+}
+@media (max-width: 768px) {
+  .doctor-card-grid {
+    margin-bottom: 0 !important;
+    gap: 10px !important;
+  }
+  .doctor-card-grid > .panel {
+    min-width: 0;
+  }
+  .doctor-card-grid > .panel > .panel-body {
+    padding: 14px !important;
+  }
+  .doctor-actions-row {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .doctor-actions-row .btn {
+    min-width: 64px;
+  }
+  .schedule-panel {
+    margin-top: 0 !important;
+    min-width: 0;
+  }
+  .schedule-panel .panel-header {
+    padding: 4px 2px 8px;
+    border-bottom: none;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .schedule-panel .panel-body {
+    padding: 12px 0 0 !important;
+    overflow-x: hidden !important;
+  }
+  .schedule-panel .data-table {
+    min-width: 0 !important;
+  }
 }
 </style>

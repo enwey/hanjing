@@ -3,6 +3,10 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
+const { isMobile } = useIsMobile()
 
 interface RefundRequest {
   id: string;
@@ -47,6 +51,19 @@ const paginatedRefunds = computed(() => {
   const end = start + pageSize.value
   return filteredRefunds.value.slice(start, end)
 })
+
+const {
+  displayItems: mobileRefunds,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(
+  isMobile,
+  filteredRefunds,
+  paginatedRefunds,
+  () => [activeTab.value, searchKeyword.value],
+  fetchRefunds
+)
 
 watch([activeTab, searchKeyword], () => {
   currentPage.value = 1
@@ -200,7 +217,7 @@ watch(operationColumnWidth, () => {
       </div>
 
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th>退款单号</th>
@@ -244,6 +261,40 @@ watch(operationColumnWidth, () => {
             </tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :item-count="mobileRefunds.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div v-for="row in mobileRefunds" :key="row.id" class="mobile-card is-clickable" @click="showDetail(row)">
+            <div class="mobile-card-head">
+              <div>
+                <div class="mobile-card-title">{{ row.patient }} · ¥{{ row.amount }}</div>
+                <div class="mobile-card-sub" style="font-family: monospace;">{{ row.refundNo }}</div>
+              </div>
+              <span class="status-tag" :class="row.status === 'approved' ? 'green' : row.status === 'rejected' ? 'red' : 'amber'">
+                {{ row.status === 'approved' ? '已确认退款' : row.status === 'rejected' ? '已拒绝' : row.status === 'processing' ? '退款中' : '待审核' }}
+              </span>
+            </div>
+            <div class="mobile-card-body">
+              <div class="mobile-card-row"><span>原订单</span><span>{{ row.orderNo }}</span></div>
+              <div class="mobile-card-row"><span>商品</span><span>{{ row.product }}</span></div>
+              <div class="mobile-card-row"><span>原因</span><span>{{ row.reason }}</span></div>
+            </div>
+            <div class="mobile-card-actions" @click.stop>
+              <template v-if="row.status === 'pending'">
+                <button v-permission="'order:refund'" class="btn btn-xs btn-success" @click="handleApprove(row)">通过</button>
+                <button v-permission="'order:refund'" class="btn btn-xs btn-danger" @click="handleReject(row)">拒绝</button>
+              </template>
+              <button v-permission="'order:refund'" v-else-if="row.status === 'processing'" class="btn btn-xs btn-outline" @click="handleSync(row)">查询退款结果</button>
+            </div>
+          </div>
+            <div v-if="mobileRefunds.length === 0" class="mobile-card-empty">暂无匹配的退款记录</div>
+          </div>
+        </MobilePullList>
       </div>
       
       <!-- 分页 -->

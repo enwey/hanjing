@@ -6,9 +6,14 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { hasPermission } from '@/utils/permission'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+import MobilePullList from '@/components/MobilePullList.vue'
 
 const router = useRouter()
 const route = useRoute()
+const { isMobile } = useIsMobile()
+const mobileLoadingMore = ref(false)
+const mobileFiltersOpen = ref(false)
 
 interface FollowupPatient {
   id: number
@@ -96,8 +101,12 @@ async function loadFollowers() {
   }
 }
 
-async function fetchBoard() {
-  loading.value = true
+async function fetchBoard(append = false) {
+  if (append) {
+    mobileLoadingMore.value = true
+  } else {
+    loading.value = true
+  }
   try {
     const params: Record<string, any> = {
       tab: activeTab.value,
@@ -114,7 +123,13 @@ async function fetchBoard() {
     }
     const res: any = await request.get('/api/admin/patients/follow-up-board', { params })
     if (res?.code === 200 && res.data) {
-      list.value = res.data.list || []
+      const incoming = res.data.list || []
+      if (append) {
+        const ids = new Set(list.value.map(item => item.id))
+        list.value = [...list.value, ...incoming.filter((item: any) => !ids.has(item.id))]
+      } else {
+        list.value = incoming
+      }
       total.value = Number(res.data.pagination?.total || 0)
       if (res.data.stats) {
         stats.value = res.data.stats
@@ -124,7 +139,19 @@ async function fetchBoard() {
     MessagePlugin.error(err?.response?.data?.message || '加载患者跟进列表失败')
   } finally {
     loading.value = false
+    mobileLoadingMore.value = false
   }
+}
+
+async function handleMobileRefresh() {
+  page.value = 1
+  await fetchBoard(false)
+}
+
+async function handleMobileLoadMore() {
+  if (loading.value || mobileLoadingMore.value || list.value.length >= total.value) return
+  page.value += 1
+  await fetchBoard(true)
 }
 
 function switchTab(tab: 'assigned' | 'unassigned') {
@@ -297,7 +324,7 @@ onMounted(() => {
           </button>
         </div>
 
-        <div class="filter-controls">
+        <div v-if="!isMobile" class="filter-controls">
           <t-checkbox v-if="activeTab === 'assigned'" v-model="onlyMine">
             只看我跟进的
           </t-checkbox>
@@ -320,11 +347,84 @@ onMounted(() => {
           />
           <button class="btn btn-outline" @click="handleSearch">查询</button>
         </div>
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="keyword"
+            name="followup-search-keyword"
+            placeholder="搜索患者姓名 / 编号 / 手机号"
+            autocomplete="off"
+            clearable
+            @enter="handleSearch"
+            @clear="handleSearch"
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+          <button
+            v-if="activeTab === 'assigned'"
+            type="button"
+            class="mobile-filter-toggle-btn"
+            :class="{ active: mobileFiltersOpen || onlyMine || !!followerFilter }"
+            @click="mobileFiltersOpen = !mobileFiltersOpen"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+            </svg>
+            <span>筛选</span>
+            <span v-if="onlyMine || followerFilter" class="mobile-filter-badge">{{ (onlyMine ? 1 : 0) + (!onlyMine && followerFilter ? 1 : 0) }}</span>
+          </button>
+        </div>
       </div>
+
+      <t-drawer
+        v-if="isMobile"
+        v-model:visible="mobileFiltersOpen"
+        placement="bottom"
+        size="auto"
+        :header="false"
+        :footer="false"
+        class="mobile-sheet-drawer"
+      >
+        <div class="mobile-filter-sheet">
+          <div class="mobile-sheet-handle"></div>
+          <div class="mobile-sheet-header">
+            <span>筛选跟进患者</span>
+            <button type="button" class="mobile-sheet-close" aria-label="关闭" @click="mobileFiltersOpen = false">×</button>
+          </div>
+          <div class="mobile-sheet-body">
+            <div>
+              <div class="mobile-sheet-section-title">归属范围</div>
+              <div class="mobile-sheet-chips">
+                <button type="button" class="mobile-sheet-chip" :class="{ active: !onlyMine }" @click="onlyMine = false">全部已分配</button>
+                <button type="button" class="mobile-sheet-chip" :class="{ active: onlyMine }" @click="onlyMine = true">只看我跟进</button>
+              </div>
+            </div>
+            <div v-if="!onlyMine">
+              <div class="mobile-sheet-section-title">指定跟进人</div>
+              <div class="mobile-sheet-chips">
+                <button type="button" class="mobile-sheet-chip" :class="{ active: !followerFilter }" @click="followerFilter = ''">全部跟进人</button>
+                <button
+                  v-for="f in followers"
+                  :key="f.id"
+                  type="button"
+                  class="mobile-sheet-chip"
+                  :class="{ active: followerFilter === String(f.id) }"
+                  @click="followerFilter = String(f.id)"
+                >{{ f.name }}</button>
+              </div>
+            </div>
+          </div>
+          <div class="mobile-sheet-footer">
+            <button type="button" class="mobile-sheet-btn reset" @click="onlyMine = false; followerFilter = ''">重置</button>
+            <button type="button" class="mobile-sheet-btn confirm" @click="mobileFiltersOpen = false; handleSearch()">确定</button>
+          </div>
+        </div>
+      </t-drawer>
 
       <div class="table-scroll">
         <t-loading :loading="loading">
-          <table class="data-table">
+          <table v-if="!isMobile" class="data-table">
             <thead>
               <tr>
                 <th style="width: 44px; text-align: center;">
@@ -411,6 +511,58 @@ onMounted(() => {
               </tr>
             </tbody>
           </table>
+          <MobilePullList
+            v-else
+            :has-more="list.length < total"
+            :loading-more="mobileLoadingMore"
+            :item-count="list.length"
+            :on-refresh="handleMobileRefresh"
+            :on-load-more="handleMobileLoadMore"
+          >
+            <div class="mobile-card-list">
+              <div v-for="row in list" :key="row.id" class="mobile-card is-clickable" @click="goDetail(row.id)">
+                <div class="mobile-card-head">
+                  <label style="display: flex; align-items: center; gap: 10px;" @click.stop>
+                    <input type="checkbox" :checked="selectedIds.includes(row.id)" @change="toggleSelect(row.id)">
+                    <div>
+                      <div class="mobile-card-title">{{ row.name }}</div>
+                      <div class="mobile-card-sub">{{ row.patient_no || `ID:${row.id}` }} · {{ row.phone || '—' }}</div>
+                    </div>
+                  </label>
+                  <span v-if="activeTab === 'assigned'" class="status-tag blue">{{ row.follower_name || '已分配' }}</span>
+                </div>
+                <div v-if="activeTab === 'assigned'" class="mobile-card-body">
+                  <div class="mobile-card-row"><span>跟进阶段</span><strong>{{ row.crm_stage || '—' }}</strong></div>
+                  <div class="mobile-card-row"><span>最近记录</span><span>{{ row.last_follow_content || '—' }}</span></div>
+                  <div class="mobile-card-row">
+                    <span>待办任务</span>
+                    <span v-if="row.pending_task_count > 0" class="status-tag amber">{{ row.pending_task_count }} 项待办</span>
+                    <span v-else style="color: #9CA3AF;">无</span>
+                  </div>
+                </div>
+                <div class="mobile-card-actions" @click.stop>
+                  <button
+                    v-if="activeTab === 'assigned' && hasPermission('patient_followup:crm')"
+                    class="btn btn-xs btn-primary"
+                    @click="openCrmModal(row)"
+                  >写跟进</button>
+                  <button
+                    v-if="activeTab === 'unassigned' && hasPermission('patient_followup:assign')"
+                    class="btn btn-xs btn-primary"
+                    @click="openAssignModal([row.id], row.name)"
+                  >分配跟进人</button>
+                  <button
+                    v-if="activeTab === 'assigned' && hasPermission('patient_followup:assign')"
+                    class="btn btn-xs btn-outline"
+                    @click="openAssignModal([row.id], row.name, row.follower_id)"
+                  >改派</button>
+                </div>
+              </div>
+              <div v-if="!loading && list.length === 0" class="mobile-card-empty">
+                {{ activeTab === 'assigned' ? '暂无已分配跟进人的患者' : '暂无待分配跟进人的患者' }}
+              </div>
+            </div>
+          </MobilePullList>
         </t-loading>
       </div>
 

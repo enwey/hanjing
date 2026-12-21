@@ -8,9 +8,12 @@ import request from '@/utils/request'
 import { resolveBreadcrumbs, resolveMenuPathFromRoute } from '@/utils/routeNavigation'
 
 import { getMenuGroups, visibleMenuGroups } from '@/utils/menu'
+import { useIsMobile } from '@/composables/useIsMobile'
 
 const router = useRouter()
 const route = useRoute()
+const { isMobile } = useIsMobile()
+const isMobileMenuVisible = ref(false)
 const isSidebarCollapsed = ref(false)
 
 const isMenuCollapsed = computed(() => isSidebarCollapsed.value)
@@ -65,7 +68,28 @@ const breadcrumbs = computed(() => {
   return resolveBreadcrumbs(router, route)
 })
 
+const mobilePageTitle = computed(() => {
+  const list = breadcrumbs.value
+  return list.length ? list[list.length - 1].label : '兴康明后台'
+})
+
+const mobileTabItems = computed(() => {
+  const allItems = filteredMenuGroups.value.flatMap(g => g.items)
+  const preferredPaths = ['/dashboard', '/appointment', '/patient/followups', '/order']
+  const picked: typeof allItems = []
+  for (const p of preferredPaths) {
+    const found = allItems.find(item => item.path === p)
+    if (found) picked.push(found)
+  }
+  for (const item of allItems) {
+    if (picked.length >= 4) break
+    if (!picked.some(p => p.path === item.path)) picked.push(item)
+  }
+  return picked.slice(0, 4)
+})
+
 function navigate(path: string) {
+  isMobileMenuVisible.value = false
   router.push(path)
 }
 
@@ -470,6 +494,7 @@ onUnmounted(() => {
 <template>
   <t-layout class="app-layout">
     <div 
+      v-if="!isMobile"
       class="sidebar-toggle-btn"
       @click="isSidebarCollapsed = !isSidebarCollapsed"
       :style="{ left: isMenuCollapsed ? '52px' : '180px' }"
@@ -484,6 +509,7 @@ onUnmounted(() => {
     </div>
 
     <t-aside 
+      v-if="!isMobile"
       :width="isMenuCollapsed ? '64px' : '192px'" 
       class="app-sidebar" 
       :class="{ collapsed: isMenuCollapsed }"
@@ -529,9 +555,65 @@ onUnmounted(() => {
       </t-menu>
     </t-aside>
 
+    <t-drawer
+      v-if="isMobile"
+      v-model:visible="isMobileMenuVisible"
+      placement="bottom"
+      size="82vh"
+      :header="false"
+      :footer="false"
+      class="mobile-nav-drawer"
+    >
+      <div class="mobile-launcher">
+        <div class="mobile-launcher-handle"></div>
+        <div class="mobile-launcher-header">
+          <div class="mobile-launcher-user">
+            <div class="mobile-launcher-avatar">{{ userInfo.name ? userInfo.name[0] : '管' }}</div>
+            <div>
+              <div class="mobile-launcher-name">{{ userInfo.name || '管理员' }}</div>
+              <div class="mobile-launcher-role">{{ userInfo.role_name || '超级管理员' }} · 兴康明诊所</div>
+            </div>
+          </div>
+          <button type="button" class="mobile-launcher-close" aria-label="关闭菜单" @click="isMobileMenuVisible = false">×</button>
+        </div>
+
+        <div class="mobile-launcher-scroll">
+          <div v-for="group in filteredMenuGroups" :key="group.title" class="mobile-launcher-group">
+            <div class="mobile-launcher-group-title">{{ group.title }}</div>
+            <div class="mobile-launcher-grid">
+              <button
+                v-for="item in group.items"
+                :key="item.path"
+                type="button"
+                class="mobile-launcher-tile"
+                :class="{ active: currentActiveMenu === item.path }"
+                @click="navigate(item.path)"
+              >
+                <span class="mobile-launcher-icon">
+                  <AppIcon :name="item.icon" :size="20" />
+                  <span v-if="item.badge" class="mobile-launcher-badge" :class="item.badgeColor">{{ item.badge }}</span>
+                </span>
+                <span class="mobile-launcher-label">{{ item.label }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </t-drawer>
+
     <t-layout style="flex: 1; height: 100vh; display: flex; flex-direction: column; min-width: 0; overflow: hidden;">
       <t-header class="topbar">
-        <div class="topbar-breadcrumb">
+        <div v-if="isMobile" class="mobile-topbar-left">
+          <button type="button" class="topbar-icon-btn mobile-menu-btn" aria-label="打开菜单" @click="isMobileMenuVisible = true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+          <span class="mobile-page-title">{{ mobilePageTitle }}</span>
+        </div>
+        <div v-else class="topbar-breadcrumb">
           <template v-for="(item, index) in breadcrumbs" :key="index">
             <span 
               v-if="index < breadcrumbs.length - 1" 
@@ -545,6 +627,12 @@ onUnmounted(() => {
           </template>
         </div>
         <div class="topbar-right">
+          <button v-if="isMobile" type="button" class="topbar-icon-btn" aria-label="全局搜索" @click="isSearchVisible = true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </button>
           <!-- 🔍 全局搜索按钮 -->
           <div class="topbar-search" @click="isSearchVisible = true">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="search-icon-svg">
@@ -687,6 +775,33 @@ onUnmounted(() => {
       <t-content class="app-content">
         <router-view />
       </t-content>
+      <nav v-if="isMobile" class="mobile-tabbar" aria-label="移动端快捷导航">
+        <button
+          v-for="item in mobileTabItems"
+          :key="item.path"
+          type="button"
+          class="mobile-tabbar-item"
+          :class="{ active: currentActiveMenu === item.path }"
+          @click="navigate(item.path)"
+        >
+          <AppIcon :name="item.icon" :size="18" />
+          <span>{{ item.label }}</span>
+          <span v-if="item.badge" class="mobile-tabbar-dot"></span>
+        </button>
+        <button
+          type="button"
+          class="mobile-tabbar-item"
+          @click="isMobileMenuVisible = true"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+          </svg>
+          <span>全部</span>
+        </button>
+      </nav>
     </t-layout>
 
     <!-- ==========================================
@@ -1477,18 +1592,271 @@ onUnmounted(() => {
   box-shadow: 0 4px 12px rgba(59, 107, 245, 0.25);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .app-content {
-    padding: 16px 12px 32px;
+    padding: 8px 12px calc(72px + env(safe-area-inset-bottom, 0px));
+    background: #F4F6FA;
   }
   .topbar {
-    padding-left: 16px;
-    padding-right: 12px;
+    height: 48px !important;
+    min-height: 48px !important;
+    max-height: 48px !important;
+    padding: 0 12px !important;
+    background: rgba(255, 255, 255, 0.96) !important;
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid #EDF2F7 !important;
+  }
+  .topbar-right {
+    gap: 6px;
+  }
+  .topbar-user {
+    padding-left: 8px;
+    gap: 0;
+  }
+  .topbar-icon-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #F1F5F9;
   }
   .topbar-search,
   .topbar-user-info {
     display: none;
   }
+  .notification-dropdown {
+    width: min(340px, calc(100vw - 24px));
+  }
+}
+
+.mobile-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mobile-page-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 900;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid #E5E7EB;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.mobile-tabbar-item {
+  position: relative;
+  border: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 2px;
+  color: #6B7280;
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mobile-tabbar-item.active {
+  color: #3B6BF5;
+  font-weight: 700;
+}
+
+.mobile-tabbar-dot {
+  position: absolute;
+  top: 3px;
+  right: calc(50% - 14px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #EF4444;
+}
+
+.mobile-nav-drawer .t-drawer__content-wrapper {
+  border-radius: 20px 20px 0 0 !important;
+  overflow: hidden;
+}
+
+.mobile-nav-drawer .t-drawer__body {
+  padding: 0 !important;
+  background: #F8FAFC !important;
+}
+
+.mobile-launcher {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #F8FAFC;
+  padding: 8px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+.mobile-launcher-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 99px;
+  background: #CBD5E1;
+  margin: 0 auto 12px;
+  flex-shrink: 0;
+}
+
+.mobile-launcher-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: #FFFFFF;
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  margin-bottom: 14px;
+  flex-shrink: 0;
+}
+
+.mobile-launcher-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-launcher-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2A52D4 0%, #3B6BF5 100%);
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.mobile-launcher-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.mobile-launcher-role {
+  font-size: 11px;
+  color: #64748B;
+}
+
+.mobile-launcher-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0;
+  background: #F1F5F9;
+  color: #475569;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mobile-launcher-scroll {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-launcher-group {
+  background: #FFFFFF;
+  border-radius: 16px;
+  padding: 12px;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+}
+
+.mobile-launcher-group-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748B;
+  margin-bottom: 10px;
+  padding-left: 2px;
+}
+
+.mobile-launcher-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.mobile-launcher-tile {
+  border: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 2px;
+  border-radius: 12px;
+  cursor: pointer;
+  color: #334155;
+}
+
+.mobile-launcher-tile.active {
+  background: #EEF4FF;
+  color: #2A52D4;
+}
+
+.mobile-launcher-icon {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: #F1F5F9;
+  color: #3B6BF5;
+  display: grid;
+  place-items: center;
+}
+
+.mobile-launcher-tile.active .mobile-launcher-icon {
+  background: #3B6BF5;
+  color: #FFFFFF;
+}
+
+.mobile-launcher-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: #EF4444;
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.mobile-launcher-label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  word-break: keep-all;
 }
 
 /* === Global Search CSS === */

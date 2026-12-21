@@ -3,6 +3,8 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+import MobilePullList from '@/components/MobilePullList.vue'
 
 interface LogEntry {
   id: string;
@@ -26,16 +28,21 @@ const filterAction = ref('')
 
 const currentPage = ref(1)
 const pageSize = ref(30)
+const loadingMore = ref(false)
+const { isMobile } = useIsMobile()
+const mobileHasMore = computed(() => logs.value.length < totalLogs.value)
 
 // Reset to page 1 on filter changes
 watch([searchKeyword, filterModule, filterAction], () => {
   currentPage.value = 1
-  fetchLogs()
+  fetchLogs(false)
 })
 
-// Fetch logs on page changes
+// Fetch logs on page changes (PC pagination only)
 watch([currentPage, pageSize], () => {
-  fetchLogs()
+  if (!isMobile.value) {
+    fetchLogs(false)
+  }
 })
 
 const moduleOptions = [
@@ -148,7 +155,7 @@ function formatTime(value: string) {
   return formatShanghaiDateTime(value)
 }
 
-async function fetchLogs() {
+async function fetchLogs(append = false) {
   try {
     const res: any = await request.get('/api/admin/logs', {
       params: {
@@ -163,7 +170,7 @@ async function fetchLogs() {
     const list = res.data?.list || []
     totalLogs.value = res.data?.total || 0
     
-    logs.value = list.map((row: any) => {
+    const mapped: LogEntry[] = list.map((row: any) => {
       const detailParts = []
       if (row.target_type) {
         detailParts.push(`对象：${moduleLabels[row.target_type] || row.target_type}${row.target_id ? `#${row.target_id}` : ''}`)
@@ -194,15 +201,39 @@ async function fetchLogs() {
         status: row.status || 'success'
       }
     })
+
+    if (append) {
+      const existingIds = new Set(logs.value.map(item => item.id))
+      const nextRows = mapped.filter(item => !existingIds.has(item.id))
+      logs.value = [...logs.value, ...nextRows]
+    } else {
+      logs.value = mapped
+    }
   } catch (error) {
     MessagePlugin.error('加载操作日志失败')
+  }
+}
+
+const handleMobileRefresh = async () => {
+  currentPage.value = 1
+  await fetchLogs(false)
+}
+
+const handleMobileLoadMore = async () => {
+  if (loadingMore.value || !mobileHasMore.value) return
+  loadingMore.value = true
+  try {
+    currentPage.value += 1
+    await fetchLogs(true)
+  } finally {
+    loadingMore.value = false
   }
 }
 
 const filteredLogs = computed(() => logs.value)
 const paginatedLogs = computed(() => logs.value)
 
-onMounted(fetchLogs)
+onMounted(() => fetchLogs(false))
 </script>
 
 <template>
@@ -219,7 +250,7 @@ onMounted(fetchLogs)
     <div class="panel">
       <!-- 筛选栏 -->
       <div class="filter-bar">
-        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+        <div class="log-filter-controls" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
           <t-input
             v-model="searchKeyword"
             placeholder="搜索操作账号 / 操作详情 / IP 地址"
@@ -236,7 +267,7 @@ onMounted(fetchLogs)
 
       <!-- 表格 -->
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th>操作时间</th>
@@ -282,10 +313,43 @@ onMounted(fetchLogs)
             </tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :loading-more="loadingMore"
+          :item-count="logs.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div v-for="row in logs" :key="row.id" class="mobile-card">
+              <div class="mobile-card-head">
+                <div style="min-width: 0;">
+                  <div class="mobile-card-title">{{ row.action }}</div>
+                  <div class="mobile-card-sub">{{ row.time }}</div>
+                </div>
+                <t-tag
+                  :theme="row.status === 'success' ? 'success' : 'danger'"
+                  variant="light"
+                  size="small"
+                >
+                  {{ row.status === 'success' ? '成功' : '失败' }}
+                </t-tag>
+              </div>
+              <div class="mobile-card-body">
+                <div class="mobile-card-row"><span>操作账号</span><span>{{ row.operator }}（{{ row.role }}）</span></div>
+                <div class="mobile-card-row"><span>操作模块</span><span>{{ row.module }}</span></div>
+                <div class="mobile-card-row"><span>IP 地址</span><span style="font-family: monospace;">{{ row.ip }}</span></div>
+                <div class="mobile-card-row"><span>操作详情</span><span>{{ row.detail }}</span></div>
+              </div>
+            </div>
+            <div v-if="logs.length === 0" class="mobile-card-empty">暂无匹配的操作日志记录</div>
+          </div>
+        </MobilePullList>
       </div>
 
       <!-- 分页 -->
-      <div class="pagination-footer">
+      <div v-if="!isMobile" class="pagination-footer">
         <t-pagination
           v-model:current="currentPage"
           v-model:pageSize="pageSize"
@@ -299,4 +363,21 @@ onMounted(fetchLogs)
 </template>
 
 <style scoped>
+@media (max-width: 768px) {
+  .page-container,
+  .panel {
+    min-width: 0;
+  }
+
+  .log-filter-controls {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .log-filter-controls :deep(.t-input__wrap),
+  .log-filter-controls :deep(.t-select__wrap) {
+    width: 100% !important;
+    min-width: 0;
+  }
+}
 </style>
