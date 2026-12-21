@@ -466,7 +466,11 @@ Page({
       const response = await api.getFamilyMembers();
       if (this._unloaded || requestId !== this._membersRequest || !sessionStore.isLoggedIn() || generation !== sessionStore.getLoginGeneration()) return;
       const memberList = unwrapList(response);
-      const memberNames = memberList.map((member) => `${member.name}（${RELATION_LABEL_MAP[member.relation] || member.relation || '成员'}）`);
+      const memberNames = memberList.map((member) => {
+        const relationLabel = RELATION_LABEL_MAP[member.relation] || member.relation || '成员';
+        const displayName = member.displayName || member.name || '';
+        return displayName ? `${displayName}（${relationLabel}）` : relationLabel;
+      });
       const initialPatientId = this.data.initialPatientId;
       const initialIndex = initialPatientId ? memberList.findIndex((member) => String(member.id || '') === initialPatientId) : -1;
       const selfIndex = memberList.findIndex((member) => member.relation === 'self');

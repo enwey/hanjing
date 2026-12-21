@@ -176,7 +176,11 @@ Page({
     const membersResponse = await api.getFamilyMembers();
     if (!this.requestIsCurrent(requestId, generation)) return;
     const memberList = unwrapList(membersResponse);
-    const memberNames = memberList.map((member) => (member.name || '') + '（' + (RELATION_LABEL_MAP[member.relation] || member.relation || '成员') + '）');
+    const memberNames = memberList.map((member) => {
+      const relationLabel = RELATION_LABEL_MAP[member.relation] || member.relation || '成员';
+      const displayName = member.displayName || member.name || '';
+      return displayName ? `${displayName}（${relationLabel}）` : relationLabel;
+    });
     const selfIndex = memberList.findIndex((member) => member.relation === 'self');
     const memberIndex = selfIndex >= 0 ? selfIndex : 0;
     const selectedMember = memberList[memberIndex] || null;

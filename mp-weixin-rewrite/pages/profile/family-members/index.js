@@ -53,6 +53,7 @@ function unwrapList(response) {
 
 function normalizeMember(member) {
   const name = String(member.name || '');
+  const displayName = String(member.displayName || member.name || '');
   const age = normalizeAgeValue(member.age);
   const phone = member.phone === null || member.phone === undefined ? '' : String(member.phone);
   return {
@@ -62,8 +63,9 @@ function normalizeMember(member) {
     birthday: member.birthday ? String(member.birthday).slice(0, 10) : '',
     storeId: member.storeId || member.store_id || '',
     avatarUrl: normalizeImageUrl(member.avatarUrl || member.avatar || member.avatar_url || ''),
-    avatarText: name.slice(0, 1) || '?',
+    avatarText: displayName.slice(0, 1) || '?',
     name,
+    displayName,
     relationLabel: RELATION_LABELS[member.relation] || member.relation || '',
     genderLabel: normalizeGenderValue(member.gender),
     ageLabel: age,
@@ -81,7 +83,10 @@ function mergeSelfProfile(member, profile) {
   }
   const profileAge = normalizeAgeValue(profile.age) || calculateAgeFromBirthday(profile.birthday);
   const profilePhone = profile.phone === null || profile.phone === undefined ? '' : String(profile.phone);
+  const fallbackDisplayName = member.displayName || member.name || String(profile.nickname || '').trim();
   return Object.assign({}, member, {
+    displayName: fallbackDisplayName,
+    avatarText: fallbackDisplayName.slice(0, 1) || member.avatarText || '?',
     avatarUrl: member.avatarUrl || normalizeImageUrl(profile.avatar || profile.avatarUrl || profile.avatar_url || ''),
     ageLabel: profileAge || member.ageLabel,
     phone: profilePhone || member.phone,

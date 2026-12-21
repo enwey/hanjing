@@ -87,7 +87,11 @@ Page({
       const memberList = unwrapList(membersResponse);
       const questions = unwrapList(questionsResponse);
       if (questions.length !== 8) throw new Error('量表题目不完整');
-      const memberNames = memberList.map((member) => (member.name || '') + '（' + (RELATION_LABEL_MAP[member.relation] || member.relation || '成员') + '）');
+      const memberNames = memberList.map((member) => {
+        const relationLabel = RELATION_LABEL_MAP[member.relation] || member.relation || '成员';
+        const displayName = member.displayName || member.name || '';
+        return displayName ? `${displayName}（${relationLabel}）` : relationLabel;
+      });
       const initialPatientId = this.data.initialPatientId;
       const initialIndex = initialPatientId ? memberList.findIndex((member) => String(member.id || '') === initialPatientId) : -1;
       const selfIndex = memberList.findIndex((member) => member.relation === 'self');

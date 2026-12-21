@@ -18,7 +18,7 @@
         </view>
         <view class="member-info data-v-30acdad2">
           <view class="member-name-row data-v-30acdad2">
-            <text class="member-name data-v-30acdad2">{{item.name}}</text>
+            <text class="member-name data-v-30acdad2">{{item.displayName || item.name}}</text>
             <text class="member-relation data-v-30acdad2">{{item.relationLabel}}</text>
           </view>
           <text class="member-detail data-v-30acdad2">{{item.genderLabel}} | {{item.ageLabel ? item.ageLabel + '岁' : '未填写'}} | {{item.phone || '未填写'}}</text>

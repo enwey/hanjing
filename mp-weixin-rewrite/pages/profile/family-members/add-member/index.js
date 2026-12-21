@@ -118,9 +118,9 @@ Page({
     }
     if (autoPrompt) {
       wx.showToast({
-        title: missingText ? `请完善必填项：${missingText}` : '请完善就诊人必填信息',
+        title: '请补全就诊人信息',
         icon: 'none',
-        duration: 2500,
+        duration: 3000,
       });
     }
   },

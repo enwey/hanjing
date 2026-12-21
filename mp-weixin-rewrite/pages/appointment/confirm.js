@@ -178,7 +178,8 @@ Page({
       const depositAmount = Number(bookingSettings.depositAmount || 0);
       const memberOptions = membersPayload.map((member) => {
         const relationLabel = RELATION_LABEL_MAP[member.relation] || member.relation || '其他';
-        return (member.name || relationLabel) + ' (' + relationLabel + ')';
+        const displayName = member.displayName || member.name || '';
+        return displayName ? `${displayName} (${relationLabel})` : relationLabel;
       });
       const pendingPatientId = this.pendingPatientGeneration === generation
         ? String(this.pendingPatientId || '') : '';

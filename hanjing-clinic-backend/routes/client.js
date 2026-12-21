@@ -571,7 +571,7 @@ async function createPatientCloneForLinkWithConn(conn, sourcePatient, { name, ge
   return patient || null;
 }
 
-async function bindUserToSelfPatient(userId, patientId, { preferName = '', phoneEnc = null, idCardEnc = null } = {}) {
+async function bindUserToSelfPatient(userId, patientId, { phoneEnc = null, idCardEnc = null } = {}) {
   return transaction(async (conn) => {
     const [[patient]] = await conn.execute(`SELECT * FROM patients WHERE id = ? LIMIT 1`, [patientId]);
     if (!patient) {
@@ -606,15 +606,14 @@ async function bindUserToSelfPatient(userId, patientId, { preferName = '', phone
       }
     }
 
-    const nextPatientName = isPlaceholderSelfName(patient.name) && preferName ? preferName : patient.name;
     const nextPatientPhone = patient.phone || phoneEnc || null;
     const nextPatientIdCard = patient.id_card || idCardEnc || null;
 
     await conn.execute(
       `UPDATE patients
-       SET user_id = ?, relation = 'self', name = ?, phone = ?, id_card = ?
+       SET user_id = ?, relation = 'self', phone = ?, id_card = ?
        WHERE id = ?`,
-      [userId, nextPatientName, nextPatientPhone, nextPatientIdCard, patientId]
+      [userId, nextPatientPhone, nextPatientIdCard, patientId]
     );
     await conn.execute(
       `INSERT INTO user_patient_links (user_id, patient_id, relation)
@@ -629,7 +628,7 @@ async function bindUserToSelfPatient(userId, patientId, { preferName = '', phone
   });
 }
 
-async function autoBindExactIdentityPatientWithConn(conn, userId, { phoneEnc, idCardEnc, preferName = '' } = {}) {
+async function autoBindExactIdentityPatientWithConn(conn, userId, { phoneEnc, idCardEnc } = {}) {
   if (!phoneEnc || !idCardEnc) return null;
 
   const [matchedPatients] = await conn.execute(
@@ -674,9 +673,9 @@ async function autoBindExactIdentityPatientWithConn(conn, userId, { phoneEnc, id
   await conn.execute(`DELETE FROM user_patient_links WHERE patient_id = ?`, [matchedPatient.id]);
   await conn.execute(
     `UPDATE patients
-     SET user_id = ?, relation = 'self', name = CASE WHEN name IN ('', '本人', '微信用户') THEN ? ELSE name END
+     SET user_id = ?, relation = 'self'
      WHERE id = ?`,
-    [userId, preferName || '本人', matchedPatient.id]
+    [userId, matchedPatient.id]
   );
   await conn.execute(
     `INSERT INTO user_patient_links (user_id, patient_id, relation)
@@ -977,7 +976,7 @@ async function createDefaultSelfPatientForUser(user) {
   const rawPhone = typeof user?.phone === 'string' ? user.phone.trim() : '';
   // Stored user phones are already encrypted; keep the same value on the self profile.
   const phoneEnc = rawPhone ? (rawPhone.startsWith('det:') ? rawPhone : encryptPII(rawPhone)) : null;
-  const displayName = String(user?.nickname || '本人').trim() || '本人';
+  const displayName = '';
   const created = await run(
     `INSERT INTO patients (patient_no, user_id, name, relation, gender, age, phone, card_no, source, has_snore)
      VALUES (?, ?, ?, 'self', 0, NULL, ?, ?, 'mini_app', 0)`,
@@ -1804,7 +1803,6 @@ app.post('/api/v1/auth/wx-login', async (req, res) => {
     let selfPatient = encryptedPhone ? await getIdentityMatchedPatient({ userId: user.id, phoneEnc: encryptedPhone }) : null;
     if (selfPatient) {
       await bindUserToSelfPatient(user.id, selfPatient.id, {
-        preferName: user.nickname,
         phoneEnc: encryptedPhone
       });
     } else {
@@ -1814,9 +1812,8 @@ app.post('/api/v1/auth/wx-login', async (req, res) => {
           ...user,
           phone: encryptedPhone || user.phone
         });
-      } else if ((encryptedPhone && !selfPatient.phone) || isPlaceholderSelfName(selfPatient.name)) {
+      } else if (encryptedPhone && !selfPatient.phone) {
         await bindUserToSelfPatient(user.id, selfPatient.id, {
-          preferName: user.nickname,
           phoneEnc: encryptedPhone || user.phone
         });
       }
@@ -2037,8 +2034,7 @@ app.put('/api/v1/user/profile', authenticateWxToken, async (req, res) => {
       if (idCardEnc && verifiedPhoneEnc) {
         const matchedPatient = await autoBindExactIdentityPatientWithConn(conn, req.user.id, {
           phoneEnc: verifiedPhoneEnc,
-          idCardEnc,
-          preferName: nicknameClean || currentUser?.nickname || ''
+          idCardEnc
         });
         if (matchedPatient) selfPatient = await getSelfPatientForUserWithConn(conn, req.user.id);
       }
@@ -2098,15 +2094,14 @@ app.put('/api/v1/user/profile', authenticateWxToken, async (req, res) => {
       const placeholders = scopedPatientIds.map(() => '?').join(',');
       await conn.execute(
         `UPDATE patients
-             SET name = COALESCE(?, name),
-                 gender = COALESCE(?, gender),
+             SET gender = COALESCE(?, gender),
                  age = COALESCE(?, age),
                  birthday = COALESCE(?, birthday),
                  phone = COALESCE(?, phone),
                  id_card = COALESCE(?, id_card),
                  avatar_url = COALESCE(?, avatar_url)
          WHERE id IN (${placeholders})`,
-        [nicknameClean, genderClean, ageClean, birthdayClean, verifiedPhoneEnc, idCardEnc, avatarClean, ...scopedPatientIds]
+        [genderClean, ageClean, birthdayClean, verifiedPhoneEnc, idCardEnc, avatarClean, ...scopedPatientIds]
       );
     });
 
@@ -3709,10 +3704,14 @@ function formatFamilyMember(patient, relationOverride = '') {
     maskedIdCard = `${decIdCard.slice(0, 3)}***********${decIdCard.slice(-4)}`;
   }
   const birthday = formatDate(patient.birthday);
+  const effectiveRelation = relationOverride || patient.link_relation || patient.relation || 'other';
+  const rawName = String(patient.name || '').trim();
+  const accountNickname = String(patient.account_nickname || '').trim();
   return {
     id: patient.id.toString(),
     name: patient.name,
-    relation: relationOverride || patient.link_relation || patient.relation || 'other',
+    displayName: rawName || (effectiveRelation === 'self' ? accountNickname : ''),
+    relation: effectiveRelation,
     gender: patient.gender,
     age: birthday ? calculateAgeFromBirthday(birthday) : patient.age,
     birthday,
@@ -3732,10 +3731,11 @@ function formatFamilyMember(patient, relationOverride = '') {
 app.get('/api/v1/user/family-members', authenticateWxToken, async (req, res) => {
   try {
     const list = await query(
-      `SELECT p.*, upl.relation AS link_relation, s.name AS store_name
+      `SELECT p.*, upl.relation AS link_relation, s.name AS store_name, u.nickname AS account_nickname
        FROM user_patient_links upl
        JOIN patients p ON p.id = upl.patient_id
        LEFT JOIN stores s ON s.id = p.store_id
+       LEFT JOIN users u ON u.id = upl.user_id
        WHERE upl.user_id = ? AND p.user_id = upl.user_id
        ORDER BY FIELD(upl.relation, 'self', 'spouse', 'child', 'parent', 'sibling', 'other'), p.id ASC`,
       [req.user.id]
@@ -5454,9 +5454,10 @@ app.get('/api/v1/appointments', authenticateWxToken, async (req, res) => {
   try {
     await autoUpdateExpiredAppointments();
 
-    let sql = `SELECT a.*, p.name as patient_name, a.doctor_name, a.doctor_title, a.doctor_avatar, a.store_name
+    let sql = `SELECT a.*, p.name as patient_name, p.relation as patient_relation, u.nickname as account_nickname, a.doctor_name, a.doctor_title, a.doctor_avatar, a.store_name
                FROM appointments a
                JOIN patients p ON a.patient_id = p.id
+               LEFT JOIN users u ON p.user_id = u.id
                WHERE (a.user_id = ?`;
     const params = [req.user.id];
 
@@ -5489,7 +5490,7 @@ app.get('/api/v1/appointments', authenticateWxToken, async (req, res) => {
       symptomDesc: row.symptom_desc,
       cancelReason: row.cancel_reason,
       createdAt: row.created_at,
-      patientName: row.patient_name,
+      patientName: row.patient_name || (row.patient_relation === 'self' ? (row.account_nickname || '') : ''),
       doctorName: row.doctor_name,
       doctorTitle: row.doctor_title,
       doctorAvatar: publicAvatar(row.doctor_avatar),
@@ -5525,9 +5526,10 @@ app.get('/api/v1/appointments/:id', authenticateWxToken, async (req, res) => {
   try {
     await autoUpdateExpiredAppointments();
 
-    let sql = `SELECT a.*, p.name as patient_name, d.hospital as doctor_hospital, d.intro as doctor_intro, d.experience_years as doctor_experience_years, d.expertise as doctor_expertise
+    let sql = `SELECT a.*, p.name as patient_name, p.relation as patient_relation, u.nickname as account_nickname, d.hospital as doctor_hospital, d.intro as doctor_intro, d.experience_years as doctor_experience_years, d.expertise as doctor_expertise
                FROM appointments a
                JOIN patients p ON a.patient_id = p.id
+               LEFT JOIN users u ON p.user_id = u.id
                LEFT JOIN doctors d ON a.doctor_id = d.id
                WHERE a.id = ? AND (a.user_id = ?`;
     const params = [id, req.user.id];
@@ -5594,7 +5596,7 @@ app.get('/api/v1/appointments/:id', authenticateWxToken, async (req, res) => {
       symptomDesc: row.symptom_desc,
       cancelReason: row.cancel_reason,
       createdAt: row.created_at,
-      patientName: row.patient_name,
+      patientName: row.patient_name || (row.patient_relation === 'self' ? (row.account_nickname || '') : ''),
       doctorName: row.doctor_name,
       doctorTitle: row.doctor_title,
       doctorAvatar: publicAvatar(row.doctor_avatar),
@@ -6181,9 +6183,10 @@ app.get('/api/v1/user/medical-records', authenticateWxToken, async (req, res) =>
     }
     const placeholders = buildSqlPlaceholders(scopedPatientIds);
     const list = await query(
-      `SELECT mr.*, p.name as patient_name, d.name as doctor_name, s.name as store_name
+      `SELECT mr.*, p.name as patient_name, p.relation as patient_relation, u.nickname as account_nickname, d.name as doctor_name, s.name as store_name
        FROM medical_records mr
        JOIN patients p ON mr.patient_id = p.id
+       LEFT JOIN users u ON p.user_id = u.id
        JOIN doctors d ON mr.doctor_id = d.id
        JOIN stores s ON mr.store_id = s.id
        WHERE mr.patient_id IN (${placeholders})
@@ -6194,7 +6197,7 @@ app.get('/api/v1/user/medical-records', authenticateWxToken, async (req, res) =>
     const formatted = list.map(mr => ({
       id: mr.id,
       patientId: mr.patient_id,
-      patientName: mr.patient_name,
+      patientName: mr.patient_name || (mr.patient_relation === 'self' ? (mr.account_nickname || '') : ''),
       doctorId: mr.doctor_id,
       doctorName: mr.doctor_name,
       storeId: mr.store_id,
@@ -8604,7 +8607,12 @@ app.get('/api/v1/im/messages', authenticateWxToken, async (req, res) => {
       await conn.execute("UPDATE im_messages SET is_read=1 WHERE patient_id=? AND sender='doctor' AND is_read=0",[patient.id]);
       return {messages,patient};
     });
-    res.json({code:0,message:'success',data:result.messages,conversation:{patientId:String(result.patient.id),patientName:result.patient.name}});
+    let imPatientName = result.patient.name || '';
+    if (!imPatientName && result.patient.relation === 'self') {
+      const ownerUser = await get(`SELECT nickname FROM users WHERE id = ?`, [req.user.id]);
+      imPatientName = ownerUser?.nickname || '';
+    }
+    res.json({code:0,message:'success',data:result.messages,conversation:{patientId:String(result.patient.id),patientName:imPatientName}});
   } catch(error) {
     if(error.statusCode===404 && !req.query.patientId)return res.json({code:0,data:[]});
     res.status(error.statusCode || 500).json({code:error.statusCode || 500,message:error.statusCode?error.message:'获取消息失败'});

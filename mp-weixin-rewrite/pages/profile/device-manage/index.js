@@ -90,7 +90,11 @@ Page({
         selectedPatientId = selfMember ? String(selfMember.id) : "";
         this.setStoragePatientId(selectedPatientId);
       }
-      const memberOptions = members.map((item) => `${item.name}（${MEMBER_LABEL_MAP[item.relation] || "成员"}）`);
+      const memberOptions = members.map((item) => {
+        const label = MEMBER_LABEL_MAP[item.relation] || "成员";
+        const displayName = item.displayName || item.name || "";
+        return displayName ? `${displayName}（${label}）` : label;
+      });
       const memberIndex = Math.max(0, members.findIndex((item) => String(item.id) === String(selectedPatientId)));
       const [deviceRes, maintenanceRes, summaryRes] = await Promise.all([
         api.getPatientDevice(selectedPatientId ? { patientId: selectedPatientId } : {}),
