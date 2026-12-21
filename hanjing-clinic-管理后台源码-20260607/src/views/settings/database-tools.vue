@@ -267,13 +267,13 @@ onMounted(async () => {
               </thead>
               <tbody>
                 <tr v-for="column in selectedTable.columns" :key="column.name">
-                  <td class="mono">{{ column.name }}</td>
-                  <td class="mono">{{ column.type }}</td>
-                  <td>{{ column.nullable ? '是' : '否' }}</td>
-                  <td>{{ column.key || '—' }}</td>
-                  <td class="mono">{{ column.defaultValue ?? '—' }}</td>
-                  <td class="mono">{{ column.extra || '—' }}</td>
-                  <td>{{ column.comment || '—' }}</td>
+                  <td data-label="字段名" class="mono">{{ column.name }}</td>
+                  <td data-label="类型" class="mono">{{ column.type }}</td>
+                  <td data-label="允许空">{{ column.nullable ? '是' : '否' }}</td>
+                  <td data-label="键">{{ column.key || '—' }}</td>
+                  <td data-label="默认值" class="mono">{{ column.defaultValue ?? '—' }}</td>
+                  <td data-label="额外" class="mono">{{ column.extra || '—' }}</td>
+                  <td data-label="字段说明">{{ column.comment || '—' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -702,5 +702,23 @@ onMounted(async () => {
   font-weight: 600;
   font-size: 13px;
   text-align: right;
+}
+
+@media (max-width: 768px) {
+  .page-container,
+  .panel {
+    min-width: 0;
+  }
+
+  .panel-body {
+    padding: 12px 0 0 !important;
+  }
+
+  .schema-layout,
+  .sync-confirm-list,
+  .summary-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
 }
 </style>

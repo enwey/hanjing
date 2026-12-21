@@ -2103,4 +2103,24 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
   color: #3B6BF5;
   font-weight: 600;
 }
+
+@media (max-width: 768px) {
+  .page-container,
+  .panel {
+    min-width: 0;
+  }
+
+  .panel-body {
+    padding: 12px 0 0 !important;
+  }
+
+  .emr-layout,
+  .card-grid-2,
+  .patient-strip,
+  .eval-grid,
+  .vitals-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+}
 </style>

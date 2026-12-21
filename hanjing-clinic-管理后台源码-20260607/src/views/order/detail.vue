@@ -400,7 +400,7 @@ async function handleNotifyOrder() {
         </div>
         <div class="page-title-sub">下单时间 {{ order.createTime }}</div>
       </div>
-      <div class="action-buttons" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+      <div class="action-buttons mobile-detail-actions" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
         <OrderPaymentActions v-if="order.raw" :key="order.raw.id" :order="order.raw" @changed="fetchOrderDetail" />
         <!-- Print Receipt Action -->
         <button v-permission="'order:print'" class="btn btn-outline" v-if="['paid', 'completed', 'shipped'].includes(order.status)" @click="handlePrintReceipt"><AppIcon name="printer" />  打印小票</button>

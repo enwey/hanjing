@@ -881,4 +881,21 @@ select.form-control {
   font-size: 12px;
   line-height: 1.5;
 }
+
+@media (max-width: 768px) {
+  .page-container,
+  .panel,
+  .form-group {
+    min-width: 0;
+  }
+
+  .panel-body {
+    padding: 12px 0 0 !important;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
 </style>

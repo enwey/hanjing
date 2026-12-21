@@ -410,7 +410,7 @@ watch(operationColumnWidth, () => {
                 <div class="actions" style="justify-content: flex-end;">
                   <button class="btn btn-xs btn-outline" @click="router.push('/promoter/detail/' + row.id)">详情</button>
                   <button class="btn btn-xs btn-outline" @click="openDetail(row)">明细</button>
-                  <BackendPromoterActions v-if="row.source==='后台创建'" :promoter-id="row.id" :status="row.status" @saved="fetchDistributors" />
+                  <BackendPromoterActions v-if="row.source==='后台创建'" :promoter-id="row.id" :status="row.status" :login-name="row.loginName" @saved="fetchDistributors" />
                 </div>
               </td>
             </tr>
@@ -431,7 +431,7 @@ watch(operationColumnWidth, () => {
             <div class="mobile-card-head">
               <div>
                 <div class="mobile-card-title">{{ row.name }}</div>
-                <div class="mobile-card-sub">{{ row.phone || '未填写联系电话' }} · {{ row.source }}</div>
+                <div class="mobile-card-sub">{{ row.phone || '未填写联系电话' }} · {{ row.source }}<template v-if="row.loginName"> · {{ row.loginName }}</template></div>
               </div>
               <span :class="['status-tag', row.status === 'active' ? 'green' : 'gray']">
                 {{ row.status === 'active' ? '正常' : row.status === 'pending' ? '待激活' : '已停用' }}
@@ -444,7 +444,7 @@ watch(operationColumnWidth, () => {
             </div>
             <div class="mobile-card-actions" @click.stop>
               <button class="btn btn-xs btn-outline" @click="openDetail(row)">明细</button>
-              <BackendPromoterActions v-if="row.source==='后台创建'" :promoter-id="row.id" :status="row.status" @saved="fetchDistributors" />
+              <BackendPromoterActions v-if="row.source==='后台创建'" :promoter-id="row.id" :status="row.status" :login-name="row.loginName" @saved="fetchDistributors" />
             </div>
           </div>
             <div v-if="mobileDistributors.length === 0" class="mobile-card-empty">暂无匹配的推广员数据</div>

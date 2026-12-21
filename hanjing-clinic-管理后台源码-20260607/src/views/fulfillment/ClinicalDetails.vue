@@ -160,4 +160,5 @@ summary{cursor:pointer;font-weight:600}a{display:block;margin:6px 0;color:#2563e
 .table-scroll{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:10px;text-align:left;border-bottom:1px solid #eef2f7}th{background:#f9fafb}
 .treatment+.treatment{border-top:1px solid #e5e7eb;margin-top:16px}
 @media(max-width:800px){.clinical-grid{grid-template-columns:1fr}}
+@media(max-width:768px){.fields{grid-template-columns:1fr}}
 </style>

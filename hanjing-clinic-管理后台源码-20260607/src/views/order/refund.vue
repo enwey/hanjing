@@ -208,12 +208,26 @@ watch(operationColumnWidth, () => {
         </div>
 
         <input 
+          v-if="!isMobile"
           type="text" 
           v-model="searchKeyword" 
           class="filter-input" 
           placeholder="搜索单号/原订单/患者" 
           style="width: 210px;"
         >
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="searchKeyword"
+            name="refund-search-keyword"
+            placeholder="搜索单号/原订单/患者"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+        </div>
       </div>
 
       <div class="panel-body" style="padding: 0;">

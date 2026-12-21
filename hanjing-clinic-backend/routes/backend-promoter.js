@@ -11,7 +11,16 @@ const identity=row=>({id:String(row.id),nickname:row.nickname,phone:decryptPII(r
 const needsReconciliation=(row,ledger)=>Number(row.total_commission)!==ledger.total||Number(row.available_commission)!==ledger.available||Number(row.withdrawn_amount)!==ledger.withdrawn;
 app.post('/api/promoter/login',createRateLimiter({limit:process.env.NODE_ENV==='production'?15:100,windowMs:15*60*1000}),async(req,res)=>{
   const login=String(req.body.account||req.body.phone||'').trim(),password=String(req.body.password||'');
-  const row=await get(`SELECT d.*,a.login_name,a.password_hash,a.token_version FROM promoter_accounts a JOIN distributors d ON d.id=a.distributor_id WHERE a.login_name=? AND d.source_type='backend'`,[login]);
+  const encryptedPhone=/^1[3-9]\d{9}$/.test(login)?encryptPII(login):null;
+  const row=await get(
+    `SELECT d.*,a.login_name,a.password_hash,a.token_version
+     FROM promoter_accounts a
+     JOIN distributors d ON d.id=a.distributor_id
+     WHERE d.source_type='backend' AND (a.login_name=?${encryptedPhone?' OR d.contact_phone=?':''})
+     ORDER BY (a.login_name=?) DESC
+     LIMIT 1`,
+    encryptedPhone?[login,encryptedPhone,login]:[login,login]
+  );
   const valid=verifyPassword(password,row?.password_hash||dummy);
   if(!row||row.status!=='active'||!valid)return res.status(401).json({code:401,message:'推广员账号或密码错误'});
   const token=jwt.sign({scope:'promoter',promoter_id:row.id,token_version:row.token_version},JWT_SECRET,{expiresIn:'7d'});
@@ -78,16 +87,27 @@ app.get('/api/promoter/team',async(req,res)=>{
   res.json({code:200,data:{list:filtered.map(r=>({...r,phone:mask(r.phone),statusText:r.orderCount?'已成单':'已绑定'})),total:filtered.length}});
 });
 const mask=value=>{const s=decryptPII(value)||'';return s.length>=7?s.slice(0,3)+'****'+s.slice(-4):''};
-// Referral accounts see appointment conversion and patient detail.
+// Referral accounts see appointment conversion, bound patients without appointments, and patient detail.
 app.get('/api/promoter/patients',async(req,res)=>{
-  const list=await query(`SELECT a.id,a.appointment_no,a.appointment_date,a.appointment_time,a.status,p.name AS patient_name,
-    p.phone AS patient_phone,u.phone AS user_phone,
+  const promoterId=req.user.promoter_id;
+  const appointedList=await query(`SELECT a.id,a.appointment_no,a.appointment_date,a.appointment_time,a.status,p.name AS patient_name,
+    p.patient_no,p.phone AS patient_phone,u.phone AS user_phone,
     a.user_id,a.patient_id,(SELECT COUNT(*) FROM orders o WHERE o.appointment_id=a.id AND o.pay_at IS NOT NULL
       AND o.status IN ('paid','processing','shipping','shipped','delivered','completed')
       AND o.type <> 'appointment_deposit'
       AND EXISTS(SELECT 1 FROM distribution_orders c WHERE c.order_id=o.id AND c.distributor_id=a.referral_promoter_id AND c.status!='refunded')) AS order_count
-    FROM appointments a JOIN patients p ON p.id=a.patient_id LEFT JOIN users u ON u.id=COALESCE(p.user_id,a.user_id) WHERE a.referral_promoter_id=? ORDER BY a.id DESC`,[req.user.promoter_id]);
-  res.json({code:200,data:{list:list.map(r=>({...r,id:String(r.id),patient_id:String(r.patient_id),name:r.patient_name,patientName:r.patient_name,phone:mask(r.patient_phone)||mask(r.user_phone),progressCode:r.order_count?'purchased':'appointed',progressLabel:r.order_count?'已成单':'已预约',orderCount:r.order_count,appointmentCount:1})),total:list.length}});
+    FROM appointments a JOIN patients p ON p.id=a.patient_id LEFT JOIN users u ON u.id=COALESCE(p.user_id,a.user_id) WHERE a.referral_promoter_id=? ORDER BY a.id DESC`,[promoterId]);
+  const boundOnlyList=await query(`SELECT p.id AS patient_id,p.user_id,p.name AS patient_name,p.patient_no,p.phone AS patient_phone,u.phone AS user_phone,p.created_at
+    FROM patients p
+    JOIN users u ON u.id=p.user_id
+    WHERE u.bound_promoter_id=?
+      AND NOT EXISTS(SELECT 1 FROM appointments a WHERE a.patient_id=p.id AND a.referral_promoter_id=?)
+    ORDER BY p.id DESC`,[promoterId,promoterId]);
+  const list=[
+    ...appointedList.map(r=>({...r,id:String(r.id),patient_id:String(r.patient_id),patient_no:r.patient_no||'',name:r.patient_name,patientName:r.patient_name,phone:mask(r.patient_phone)||mask(r.user_phone),progressCode:r.order_count?'purchased':'appointed',progressLabel:r.order_count?'已成单':'已预约',orderCount:r.order_count,appointmentCount:1})),
+    ...boundOnlyList.map(r=>({id:`bound-${r.patient_id}`,appointment_no:'',appointment_date:null,appointment_time:'',status:'bound',patient_id:String(r.patient_id),user_id:r.user_id,patient_no:r.patient_no||'',name:r.patient_name,patientName:r.patient_name,phone:mask(r.patient_phone)||mask(r.user_phone),progressCode:'bound',progressLabel:'已绑定',orderCount:0,appointmentCount:0,created_at:r.created_at}))
+  ];
+  res.json({code:200,data:{list,total:list.length}});
 });
 app.get('/api/promoter/patients/:id',async(req,res)=>{
   const promoterId=req.user.promoter_id;

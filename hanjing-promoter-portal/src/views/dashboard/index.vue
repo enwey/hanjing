@@ -4,6 +4,9 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { brandPromoterQr } from '@/utils/promoterQr'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
 
 const promoter = ref({
   nickname: '',
@@ -39,6 +42,12 @@ function commissionStatusLabel(status: string) {
   if (status === 'settled') return '已结算'
   if (status === 'refunded') return '已退款'
   return '待结算'
+}
+
+function commissionStatusClass(status: string) {
+  if (status === 'settled') return 'green'
+  if (status === 'refunded') return 'red'
+  return 'gold'
 }
 
 function maskPhone(phone: string) {
@@ -102,7 +111,7 @@ onMounted(() => {
 
 <template>
   <div class="page-container">
-    <t-loading v-if="loading" text="加载中" />
+    <div v-if="loading" class="page-loading-box"><t-loading size="small" text="加载中..." /></div>
     <t-alert v-else-if="loadError" theme="error" message="推广数据加载失败，当前无法确认余额，请稍后重试。" />
     <template v-else>
     <t-alert v-if="overview.reconciliationRequired" theme="warning" message="佣金账务待核对，提现暂不可用，请联系运营人员。" />
@@ -212,11 +221,12 @@ onMounted(() => {
       </section>
 
       <section class="panel">
-        <div class="panel-header">
+        <div class="panel-header commission-header">
           <div class="panel-title">近期佣金动态</div>
+          <span class="panel-count">近 {{ Math.min(commissions.length, 8) }} 笔</span>
         </div>
         <div class="panel-body" style="padding: 0;">
-          <table class="data-table">
+          <table v-if="!isMobile" class="data-table">
             <thead>
               <tr>
                 <th>时间</th>
@@ -231,16 +241,32 @@ onMounted(() => {
               <tr v-for="item in commissions.slice(0, 8)" :key="item.id">
                 <td>{{ formatShanghaiDateTime(item.created_at, false) }}</td>
                 <td>{{ item.patient_name || '—' }}</td>
-                <td>{{ item.order_no || '—' }}</td>
+                <td style="font-family: monospace;">{{ item.order_no || '—' }}</td>
                 <td>¥{{ yuan(item.order_amount) }}</td>
                 <td :style="{ color: item.status === 'refunded' ? '#9ca3af' : '#1a9d5c', fontWeight: 700, textDecoration: item.status === 'refunded' ? 'line-through' : 'none' }">+¥{{ yuan(item.commission_amount) }}</td>
-                <td>{{ commissionStatusLabel(item.status) }}</td>
+                <td><span class="status-tag" :class="commissionStatusClass(item.status)">{{ commissionStatusLabel(item.status) }}</span></td>
               </tr>
               <tr v-if="commissions.length === 0">
                 <td colspan="6" class="empty-cell">暂无佣金流水</td>
               </tr>
             </tbody>
           </table>
+          <div v-else class="mobile-inline-list">
+            <div v-for="item in commissions.slice(0, 8)" :key="item.id" class="mobile-inline-item">
+              <div class="mobile-inline-top">
+                <div class="mobile-inline-main">
+                  <strong class="mobile-inline-title">{{ item.patient_name || '未记录患者' }}</strong>
+                  <span v-if="item.order_no" class="mobile-inline-order">{{ item.order_no }}</span>
+                </div>
+                <span class="status-tag" :class="commissionStatusClass(item.status)">{{ commissionStatusLabel(item.status) }}</span>
+              </div>
+              <div class="mobile-inline-bottom">
+                <span class="mobile-inline-sub">{{ formatShanghaiDateTime(item.created_at, false) }} · 订单 ¥{{ yuan(item.order_amount) }}</span>
+                <strong class="mobile-inline-commission" :class="{ refunded: item.status === 'refunded' }">+¥{{ yuan(item.commission_amount) }}</strong>
+              </div>
+            </div>
+            <div v-if="commissions.length === 0" class="mobile-empty-box">暂无佣金流水</div>
+          </div>
         </div>
       </section>
     </div>
@@ -549,5 +575,169 @@ onMounted(() => {
   .qr-actions span {
     white-space: normal;
   }
+}
+
+@media (max-width: 768px) {
+  .hero-card {
+    padding: 14px;
+    border-radius: 16px;
+    gap: 12px;
+  }
+
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .stat-card-value {
+    font-size: 22px;
+    margin-top: 8px;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .summary-grid {
+    gap: 10px;
+    padding: 12px 0 0;
+  }
+
+  .empty-cell {
+    justify-content: center !important;
+    text-align: center !important;
+  }
+
+  .mobile-inline-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .mobile-inline-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 11px 0;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .mobile-inline-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .mobile-inline-top,
+  .mobile-inline-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .mobile-inline-main {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .mobile-inline-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1e293b;
+  }
+
+  .mobile-inline-order {
+    font-size: 12px;
+    color: #94a3b8;
+    font-family: monospace;
+  }
+
+  .mobile-inline-sub {
+    font-size: 12px;
+    color: #64748b;
+  }
+
+  .mobile-inline-commission {
+    font-size: 14px;
+    font-weight: 700;
+    color: #16a34a;
+    flex-shrink: 0;
+  }
+
+  .mobile-inline-commission.refunded {
+    color: #9ca3af;
+    text-decoration: line-through;
+  }
+
+  .mobile-empty-box {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 13px;
+    padding: 24px 12px;
+  }
+}
+
+.commission-header {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px;
+}
+
+.panel-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.status-tag::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.status-tag.green {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.status-tag.green::before {
+  background: #10b981;
+}
+
+.status-tag.gold {
+  background: #fffbeb;
+  color: #d97706;
+}
+
+.status-tag.gold::before {
+  background: #f59e0b;
+}
+
+.status-tag.red {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.status-tag.red::before {
+  background: #ef4444;
 }
 </style>

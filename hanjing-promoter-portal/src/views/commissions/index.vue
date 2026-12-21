@@ -3,6 +3,11 @@ import { computed, onMounted, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
+
+const { isMobile } = useIsMobile()
 
 const keyword = ref('')
 const status = ref('全部')
@@ -46,11 +51,24 @@ async function loadData() {
 }
 
 onMounted(loadData)
+
+const {
+  displayItems: mobileRows,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(
+  isMobile,
+  filteredRows,
+  filteredRows,
+  () => [status.value, keyword.value],
+  loadData
+)
 </script>
 
 <template>
   <div class="page-container">
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">我的佣金</div>
         <div class="page-title-sub">展示当前推广员本人产生的全部佣金流水</div>
@@ -73,7 +91,7 @@ onMounted(loadData)
         <input v-model="keyword" class="filter-input" placeholder="搜索患者 / 订单号 / 商品" />
       </div>
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th>时间</th>
@@ -102,6 +120,33 @@ onMounted(loadData)
             </tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :item-count="mobileRows.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div v-for="item in mobileRows" :key="item.id" class="mobile-card">
+              <div class="mobile-card-head">
+                <div>
+                  <div class="mobile-card-title">{{ item.patient_name || '—' }} · <span style="color:#1a9d5c;">+¥{{ yuan(item.commission_amount) }}</span></div>
+                  <div class="mobile-card-sub" style="font-family: monospace;">{{ item.order_no || '—' }}</div>
+                </div>
+                <t-tag :theme="item.status === 'settled' ? 'success' : item.status === 'refunded' ? 'danger' : 'warning'" size="small" variant="light">
+                  {{ statusLabel(item.status || 'pending') }}
+                </t-tag>
+              </div>
+              <div class="mobile-card-body">
+                <div class="mobile-card-row"><span>商品</span><span>{{ item.product_names || '—' }}</span></div>
+                <div class="mobile-card-row"><span>订单金额</span><strong>¥{{ yuan(item.order_amount) }}</strong></div>
+                <div class="mobile-card-row"><span>类型 / 时间</span><span>{{ item.commission_kind === 'referral_new' ? '新客推荐' : item.commission_kind === 'referral_existing' ? '老客推荐' : '后台推荐佣金' }} · {{ formatShanghaiDateTime(item.created_at, false) }}</span></div>
+              </div>
+            </div>
+            <div v-if="mobileRows.length === 0" class="mobile-card-empty">暂无佣金明细</div>
+          </div>
+        </MobilePullList>
       </div>
     </section>
   </div>

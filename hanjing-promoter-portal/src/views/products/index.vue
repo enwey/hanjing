@@ -132,4 +132,11 @@ onMounted(loadData)
   padding: 48px 0;
   text-align: center;
 }
+
+@media (max-width: 768px) {
+  .product-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+}
 </style>

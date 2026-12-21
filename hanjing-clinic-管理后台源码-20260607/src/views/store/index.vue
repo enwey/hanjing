@@ -30,34 +30,65 @@ interface Store {
 const stores = ref<Store[]>([])
 const isEdit = ref(false)
 const mapVisible = ref(false)
+const mapSearchQuery = ref('')
+const mapSearching = ref(false)
+const mapResults = ref<Array<{ title: string; address: string; city: string; district: string; latitude: string; longitude: string }>>([])
+const mapSearchedOnce = ref(false)
 
-const handleMapMessage = (event: MessageEvent) => {
-  const loc = event.data
-  if (loc && loc.module === 'locationPicker') {
-    if (editStore.value) {
-      editStore.value.latitude = String(loc.latlng.lat)
-      editStore.value.longitude = String(loc.latlng.lng)
-      if (!editStore.value.address) {
-        editStore.value.address = loc.poiaddress + ' (' + loc.poiname + ')'
-      }
-      if (loc.cityname && !editStore.value.city) {
-        editStore.value.city = loc.cityname
-      }
-    }
-    mapVisible.value = false
+async function searchMapLocations() {
+  const kw = mapSearchQuery.value.trim()
+  if (!kw) {
+    MessagePlugin.warning('请输入要搜索的地址或地标')
+    return
+  }
+  mapSearching.value = true
+  mapSearchedOnce.value = true
+  try {
+    const res: any = await request.get('/api/admin/stores/geocode', {
+      params: { keyword: kw, city: editStore.value?.city || '' }
+    })
+    mapResults.value = res.data || []
+  } catch (error: any) {
+    mapResults.value = []
+    MessagePlugin.error(error?.response?.data?.message || '地址搜索失败')
+  } finally {
+    mapSearching.value = false
   }
 }
 
-onMounted(() => {
-  window.addEventListener('message', handleMapMessage, false)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('message', handleMapMessage)
-})
+function selectMapLocation(loc: { title: string; address: string; city: string; district: string; latitude: string; longitude: string }) {
+  if (editStore.value) {
+    editStore.value.latitude = String(loc.latitude)
+    editStore.value.longitude = String(loc.longitude)
+    if (!editStore.value.address && loc.address) {
+      editStore.value.address = loc.address
+    }
+    if (!editStore.value.city && loc.city) {
+      editStore.value.city = loc.city
+    }
+    if (!editStore.value.district && loc.district) {
+      editStore.value.district = loc.district
+    }
+  }
+  mapVisible.value = false
+  MessagePlugin.success(`已选取坐标：${loc.latitude}, ${loc.longitude}`)
+}
 
 function openMapPicker() {
+  mapResults.value = []
+  mapSearchedOnce.value = false
+  const rawAddr = String(editStore.value?.address || '').trim()
+  const cityStr = String(editStore.value?.city || '').trim()
+  const distStr = String(editStore.value?.district || '').trim()
+  const parts: string[] = []
+  if (cityStr && !rawAddr.includes(cityStr.replace(/市$/, ''))) parts.push(cityStr)
+  if (distStr && !rawAddr.includes(distStr.replace(/[区县市]$/, ''))) parts.push(distStr)
+  if (rawAddr) parts.push(rawAddr)
+  mapSearchQuery.value = parts.join('') || editStore.value?.name || ''
   mapVisible.value = true
+  if (mapSearchQuery.value.trim()) {
+    searchMapLocations()
+  }
 }
 
 function safeJsonArray(value: any) {
@@ -499,15 +530,47 @@ function openStoreAccounts(store: Store) {
     <!-- 地图选址弹窗 -->
     <t-dialog
       v-model:visible="mapVisible"
-      header="地图选址"
-      width="820px"
+      header="地址搜索选点"
+      width="min(640px, 94vw)"
       :footer="false"
       destroy-on-close
     >
-      <iframe
-        src="https://apis.map.qq.com/tools/locpicker?search=1&type=1&key=OB4BZ-D4W3U-B7VVO-4PJWW-6TKDJ-WPB77&referer=myapp"
-        style="width:100%; height:550px; border:none;"
-      ></iframe>
+      <div class="map-picker-box">
+        <div class="map-picker-search">
+          <t-input
+            v-model="mapSearchQuery"
+            placeholder="输入省市区、街道或地标（如：深圳市龙岗区）"
+            clearable
+            @enter="searchMapLocations"
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+          <t-button theme="primary" :loading="mapSearching" @click="searchMapLocations">搜索</t-button>
+        </div>
+        <div class="map-picker-results">
+          <div v-if="mapSearching" class="map-picker-empty">
+            <t-loading size="small" text="搜索地址中..." />
+          </div>
+          <div v-else-if="mapResults.length === 0" class="map-picker-empty">
+            {{ mapSearchedOnce ? '未找到匹配地址，可尝试缩短关键词（如仅输入区县或街道名）' : '请输入地址关键词并点击搜索，选择结果即可自动回填经纬度' }}
+          </div>
+          <div
+            v-for="(item, idx) in mapResults"
+            :key="idx"
+            class="map-picker-item"
+            @click="selectMapLocation(item)"
+          >
+            <div class="map-picker-item-main">
+              <div class="map-picker-item-title">{{ item.title }}</div>
+              <div class="map-picker-item-addr">{{ item.address }}</div>
+              <div class="map-picker-item-coords">纬度 {{ item.latitude }} · 经度 {{ item.longitude }}</div>
+            </div>
+            <t-button size="small" theme="primary" variant="outline">选用</t-button>
+          </div>
+        </div>
+      </div>
     </t-dialog>
   </div>
 </template>
@@ -523,6 +586,65 @@ function openStoreAccounts(store: Store) {
 }
 .panel-body {
   padding: 20px;
+}
+.map-picker-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.map-picker-search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.map-picker-results {
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.map-picker-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.map-picker-item:hover {
+  border-color: #3B6BF5;
+  background: #F8FAFF;
+}
+.map-picker-item-main {
+  min-width: 0;
+  flex: 1;
+}
+.map-picker-item-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1F2937;
+}
+.map-picker-item-addr {
+  font-size: 12px;
+  color: #6B7280;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.map-picker-item-coords {
+  font-size: 12px;
+  color: #2563EB;
+  margin-top: 4px;
+  font-family: monospace;
+}
+.map-picker-empty {
+  text-align: center;
+  color: #94A3B8;
+  font-size: 13px;
+  padding: 36px 12px;
 }
 
 .store-thumb {

@@ -1214,4 +1214,25 @@ const appointmentCharge = ref<InstanceType<typeof AppointmentChargeDialog>>()
 .btn-text-del:hover {
   text-decoration: underline;
 }
+
+@media (max-width: 768px) {
+  .page-container,
+  .panel,
+  .main-grid > div {
+    min-width: 0;
+  }
+
+  .panel-body {
+    padding: 12px 0 0 !important;
+  }
+
+  .slots-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .calendar-month-selector {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+}
 </style>

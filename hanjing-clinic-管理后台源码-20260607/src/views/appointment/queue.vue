@@ -115,6 +115,7 @@ const userInfo = (() => {
 const activeTimeSlot = ref('all')
 
 const selectedStore = ref(localStorage.getItem('queue_selected_store') || (userInfo.store_name || 'all'))
+const searchKeyword = ref('')
 const storeOptions = computed(() => stores.value.map(store => store.name))
 
 const fetchStores = async () => {
@@ -206,7 +207,8 @@ const doctorQueues = computed(() => {
   })
 
   // 3. Construct queues for these scheduled doctors
-  return Object.values(docMap).map(doc => {
+  const kw = searchKeyword.value.trim().toLowerCase()
+  const queues = Object.values(docMap).map(doc => {
     // Find all active appointments of this doctor at the selected store
     const doctorAppts = appointments.value.filter(a => {
       if (a.doctorId !== doc.doctorId) return false
@@ -250,6 +252,13 @@ const doctorQueues = computed(() => {
       waitingList: filteredList
     }
   })
+  if (!kw) return queues
+  return queues.filter(q =>
+    q.doctorName.toLowerCase().includes(kw) ||
+    q.storeName.toLowerCase().includes(kw) ||
+    (q.current && q.current.patientName.toLowerCase().includes(kw)) ||
+    q.waitingList.some(item => item.patientName.toLowerCase().includes(kw))
+  )
 })
 
 // Match the workbench: calling does not start a consultation.
@@ -901,7 +910,7 @@ const filteredTodayAppointments = computed(() => {
 
     <!-- 时段过滤面板 -->
     <div class="panel queue-filter-panel">
-      <div class="doctor-selector-bar" style="border-bottom: none; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;">
+      <div v-if="!isMobile" class="doctor-selector-bar" style="border-bottom: none; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;">
         <!-- Left: Time slots Filter Bar exactly like workbench.vue -->
         <div style="flex: 1; min-width: 200px;">
           <div class="time-filter-wrapper" style="margin-bottom: 0; padding-bottom: 0;">
@@ -935,7 +944,7 @@ const filteredTodayAppointments = computed(() => {
         </div>
 
         <!-- Right: Store Selector -->
-        <div v-if="!isMobile" class="selector-right" style="flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
+        <div class="selector-right" style="flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
           <span class="selector-lbl" style="display: inline-flex; align-items: center; gap: 4px;">
             接诊门店：
           </span>
@@ -944,18 +953,53 @@ const filteredTodayAppointments = computed(() => {
             <option v-for="s in storeOptions" :key="s" :value="s">{{ s }}</option>
           </select>
         </div>
-        <div v-else class="mobile-search-filter-row" style="background: transparent !important; border: none !important; padding: 0 !important; height: auto !important;">
+      </div>
+      <div v-else class="filter-bar">
+        <div class="filter-tabs">
+          <div
+            class="filter-tab"
+            :class="{ active: activeTimeSlot === 'all' }"
+            @click="activeTimeSlot = 'all'"
+            style="display: flex; align-items: center; gap: 4px;"
+          >
+            <span>全部</span>
+            <span :style="getBadgeStyle(activeTimeSlot === 'all')">{{ allWaitingItems.length }}</span>
+          </div>
+          <div
+            v-for="slot in uniqueTimeSlots"
+            :key="slot"
+            class="filter-tab"
+            :class="{ active: activeTimeSlot === slot }"
+            @click="activeTimeSlot = slot"
+            style="display: flex; align-items: center; gap: 4px;"
+          >
+            <span>{{ slot }}</span>
+            <span :style="getBadgeStyle(activeTimeSlot === slot)">{{ getSlotCount(slot) }}</span>
+          </div>
+        </div>
+        <div class="mobile-search-filter-row">
+          <t-input
+            v-model="searchKeyword"
+            name="queue-search-keyword"
+            placeholder="搜索医生/门店/患者"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
           <button
             type="button"
             class="mobile-filter-toggle-btn"
-            style="flex: 1; justify-content: space-between; padding: 0 14px;"
-            :class="{ active: selectedStore !== 'all' }"
+            :class="{ active: mobileStoreSheetOpen || selectedStore !== 'all' }"
             @click="mobileStoreSheetOpen = true"
           >
-            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ selectedStore === 'all' ? '全部门店' : selectedStore }}</span>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="6 9 12 15 18 9" />
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
             </svg>
+            <span>筛选</span>
+            <span v-if="selectedStore !== 'all'" class="mobile-filter-badge">1</span>
           </button>
         </div>
       </div>

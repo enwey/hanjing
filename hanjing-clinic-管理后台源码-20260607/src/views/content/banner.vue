@@ -234,10 +234,19 @@ watch(operationColumnWidth, () => {
 
 <template>
   <div class="page-container">
-
+    <button
+      v-if="isMobile"
+      v-permission="'banner:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="添加轮播图"
+      @click="handleAdd"
+    >
+      <AppIcon name="plus" />
+    </button>
 
     <!-- Page Title Row -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">轮播图管理</div>
         <div class="page-title-sub">小程序首页轮播Banner</div>
@@ -277,12 +286,26 @@ watch(operationColumnWidth, () => {
         </div>
 
         <input 
+          v-if="!isMobile"
           type="text" 
           v-model="searchKeyword" 
           class="filter-input" 
           placeholder="搜索标题/跳转链接" 
           style="width: 200px;"
         >
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="searchKeyword"
+            name="banner-search-keyword"
+            placeholder="搜索标题/跳转链接"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+        </div>
       </div>
 
       <div class="panel-body">

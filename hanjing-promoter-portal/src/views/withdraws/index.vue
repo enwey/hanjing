@@ -3,6 +3,11 @@ import { computed, onMounted, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+import { useMobileClientList } from '@/composables/useMobileClientList'
+import MobilePullList from '@/components/MobilePullList.vue'
+
+const { isMobile } = useIsMobile()
 
 const status = ref('全部')
 const rows = ref<any[]>([])
@@ -87,6 +92,19 @@ async function loadData() {
 }
 
 onMounted(loadData)
+
+const {
+  displayItems: mobileRows,
+  mobileHasMore,
+  handleMobileRefresh,
+  handleMobileLoadMore
+} = useMobileClientList(
+  isMobile,
+  filteredRows,
+  filteredRows,
+  () => status.value,
+  loadData
+)
 </script>
 
 <template>
@@ -154,7 +172,7 @@ onMounted(loadData)
         </div>
       </div>
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table" v-resizable>
+        <table v-if="!isMobile" class="data-table" v-resizable>
           <thead>
             <tr>
               <th>申请时间</th>
@@ -179,6 +197,33 @@ onMounted(loadData)
             </tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="mobileHasMore"
+          :item-count="mobileRows.length"
+          :on-refresh="handleMobileRefresh"
+          :on-load-more="handleMobileLoadMore"
+        >
+          <div class="mobile-card-list">
+            <div v-for="item in mobileRows" :key="item.id" class="mobile-card">
+              <div class="mobile-card-head">
+                <div>
+                  <div class="mobile-card-title">¥{{ yuan(item.amount) }}</div>
+                  <div class="mobile-card-sub">{{ formatShanghaiDateTime(item.createdAt, false) }}</div>
+                </div>
+                <t-tag :theme="item.status === 'paid' ? 'success' : item.status === 'rejected' ? 'danger' : 'warning'" size="small" variant="light">
+                  {{ statusLabel(item.status) }}
+                </t-tag>
+              </div>
+              <div class="mobile-card-body">
+                <div class="mobile-card-row"><span>实付金额</span><strong style="color:#1a9d5c;">{{ item.status === 'paid' ? `¥${yuan(item.actualAmount)}` : '未打款' }}</strong></div>
+                <div class="mobile-card-row"><span>手续费</span><span>¥{{ yuan(item.fee) }}</span></div>
+                <div class="mobile-card-row"><span>提现方式</span><span>{{ item.accountInfo?.method === 'bank' ? '银行卡' : item.accountInfo?.method === 'wechat' ? '微信零钱' : '未记录' }}</span></div>
+              </div>
+            </div>
+            <div v-if="mobileRows.length === 0" class="mobile-card-empty">暂无提现记录</div>
+          </div>
+        </MobilePullList>
       </div>
     </section>
   </div>
@@ -298,5 +343,23 @@ onMounted(loadData)
   text-align: center;
   color: #94a3b8;
   padding: 36px 0;
+}
+
+@media (max-width: 768px) {
+  .withdraw-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .withdraw-stat {
+    padding: 14px;
+    border-radius: 16px;
+    border: none;
+  }
+
+  .withdraw-stat strong {
+    font-size: 20px;
+    margin-top: 6px;
+  }
 }
 </style>

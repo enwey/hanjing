@@ -328,6 +328,7 @@ const fetchDataLists = async () => {
       const prodName = o.items && o.items[0] ? o.items[0].product_name : '订单商品'
       const productDesc = o.items && o.items.length > 1 ? `${prodName} 等${o.items.length}件` : prodName
       return {
+        id: o.id,
         orderNo: '#' + String(o.order_no || '未知订单').slice(-8),
         product: productDesc,
         amount: '¥' + (o.pay_amount / 100).toFixed(2),
@@ -538,11 +539,11 @@ onUnmounted(() => {
       <div class="panel">
         <div class="panel-header">
           <div class="panel-title">今日预约</div>
-          <button v-if="canOpenMenu('/appointment')" class="btn btn-sm btn-outline" @click="router.push('/appointment')">查看全部</button>
+          <button v-if="canOpenMenu('/appointment')" :class="isMobile ? 'mobile-panel-more' : 'btn btn-sm btn-outline'" @click="router.push('/appointment')">查看全部<span v-if="isMobile"> ›</span></button>
         </div>
         <div v-if="isMobile" class="mobile-compact-list">
           <div v-if="!todayAppointments.length" class="mobile-compact-empty">{{ appointmentListError || '暂无今日预约' }}</div>
-          <div v-for="app in todayAppointments" :key="app.id" class="mobile-compact-card">
+          <div v-for="app in todayAppointments" :key="app.id" class="mobile-compact-card is-clickable" @click="router.push('/appointment/detail/' + app.id)">
             <div class="mobile-compact-row">
               <div class="mobile-compact-patient">
                 <div class="avatar-sm" :style="{ background: app.avatarColor }">{{ app.patient.slice(0, 1) }}</div>
@@ -592,11 +593,11 @@ onUnmounted(() => {
       <div class="panel">
         <div class="panel-header">
           <div class="panel-title">最新订单</div>
-          <button v-if="canOpenMenu('/order')" class="btn btn-sm btn-outline" @click="router.push('/order')">查看全部</button>
+          <button v-if="canOpenMenu('/order')" :class="isMobile ? 'mobile-panel-more' : 'btn btn-sm btn-outline'" @click="router.push('/order')">查看全部<span v-if="isMobile"> ›</span></button>
         </div>
         <div v-if="isMobile" class="mobile-compact-list">
           <div v-if="!latestOrders.length" class="mobile-compact-empty">{{ orderListError || '暂无最新订单' }}</div>
-          <div v-for="order in latestOrders" :key="order.orderNo" class="mobile-compact-card">
+          <div v-for="order in latestOrders" :key="order.orderNo" class="mobile-compact-card is-clickable" @click="order.id && router.push('/order/detail/' + order.id)">
             <div class="mobile-compact-row">
               <span class="mobile-compact-id">{{ order.orderNo }}</span>
               <span :class="['status-tag', order.statusTheme]">{{ order.status }}</span>
@@ -1024,13 +1025,12 @@ onUnmounted(() => {
     padding: 14px;
     border-radius: 14px;
   }
-  .panel:has(.table-scroll),
-  .panel:has(.mobile-compact-list) {
+  .panel:has(.table-scroll) {
     padding: 0 !important;
   }
   .panel-header {
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 8px;
     padding: 0 0 10px;
     margin-bottom: 0;
@@ -1038,34 +1038,44 @@ onUnmounted(() => {
   .panel-body {
     padding: 12px 0 0 !important;
   }
-  .panel:has(.table-scroll) .panel-header,
-  .panel:has(.mobile-compact-list) .panel-header {
+  .panel:has(.table-scroll) .panel-header {
     padding: 0 2px 8px;
     border-bottom: none;
+  }
+  .mobile-panel-more {
+    border: none;
+    background: transparent;
+    color: #64748B;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 4px 0;
+    cursor: pointer;
+    flex-shrink: 0;
   }
   .mobile-compact-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 0;
   }
   .mobile-compact-card {
-    background: #FFFFFF;
-    border-radius: 14px;
-    padding: 12px 14px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-    border: 1px solid #EDF2F7;
+    padding: 11px 0;
+    border-bottom: 1px solid #F1F5F9;
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
+  .mobile-compact-card:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+  .mobile-compact-card.is-clickable {
+    cursor: pointer;
+  }
   .mobile-compact-empty {
-    background: #FFFFFF;
-    border-radius: 14px;
-    padding: 24px 14px;
+    padding: 24px 12px;
     text-align: center;
-    color: #9CA3AF;
+    color: #94A3B8;
     font-size: 13px;
-    border: 1px solid #EDF2F7;
   }
   .mobile-compact-row {
     display: flex;

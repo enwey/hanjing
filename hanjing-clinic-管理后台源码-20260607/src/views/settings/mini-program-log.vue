@@ -35,6 +35,13 @@ const keyword = ref('')
 const level = ref('')
 const event = ref('')
 const traceId = ref('')
+const mobileFiltersOpen = ref(false)
+const activeMobileFilterCount = computed(() => (level.value ? 1 : 0) + (event.value ? 1 : 0) + (traceId.value.trim() ? 1 : 0))
+const resetMobileFilters = () => {
+  level.value = ''
+  event.value = ''
+  traceId.value = ''
+}
 const diagnostics = ref<any>({})
 const loadError = ref('')
 const loading = ref(false)
@@ -219,16 +226,70 @@ onMounted(() => fetchLogs(false))
 
     <div class="panel">
       <div class="filter-bar">
-        <div class="filter-left">
-          <t-input v-model="keyword" placeholder="搜索错误信息 / 接口 / IP / 用户" clearable class="filter-input" />
-          <t-select v-model="level" :options="levelOptions" class="filter-select" />
-          <t-select v-model="event" :options="eventOptions" class="filter-select event-select" />
-          <t-input v-model="traceId" placeholder="Trace ID" clearable class="filter-trace" />
-        </div>
-        <div class="total-text">
-          当前 {{ total }} 条<span v-if="unfilteredTotal !== total"> / 全部 {{ unfilteredTotal }} 条</span>
+        <template v-if="!isMobile">
+          <div class="filter-left">
+            <t-input v-model="keyword" placeholder="搜索错误信息 / 接口 / IP / 用户" clearable class="filter-input" />
+            <t-select v-model="level" :options="levelOptions" class="filter-select" />
+            <t-select v-model="event" :options="eventOptions" class="filter-select event-select" />
+            <t-input v-model="traceId" placeholder="Trace ID" clearable class="filter-trace" />
+          </div>
+          <div class="total-text">
+            当前 {{ total }} 条<span v-if="unfilteredTotal !== total"> / 全部 {{ unfilteredTotal }} 条</span>
+          </div>
+        </template>
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="keyword"
+            name="mp-log-search-keyword"
+            placeholder="搜索错误信息 / 接口 / IP / 用户"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+          <button
+            type="button"
+            class="mobile-filter-toggle-btn"
+            :class="{ active: mobileFiltersOpen || activeMobileFilterCount > 0 }"
+            @click="mobileFiltersOpen = !mobileFiltersOpen"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+            </svg>
+            <span>筛选</span>
+            <span v-if="activeMobileFilterCount > 0" class="mobile-filter-badge">{{ activeMobileFilterCount }}</span>
+          </button>
         </div>
       </div>
+
+      <t-drawer
+        v-model:visible="mobileFiltersOpen"
+        placement="bottom"
+        size="auto"
+        header="筛选条件"
+        :footer="false"
+      >
+        <div class="mobile-filter-sheet">
+          <div class="mobile-sheet-field">
+            <div class="mobile-sheet-label">日志等级</div>
+            <t-select v-model="level" :options="levelOptions" />
+          </div>
+          <div class="mobile-sheet-field">
+            <div class="mobile-sheet-label">事件类型</div>
+            <t-select v-model="event" :options="eventOptions" />
+          </div>
+          <div class="mobile-sheet-field">
+            <div class="mobile-sheet-label">Trace ID</div>
+            <t-input v-model="traceId" placeholder="输入 Trace ID" clearable />
+          </div>
+          <div class="mobile-sheet-footer">
+            <button type="button" class="mobile-sheet-btn reset" @click="resetMobileFilters">重置</button>
+            <button type="button" class="mobile-sheet-btn confirm" @click="mobileFiltersOpen = false">确定</button>
+          </div>
+        </div>
+      </t-drawer>
 
       <div v-if="diagnostics?.serverTime" class="diagnostic-bar">
         后端时间：{{ formatTime(diagnostics.serverTime) }}

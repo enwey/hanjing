@@ -156,4 +156,17 @@ onMounted(loadProfile)
 .profile-actions {
   margin-top: 24px;
 }
+
+@media (max-width: 768px) {
+  .profile-card {
+    padding: 14px;
+    border: none;
+    border-radius: 16px;
+  }
+
+  .profile-form {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
 </style>

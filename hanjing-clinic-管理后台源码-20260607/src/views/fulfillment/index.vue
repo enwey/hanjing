@@ -94,7 +94,22 @@ onMounted(load)
           <h3>履约队列</h3>
           <span class="list-count">{{ total }} 条</span>
         </div>
-        <form class="header-actions" @submit.prevent="searchCases"><input v-model="search" aria-label="搜索履约单" placeholder="患者、档案号、订单号"><button class="btn btn-outline" type="submit">搜索</button></form>
+        <form v-if="!isMobile" class="header-actions" @submit.prevent="searchCases"><input v-model="search" aria-label="搜索履约单" placeholder="患者、档案号、订单号"><button class="btn btn-outline" type="submit">搜索</button></form>
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="search"
+            name="fulfillment-search-keyword"
+            placeholder="搜索患者、档案号、订单号"
+            autocomplete="off"
+            clearable
+            @enter="searchCases"
+            @clear="searchCases"
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+        </div>
       </div>
       <div class="panel-body">
         <table v-if="!isMobile" class="data-table" v-resizable>

@@ -682,7 +682,6 @@ div::-webkit-scrollbar-thumb:hover {
 
   .panel:has(table.data-table),
   .panel:has(.mobile-card-list),
-  .panel:has(.mobile-compact-list),
   .panel:has(.doctor-card-grid),
   .panel:has(.store-card-grid) {
     border: none !important;
@@ -1159,6 +1158,49 @@ div::-webkit-scrollbar-thumb:hover {
 
   .mobile-fab:active {
     transform: scale(0.94);
+  }
+
+  .mobile-detail-actions {
+    position: fixed !important;
+    left: 0;
+    right: 0;
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    z-index: 850;
+    display: flex !important;
+    align-items: center;
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 10px 12px !important;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid #E5E7EB;
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+  }
+
+  .mobile-detail-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-detail-actions:not(:has(button, a, .btn, .t-button)) {
+    display: none !important;
+  }
+
+  .mobile-detail-actions > *,
+  .mobile-detail-actions .btn,
+  .mobile-detail-actions .t-button {
+    flex: 1 0 auto;
+    justify-content: center;
+    white-space: nowrap;
+    min-height: 38px;
+  }
+
+  .page-container:has(.mobile-detail-actions button),
+  .page-container:has(.mobile-detail-actions a),
+  .page-container:has(.mobile-detail-actions .btn),
+  .page-container:has(.mobile-detail-actions .t-button) {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
   }
 
   .mobile-filter-badge {

@@ -3,6 +3,9 @@ import { ref, onMounted } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { formatShanghaiDateTime } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
 
 interface Category {
   id: string
@@ -146,7 +149,17 @@ onMounted(fetchCategories)
 
 <template>
   <div class="page-container">
-    <div class="page-title-row">
+    <button
+      v-if="isMobile"
+      v-permission="'product_category:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="添加分类"
+      @click="handleAdd"
+    >
+      <AppIcon name="plus" />
+    </button>
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">商品分类管理</div>
         <div class="page-title-sub">维护后台与小程序商城共用的商品分类，“全部”由小程序自动汇总生成。</div>
@@ -173,12 +186,12 @@ onMounted(fetchCategories)
           </thead>
           <tbody>
             <tr v-for="row in categories" :key="row.id">
-              <td>{{ row.id }}</td>
-              <td><code>{{ row.code }}</code></td>
-              <td style="font-weight: 600; color: #1F2937;">{{ row.name }}</td>
-              <td>{{ row.sortOrder }}</td>
-              <td>{{ row.createdAt ? formatShanghaiDateTime(row.createdAt) : '—' }}</td>
-              <td style="text-align: right;">
+              <td data-label="ID">{{ row.id }}</td>
+              <td data-label="分类标识"><code>{{ row.code }}</code></td>
+              <td data-label="分类名称" style="font-weight: 600; color: #1F2937;">{{ row.name }}</td>
+              <td data-label="排序权重">{{ row.sortOrder }}</td>
+              <td data-label="创建时间">{{ row.createdAt ? formatShanghaiDateTime(row.createdAt) : '—' }}</td>
+              <td data-label="操作" style="text-align: right;">
                 <div class="actions" style="justify-content: flex-end;">
                   <button v-permission="'product_category:edit'" class="btn btn-xs btn-outline" @click="handleEdit(row)">编辑</button>
                   <t-popconfirm v-permission="'product_category:delete'" content="确认删除该商品分类吗？" @confirm="handleDelete(row.id)">

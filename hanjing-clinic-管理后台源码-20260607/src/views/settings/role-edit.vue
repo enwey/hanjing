@@ -218,14 +218,14 @@ onMounted(() => {
           <thead><tr><th>成员 / 账号</th><th>手机号</th><th>业务操作门店</th><th>关联医生</th><th>账号状态</th><th>最近登录</th><th>当前角色中的数据范围</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="(member, index) in members" :key="member.id">
-              <td><div class="name-cell"><div class="avatar avatar-sm" :style="{ background: member.avatarColor }">{{ member.avatarChar }}</div><div><div>{{ member.name }}</div><div class="member-account">{{ member.username }}</div></div></div></td>
-              <td>{{ member.phone }}</td>
-              <td class="member-stores">{{ member.store }}</td>
-              <td>{{ member.doctorName }}</td>
-              <td><span class="member-status" :class="{ disabled: member.status === 'disabled' }">{{ member.status === 'disabled' ? '已禁用' : member.status === 'online' ? '正常' : '离线' }}</span></td>
-              <td>{{ member.lastLogin }}</td>
-              <td class="member-scope"><div>{{ scopeLabel(member.dataScope || dataScope, scopeStores) }}</div><span class="member-account">{{ member.dataScope ? '当前角色单独调整' : '继承当前角色' }}</span></td>
-              <td><div class="member-actions"><button v-permission="'role:scope'" class="btn btn-xs btn-outline" @click="openMemberScope(member)">调整范围</button><button v-permission="'role:members'" class="btn btn-xs btn-danger" @click="removeMember(index)">移除</button></div></td>
+              <td data-label="成员 / 账号"><div class="name-cell"><div class="avatar avatar-sm" :style="{ background: member.avatarColor }">{{ member.avatarChar }}</div><div><div>{{ member.name }}</div><div class="member-account">{{ member.username }}</div></div></div></td>
+              <td data-label="手机号">{{ member.phone }}</td>
+              <td data-label="业务操作门店" class="member-stores">{{ member.store }}</td>
+              <td data-label="关联医生">{{ member.doctorName }}</td>
+              <td data-label="账号状态"><span class="member-status" :class="{ disabled: member.status === 'disabled' }">{{ member.status === 'disabled' ? '已禁用' : member.status === 'online' ? '正常' : '离线' }}</span></td>
+              <td data-label="最近登录">{{ member.lastLogin }}</td>
+              <td data-label="数据范围" class="member-scope"><div>{{ scopeLabel(member.dataScope || dataScope, scopeStores) }}</div><span class="member-account">{{ member.dataScope ? '当前角色单独调整' : '继承当前角色' }}</span></td>
+              <td data-label="操作"><div class="member-actions"><button v-permission="'role:scope'" class="btn btn-xs btn-outline" @click="openMemberScope(member)">调整范围</button><button v-permission="'role:members'" class="btn btn-xs btn-danger" @click="removeMember(index)">移除</button></div></td>
             </tr>
             <tr v-if="!members.length"><td colspan="8" class="members-empty">暂无成员</td></tr>
           </tbody>
@@ -240,8 +240,8 @@ onMounted(() => {
         <thead><tr><th>菜单 / 模块</th><th>可分配功能</th></tr></thead>
         <tbody>
           <tr v-for="group in permissionCatalog" :key="group.module">
-            <td class="permission-module">{{ group.label }}</td>
-            <td><div class="permission-options">
+            <td data-label="菜单 / 模块" class="permission-module">{{ group.label }}</td>
+            <td data-label="可分配功能"><div class="permission-options">
               <label v-for="action in group.actions" :key="action.code" class="permission-option">
                 <input type="checkbox" v-model="selectedPermissions" :disabled="!hasPermission('role:assign')" :value="action.code" class="custom-checkbox">
                 <span>{{ action.label }}</span>
@@ -544,4 +544,12 @@ select.form-control {
 .permission-options { display: flex; flex-wrap: wrap; gap: 14px 24px; }
 .permission-option { display: inline-flex; align-items: center; gap: 8px; min-width: 130px; cursor: pointer; }
 .permission-table td { padding: 18px 24px; }
+@media (max-width: 768px) {
+  .page-container,
+  .panel { min-width: 0; }
+  .permission-module { width: auto; }
+  .permission-table td { padding: 8px 0; }
+  .permission-options { gap: 10px 14px; }
+  .permission-option { min-width: 0; }
+}
 </style>

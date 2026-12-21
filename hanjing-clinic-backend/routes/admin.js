@@ -4824,6 +4824,114 @@ app.get('/api/admin/stores', authenticateToken, async (req, res) => {
   }
 	});
 
+const outOfChina = (lat, lng) => lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271;
+const transformLat = (x, y) => {
+  let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+  ret += ((20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0) / 3.0;
+  ret += ((20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin((y / 3.0) * Math.PI)) * 2.0) / 3.0;
+  ret += ((160.0 * Math.sin((y / 12.0) * Math.PI) + 320 * Math.sin((y * Math.PI) / 30.0)) * 2.0) / 3.0;
+  return ret;
+};
+const transformLng = (x, y) => {
+  let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+  ret += ((20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0) / 3.0;
+  ret += ((20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin((x / 3.0) * Math.PI)) * 2.0) / 3.0;
+  ret += ((150.0 * Math.sin((x / 12.0) * Math.PI) + 300.0 * Math.sin((x / 30.0) * Math.PI)) * 2.0) / 3.0;
+  return ret;
+};
+function wgs84ToGcj02(lat, lng) {
+  if (outOfChina(lat, lng)) return { latitude: Number(lat.toFixed(6)), longitude: Number(lng.toFixed(6)) };
+  const a = 6378245.0;
+  const ee = 0.00669342162296594323;
+  let dLat = transformLat(lng - 105.0, lat - 35.0);
+  let dLng = transformLng(lng - 105.0, lat - 35.0);
+  const radLat = (lat / 180.0) * Math.PI;
+  let magic = Math.sin(radLat);
+  magic = 1 - ee * magic * magic;
+  const sqrtMagic = Math.sqrt(magic);
+  dLat = (dLat * 180.0) / (((a * (1 - ee)) / (magic * sqrtMagic)) * Math.PI);
+  dLng = (dLng * 180.0) / ((a / sqrtMagic) * Math.cos(radLat) * Math.PI);
+  return {
+    latitude: Number((lat + dLat).toFixed(6)),
+    longitude: Number((lng + dLng).toFixed(6))
+  };
+}
+
+app.get('/api/admin/stores/geocode', authenticateToken, async (req, res) => {
+  const keyword = String(req.query.keyword || '').trim();
+  const city = String(req.query.city || '').trim();
+  if (!keyword) return res.json({ code: 200, data: [] });
+
+  try {
+    const tencentKey = String(process.env.TENCENT_MAP_KEY || '').trim();
+    if (tencentKey) {
+      const params = new URLSearchParams({
+        keyword,
+        key: tencentKey,
+        page_size: '10',
+        ...(city ? { region: city } : {})
+      });
+      const resp = await fetch(`https://apis.map.qq.com/ws/place/v1/suggestion?${params.toString()}`);
+      const json = await resp.json();
+      if (json?.status === 0 && Array.isArray(json.data) && json.data.length > 0) {
+        return res.json({
+          code: 200,
+          data: json.data.map(item => ({
+            title: item.title || item.address || keyword,
+            address: item.address || item.title || '',
+            city: item.city || '',
+            district: item.district || '',
+            latitude: Number(item.location?.lat || 0).toFixed(6),
+            longitude: Number(item.location?.lng || 0).toFixed(6)
+          })).filter(item => Number(item.latitude) && Number(item.longitude))
+        });
+      }
+    }
+
+    const baseQ = city && !keyword.includes(city.replace(/市$/, '')) ? `${city}${keyword}` : keyword;
+    const candidates = [baseQ];
+    const noRoom = baseQ.replace(/(\d+|[A-Za-z0-9]+)(号|栋|座|楼|层|室|单元).*$/, '').trim();
+    if (noRoom && noRoom !== baseQ) candidates.push(noRoom);
+    const roadMatch = baseQ.match(/^.*?(路|街|大道|巷)/);
+    if (roadMatch && roadMatch[0] && !candidates.includes(roadMatch[0])) {
+      candidates.push(roadMatch[0]);
+    }
+    if (city && !candidates.includes(city)) candidates.push(city);
+
+    let rows = [];
+    for (const candidate of candidates) {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=10&countrycodes=cn&accept-language=zh-CN&q=${encodeURIComponent(candidate)}`;
+      const resp = await fetch(url, { headers: { 'User-Agent': 'HanjingClinicAdmin/1.0' } });
+      const data = await resp.json();
+      if (Array.isArray(data) && data.length > 0) {
+        rows = data;
+        break;
+      }
+    }
+    const list = (Array.isArray(rows) ? rows : []).map(item => {
+      const lat = parseFloat(item.lat);
+      const lon = parseFloat(item.lon);
+      const gcj = wgs84ToGcj02(lat, lon);
+      const addr = item.address || {};
+      const cityName = addr.city || addr.state || '';
+      const districtName = addr.county || addr.district || addr.suburb || '';
+      return {
+        title: item.name || String(item.display_name || '').split(',')[0].trim() || keyword,
+        address: String(item.display_name || '').split(',').map(s => s.trim()).reverse().join(''),
+        city: cityName,
+        district: districtName,
+        latitude: String(gcj.latitude),
+        longitude: String(gcj.longitude)
+      };
+    }).filter(item => item.latitude && item.longitude);
+
+    res.json({ code: 200, data: list });
+  } catch (error) {
+    console.error('Geocode search error:', error);
+    res.status(500).json({ code: 500, message: '地址搜索失败，请稍后重试' });
+  }
+});
+
 app.get('/api/admin/stores/:id', authenticateToken, async (req, res) => {
   const { id } = req.params;
 
@@ -5702,6 +5810,8 @@ app.get('/api/admin/distribution/promoters/:id', authenticateToken, async (req, 
         avatar_url: promoter.avatar_url,
         level: promoter.level,
         code: promoter.invite_code,
+        loginName: promoter.login_name || '',
+        sourceType: promoter.source_type || 'mini_app',
         phone: decryptPII(promoter.user_phone)||'',
         regDate: promoter.created_at,
         status: promoter.status,

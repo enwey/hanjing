@@ -1237,7 +1237,7 @@ async function handleSaveMedicalHistory() {
               </thead>
               <tbody>
                 <tr v-for="member in familyMembers" :key="member.id">
-                  <td style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">
+                  <td data-label="成员姓名" style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">
                     <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                       <img
                         v-if="member.avatar_url && !memberAvatarLoadErrors[member.id]"
@@ -1262,26 +1262,26 @@ async function handleSaveMedicalHistory() {
                       <div style="font-weight: 600; color: #1F2937;">{{ member.name }}</div>
                     </div>
                   </td>
-                  <td style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">
+                  <td data-label="关系" style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">
                     <span class="tag" :class="getMemberRelationTagClass(member)">
                       {{ getMemberRelationLabel(member) }}
                     </span>
                   </td>
-                  <td style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">{{ genderLabel(member.gender) }} · {{ member.age ? member.age + '岁' : '未知' }}</td>
-                  <td style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">{{ member.phone }}</td>
-                  <td style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">
+                  <td data-label="性别 / 年龄" style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">{{ genderLabel(member.gender) }} · {{ member.age ? member.age + '岁' : '未知' }}</td>
+                  <td data-label="电话号码" style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">{{ member.phone }}</td>
+                  <td data-label="ESS 嗜睡评估" style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">
                     <span v-if="member.ess" :style="getRiskLevelStyle(member.ess.risk_level)">
                       {{ member.ess.total_score }}分 ({{ getRiskLevelLabel(member.ess.risk_level) }})
                     </span>
                     <span v-else style="color: #9CA3AF;">暂无评估</span>
                   </td>
-                  <td style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">
+                  <td data-label="AI 鼾声分析" style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6;">
                     <span v-if="member.snore" :style="getRiskLevelStyle(member.snore.risk_level)">
                       {{ getRiskLevelLabel(member.snore.risk_level) }} (疑似暂停: {{ member.snore.apnea_events || 0 }}次)
                     </span>
                     <span v-else style="color: #9CA3AF;">暂无分析</span>
                   </td>
-                  <td style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6; text-align: right;">
+                  <td data-label="操作" style="padding: 12px 16px; border-bottom: 1px solid #F3F4F6; text-align: right;">
                     <button class="btn btn-xs btn-outline" @click="router.push('/patient/detail/' + member.id)">
                       查看详情
                     </button>
@@ -1426,11 +1426,11 @@ async function handleSaveMedicalHistory() {
             </thead>
             <tbody>
               <tr v-for="mr in medicalRecords" :key="mr.id">
-                <td>{{ mr.visit_date }}</td>
-                <td>{{ mr.doctor_specialty }}</td>
-                <td>{{ mr.doctor_name }}<span v-if="mr.doctor_title"> ({{ mr.doctor_title }})</span></td>
-                <td style="max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ mr.diagnosis }}</td>
-                <td><button class="btn btn-xs btn-outline" @click="showMedicalRecordDetail(mr)">看病历</button></td>
+                <td data-label="就诊时间">{{ mr.visit_date }}</td>
+                <td data-label="就诊科室">{{ mr.doctor_specialty }}</td>
+                <td data-label="接诊医生">{{ mr.doctor_name }}<span v-if="mr.doctor_title"> ({{ mr.doctor_title }})</span></td>
+                <td data-label="诊断结果" style="max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ mr.diagnosis }}</td>
+                <td data-label="操作"><button class="btn btn-xs btn-outline" @click="showMedicalRecordDetail(mr)">看病历</button></td>
               </tr>
               <tr v-if="medicalRecords.length === 0">
                 <td colspan="5" style="text-align: center; color: #9CA3AF; padding: 20px;">暂无门诊就诊病历记录</td>
@@ -1457,13 +1457,13 @@ async function handleSaveMedicalHistory() {
             </thead>
             <tbody>
               <tr v-for="ord in orders" :key="ord.id">
-                <td style="font-family: monospace;">{{ ord.no }}</td>
-                <td>{{ ord.date }}</td>
-                <td>{{ ord.productName }}</td>
-                <td><span style="font-size: 12px; color: #4B5563;">{{ ord.delivery }}</span></td>
-                <td style="font-weight: 700; color: var(--primary-500);">¥{{ ord.price.toLocaleString() }}</td>
-                <td><span class="status-tag" :class="ord.status === '已完成' || ord.status === '已发货' ? 'green' : (ord.status === '自提待到货' ? 'blue' : (ord.status === '已退款' ? 'red' : 'gold'))">{{ ord.status }}</span></td>
-                <td><button class="btn btn-xs btn-outline" @click="router.push({ path: '/order/detail/' + ord.id, query: buildRouteNavigationQuery(route) })">订单详情</button></td>
+                <td data-label="订单单号" style="font-family: monospace;">{{ ord.no }}</td>
+                <td data-label="购买日期">{{ ord.date }}</td>
+                <td data-label="商品详情">{{ ord.productName }}</td>
+                <td data-label="配送方式"><span style="font-size: 12px; color: #4B5563;">{{ ord.delivery }}</span></td>
+                <td data-label="支付金额" style="font-weight: 700; color: var(--primary-500);">¥{{ ord.price.toLocaleString() }}</td>
+                <td data-label="交易状态"><span class="status-tag" :class="ord.status === '已完成' || ord.status === '已发货' ? 'green' : (ord.status === '自提待到货' ? 'blue' : (ord.status === '已退款' ? 'red' : 'gold'))">{{ ord.status }}</span></td>
+                <td data-label="操作"><button class="btn btn-xs btn-outline" @click="router.push({ path: '/order/detail/' + ord.id, query: buildRouteNavigationQuery(route) })">订单详情</button></td>
               </tr>
               <tr v-if="orders.length === 0">
                 <td colspan="7" style="text-align: center; color: #9CA3AF; padding: 20px;">暂无订单记录</td>
@@ -1493,12 +1493,12 @@ async function handleSaveMedicalHistory() {
             </thead>
             <tbody>
               <tr v-for="(f, i) in followups" :key="i">
-                <td><span class="tag tag-blue">{{ f.type }}</span></td>
-                <td>{{ f.time }}</td>
-                <td>{{ f.executor }}</td>
-                <td style="max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" :title="f.content">{{ f.content }}</td>
-                <td><span class="status-tag" :class="f.statusRaw === 'completed' ? 'green' : (f.statusRaw === 'cancelled' ? 'red' : 'gold')">{{ f.status }}</span></td>
-                <td>
+                <td data-label="随访类型"><span class="tag tag-blue">{{ f.type }}</span></td>
+                <td data-label="计划日期">{{ f.time }}</td>
+                <td data-label="跟进人">{{ f.executor }}</td>
+                <td data-label="任务备注" style="max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" :title="f.content">{{ f.content }}</td>
+                <td data-label="状态"><span class="status-tag" :class="f.statusRaw === 'completed' ? 'green' : (f.statusRaw === 'cancelled' ? 'red' : 'gold')">{{ f.status }}</span></td>
+                <td data-label="操作">
                   <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                     <button v-permission="'medical_record:followup'" v-if="f.statusRaw !== 'completed' && f.statusRaw !== 'cancelled'" class="btn btn-xs btn-success" :disabled="completingFollowupId === f.id" @click="handleCompleteFollowup(f)">完成</button>
                     <button v-permission="'medical_record:followup'" v-if="f.statusRaw !== 'completed' && f.statusRaw !== 'cancelled'" class="btn btn-xs btn-outline" :disabled="reschedulingFollowupId === f.id" @click="handleRescheduleFollowup(f)">改期</button>

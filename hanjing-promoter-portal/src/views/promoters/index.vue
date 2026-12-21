@@ -68,17 +68,17 @@ onMounted(loadData)
           </thead>
           <tbody>
             <tr v-for="item in filteredRows" :key="item.id">
-              <td>
+              <td data-label="成员">
                 <div style="display:flex;flex-direction:column;gap:4px;">
                   <strong style="color:#111827;">{{ item.nickname || '推广员' }}</strong>
                   <span style="font-size:12px;color:#94a3b8;">{{ item.phone || '未绑定手机号' }}</span>
                 </div>
               </td>
-              <td>{{ item.levelLabel }}</td>
-              <td>{{ item.statusText }}</td>
-              <td>{{ item.orderCount || 0 }}</td>
-              <td style="color:#1a9d5c;font-weight:700;">¥{{ yuan(item.totalSales) }}</td>
-              <td>{{ formatShanghaiDateOnly(item.joinedAt) || '—' }}</td>
+              <td data-label="当前身份">{{ item.levelLabel }}</td>
+              <td data-label="转化状态">{{ item.statusText }}</td>
+              <td data-label="订单数">{{ item.orderCount || 0 }}</td>
+              <td data-label="累计销售额" style="color:#1a9d5c;font-weight:700;">¥{{ yuan(item.totalSales) }}</td>
+              <td data-label="加入时间">{{ formatShanghaiDateOnly(item.joinedAt) || '—' }}</td>
             </tr>
             <tr v-if="filteredRows.length === 0">
               <td colspan="6" class="empty-cell">暂无符合条件的团队成员</td>

@@ -1,7 +1,10 @@
-// Promoter patient detail is reached from a personally referred appointment.
-// A user-level referral alone never grants access to all family medical files.
+// Promoter patient detail is reached from a personally referred appointment,
+// or from a patient whose account is directly bound to this backend promoter.
 export function referredPatient(promoterId, alias='p') {
-  return {sql:`EXISTS(SELECT 1 FROM appointments permitted_visit WHERE permitted_visit.patient_id=${alias}.id AND permitted_visit.referral_promoter_id=?)`,params:[promoterId]};
+  return {
+    sql:`(EXISTS(SELECT 1 FROM appointments permitted_visit WHERE permitted_visit.patient_id=${alias}.id AND permitted_visit.referral_promoter_id=?) OR EXISTS(SELECT 1 FROM users bound_u WHERE bound_u.id=${alias}.user_id AND bound_u.bound_promoter_id=?))`,
+    params:[promoterId,promoterId]
+  };
 }
 export function referredMedical(promoterId, alias='r') {
   return {sql:`EXISTS(SELECT 1 FROM appointments permitted_visit WHERE permitted_visit.id=${alias}.appointment_id AND permitted_visit.patient_id=${alias}.patient_id AND permitted_visit.referral_promoter_id=?)`,params:[promoterId]};

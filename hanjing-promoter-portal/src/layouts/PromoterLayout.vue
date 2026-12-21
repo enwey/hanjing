@@ -4,9 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { clearPromoterAuth, getPromoterToken, getPromoterUser, setPromoterAuth } from '@/utils/auth'
 import request from '@/utils/request'
+import { useIsMobile } from '@/composables/useIsMobile'
 
 const route = useRoute()
 const router = useRouter()
+const { isMobile } = useIsMobile()
+const isMobileMenuVisible = ref(false)
 const brandLogoUrl = `${import.meta.env.BASE_URL}brand-logo.png`
 const collapsed = ref(false)
 const currentUser = ref(getPromoterUser())
@@ -23,9 +26,7 @@ const menuGroups = [
     title: '推广工作台',
     items: [
       { path: '/dashboard', label: '推广概览', icon: 'chart' },
-      { path: '/patients', label: '我的患者', icon: 'patient' },
-      { path: '/commissions', label: '我的佣金', icon: 'money' },
-      { path: '/withdraws', label: '我的提现', icon: 'card' }
+      { path: '/patients', label: '我的患者', icon: 'patient' }
     ]
   }
 ]
@@ -63,6 +64,7 @@ const profileForm = ref({
 })
 
 function navigate(path: string) {
+  isMobileMenuVisible.value = false
   if (route.path !== path) {
     router.push(path)
   }
@@ -166,6 +168,7 @@ async function handleSavePassword() {
 <template>
   <div class="portal-layout">
     <button
+      v-if="!isMobile"
       class="sidebar-toggle-btn"
       type="button"
       :style="{ left: collapsed ? '52px' : '180px' }"
@@ -180,13 +183,13 @@ async function handleSavePassword() {
       </svg>
     </button>
 
-    <aside :class="['portal-sidebar', collapsed ? 'is-collapsed' : '']">
+    <aside v-if="!isMobile" :class="['portal-sidebar', collapsed ? 'is-collapsed' : '']">
       <div class="portal-brand">
         <div class="portal-brand-logo">
           <img class="portal-brand-logo-image" :src="brandLogoUrl" alt="兴康明推广端" />
         </div>
         <div class="portal-brand-text" :class="{ 'is-hidden': collapsed }">
-          兴康明推广
+          兴康明推广后台
           <small>推广端 v1.0</small>
         </div>
       </div>
@@ -212,7 +215,17 @@ async function handleSavePassword() {
 
     <div class="portal-main">
       <header class="portal-header">
-        <div class="topbar-breadcrumb">
+        <div v-if="isMobile" class="mobile-topbar-left">
+          <button type="button" class="topbar-icon-btn" aria-label="打开菜单" @click="isMobileMenuVisible = true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <span class="mobile-page-title">{{ activeMenu?.label || String(route.meta.title || '兴康明推广端') }}</span>
+        </div>
+        <div v-else class="topbar-breadcrumb">
           <template v-for="(item, index) in breadcrumbs" :key="`${item.path}-${index}`">
             <span
               v-if="index < breadcrumbs.length - 1"
@@ -283,6 +296,54 @@ async function handleSavePassword() {
         <router-view />
       </main>
     </div>
+
+    <nav v-if="isMobile" class="mobile-tabbar" aria-label="推广端底部导航">
+      <button
+        v-for="item in menuGroups[0].items"
+        :key="item.path"
+        type="button"
+        class="mobile-tabbar-item"
+        :class="{ active: route.path === item.path || route.path.startsWith(`${item.path}/`) }"
+        @click="navigate(item.path)"
+      >
+        <AppIcon :name="item.icon" :size="18" />
+        <span>{{ item.label }}</span>
+      </button>
+    </nav>
+
+    <t-drawer
+      v-if="isMobile"
+      v-model:visible="isMobileMenuVisible"
+      placement="left"
+      size="76%"
+      :header="false"
+      :footer="false"
+    >
+      <div class="mobile-drawer-body">
+        <div class="mobile-drawer-brand">
+          <div class="portal-brand-logo">
+            <img class="portal-brand-logo-image" :src="brandLogoUrl" alt="兴康明推广端" />
+          </div>
+          <div class="portal-brand-text">
+            兴康明推广后台
+            <small>推广端 v1.0</small>
+          </div>
+        </div>
+        <div class="mobile-drawer-menu">
+          <button
+            v-for="item in menuGroups[0].items"
+            :key="item.path"
+            type="button"
+            class="mobile-drawer-item"
+            :class="{ active: route.path === item.path || route.path.startsWith(`${item.path}/`) }"
+            @click="navigate(item.path)"
+          >
+            <AppIcon :name="item.icon" :size="17" />
+            <span>{{ item.label }}</span>
+          </button>
+        </div>
+      </div>
+    </t-drawer>
 
     <t-dialog
       v-model:visible="isProfileVisible"
@@ -372,10 +433,10 @@ async function handleSavePassword() {
 .portal-brand {
   height: 64px;
   min-height: 64px;
-  padding: 0 24px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   border-bottom: 1px solid #1e293b;
   box-sizing: border-box;
 }
@@ -779,5 +840,149 @@ async function handleSavePassword() {
   color: #4b5563;
   font-size: 13px;
   font-weight: 500;
+}
+
+.mobile-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.topbar-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0;
+  background: #F1F5F9;
+  color: #374151;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mobile-page-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #111827;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 900;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid #E5E7EB;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.mobile-tabbar-item {
+  border: 0;
+  background: transparent;
+  color: #6B7280;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.mobile-tabbar-item.active {
+  color: #3B6BF5;
+  font-weight: 600;
+}
+
+.mobile-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 4px;
+}
+
+.mobile-drawer-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.mobile-drawer-brand .portal-brand-text {
+  color: #111827;
+}
+
+.mobile-drawer-brand .portal-brand-text small {
+  color: #6B7280;
+}
+
+.mobile-drawer-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mobile-drawer-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  color: #374151;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.mobile-drawer-item.active {
+  background: #EEF4FF;
+  color: #3B6BF5;
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .portal-header {
+    height: 48px !important;
+    min-height: 48px !important;
+    max-height: 48px !important;
+    padding: 0 12px !important;
+    background: rgba(255, 255, 255, 0.96) !important;
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid #EDF2F7 !important;
+  }
+
+  .portal-content {
+    padding: 8px 12px calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    background: #F4F6FA !important;
+    overflow-y: auto !important;
+  }
+
+  .topbar-user {
+    padding-left: 8px;
+    gap: 0;
+  }
+
+  .topbar-user-info {
+    display: none;
+  }
+
+  .profile-dialog-form {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

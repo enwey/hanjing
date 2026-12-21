@@ -370,13 +370,23 @@ watch(operationColumnWidth, () => {
 
 <template>
   <div class="page-container">
+    <button
+      v-if="isMobile"
+      v-permission="'content:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="撰写科普文章"
+      @click="router.push('/content/edit')"
+    >
+      <AppIcon name="plus" />
+    </button>
     <!-- Header -->
     <div class="page-title-row">
       <div>
         <div class="page-title">科普文章</div>
         <div class="page-title-sub">共 {{ stats.total }} 篇科普文章，包含 {{ stats.pending }} 篇待审核内容</div>
       </div>
-      <div class="content-header-actions"><button v-permission="'content:audit'" class="btn btn-outline" @click="openReports">举报处理</button><button v-permission="'content:add'" class="btn btn-primary" @click="router.push('/content/edit')"><AppIcon name="plus" />  撰写科普文章</button></div>
+      <div class="content-header-actions"><button v-permission="'content:audit'" class="btn btn-outline" @click="openReports">举报处理</button><button v-if="!isMobile" v-permission="'content:add'" class="btn btn-primary" @click="router.push('/content/edit')"><AppIcon name="plus" />  撰写科普文章</button></div>
     </div>
 
     <!-- 统计卡片 -->

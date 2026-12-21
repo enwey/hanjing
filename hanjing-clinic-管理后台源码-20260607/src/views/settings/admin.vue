@@ -306,10 +306,19 @@ watch(operationColumnWidth, () => {
 
 <template>
   <div class="page-container">
-
+    <button
+      v-if="isMobile"
+      v-permission="'member:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="添加管理员"
+      @click="handleAdd"
+    >
+      <AppIcon name="plus" />
+    </button>
 
     <!-- Page Title Row -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">成员管理</div>
         <div class="page-title-sub">{{ admins.length }}位管理员</div>
@@ -353,12 +362,26 @@ watch(operationColumnWidth, () => {
         </div>
 
         <input 
+          v-if="!isMobile"
           type="text" 
           v-model="searchKeyword" 
           class="filter-input" 
           placeholder="搜索账号/姓名/角色/门店/医生" 
           style="width: 240px;"
         >
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="searchKeyword"
+            name="admin-search-keyword"
+            placeholder="搜索账号/姓名/角色/门店/医生"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+        </div>
       </div>
 
       <div class="panel-body" style="padding: 0;">

@@ -6,6 +6,9 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { navigateToParent } from '@/utils/routeNavigation'
 import { getShanghaiTodayString } from '@/utils/dateTime'
+import { useIsMobile } from '@/composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
 
 const route = useRoute()
 const router = useRouter()
@@ -163,8 +166,18 @@ watch(operationColumnWidth, () => {
   <div class="page-container">
 
 
+    <button
+      v-if="isMobile"
+      v-permission="'medical_record:followup'"
+      type="button"
+      class="mobile-fab"
+      aria-label="新建随访"
+      @click="showCreate = true"
+    >
+      <AppIcon name="plus" />
+    </button>
     <!-- Page Title Row -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">随访任务 — {{ patientName }}</div>
         <div class="page-title-sub">
@@ -189,19 +202,19 @@ watch(operationColumnWidth, () => {
         </thead>
         <tbody>
           <tr v-for="(task, idx) in tasks" :key="idx">
-            <td>
+            <td data-label="随访类型">
               <span class="tag tag-blue" v-if="task.typeTag === 'blue'">{{ task.type }}</span>
               <span class="tag tag-green" v-else-if="task.typeTag === 'green'">{{ task.type }}</span>
               <span class="tag tag-gold" v-else-if="task.typeTag === 'gold'">{{ task.type }}</span>
             </td>
-            <td :style="{ fontWeight: task.status === 'gold' ? '600' : '400' }">{{ task.dueDate }}</td>
-            <td>{{ task.executor }}</td>
-            <td :title="task.content">{{ task.content }}</td>
-            <td>
+            <td data-label="计划时间" :style="{ fontWeight: task.status === 'gold' ? '600' : '400' }">{{ task.dueDate }}</td>
+            <td data-label="跟进人">{{ task.executor }}</td>
+            <td data-label="内容" :title="task.content">{{ task.content }}</td>
+            <td data-label="状态">
               <span class="status-tag gold" v-if="task.status === 'gold'">待执行</span>
               <span class="status-tag green" v-else-if="task.status === 'green'">已完成</span>
             </td>
-            <td :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">
+            <td data-label="操作" :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">
               <template v-if="task.status === 'gold'">
                 <div style="display: flex; gap: 4px; justify-content: flex-end;">
                   <button v-permission="'medical_record:followup'" class="btn btn-xs btn-primary" @click="handleExecute(task)">执行</button>

@@ -219,7 +219,17 @@ onMounted(fetchProducts)
 
 <template>
   <div class="page-container">
-    <div class="page-title-row">
+    <button
+      v-if="isMobile"
+      v-permission="'product:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="添加商品"
+      @click="handleAdd"
+    >
+      <AppIcon name="plus" />
+    </button>
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">商品管理</div>
         <div class="page-title-sub">统一管理小程序商城商品，上下架与是否参与分销都在这里设置</div>
@@ -268,12 +278,26 @@ onMounted(fetchProducts)
         </div>
 
         <input
+          v-if="!isMobile"
           v-model="searchKeyword"
           type="text"
           class="filter-input"
           placeholder="搜索商品名称"
           style="width: 210px;"
         >
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="searchKeyword"
+            name="product-search-keyword"
+            placeholder="搜索商品名称"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+        </div>
       </div>
 
       <div class="panel-body" style="padding: 0;">

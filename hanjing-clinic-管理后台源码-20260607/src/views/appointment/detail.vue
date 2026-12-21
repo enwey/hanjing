@@ -771,7 +771,7 @@ function handleViewProfile() {
         </div>
         <div class="page-title-sub">创建于 {{ appointment.createTime }} · {{ appointment.source }}预约</div>
       </div>
-      <div class="action-buttons">
+      <div class="action-buttons mobile-detail-actions">
         <button v-permission="'appointment:print'" class="btn btn-outline" @click="handlePrint"><AppIcon name="print" />  打印</button>
         
         <button v-permission="{ any: ['appointment:charge','appointment:refund','appointment:print'] }" v-if="detailReady && appointment.status !== 'pending_payment'" class="btn btn-outline"
@@ -1065,16 +1065,16 @@ function handleViewProfile() {
         </thead>
         <tbody>
           <tr v-for="hist in patientHistory.slice(0, 5)" :key="hist.id">
-            <td style="font-family: monospace; font-size: 12px; color: #9CA3AF;">{{ hist.appointment_no }}</td>
-            <td>{{ formatHistDate(hist.appointment_date) }}</td>
-            <td>{{ hist.store_name }}</td>
-            <td>{{ hist.doctor_name }}</td>
-            <td>
+            <td data-label="预约单号" style="font-family: monospace; font-size: 12px; color: #9CA3AF;">{{ hist.appointment_no }}</td>
+            <td data-label="日期">{{ formatHistDate(hist.appointment_date) }}</td>
+            <td data-label="门店">{{ hist.store_name }}</td>
+            <td data-label="医生">{{ hist.doctor_name }}</td>
+            <td data-label="状态">
               <span :class="['status-tag', getStatusTagClass(hist.status)]">
                 {{ getStatusText(hist.status) }}
               </span>
             </td>
-            <td v-if="hasPermission('medical_record:view')"><button class="btn btn-sm btn-outline" @click="openVisitArchive(hist)">查看档案</button></td>
+            <td data-label="操作" v-if="hasPermission('medical_record:view')"><button class="btn btn-sm btn-outline" @click="openVisitArchive(hist)">查看档案</button></td>
           </tr>
           <tr v-if="historyError"><td :colspan="hasPermission('medical_record:view') ? 6 : 5">历史预约加载失败</td></tr>
           <tr v-else-if="patientHistory.length === 0">
@@ -1383,16 +1383,16 @@ function handleViewProfile() {
           </thead>
           <tbody>
             <tr v-for="hist in paginatedHistory" :key="hist.id" style="border-bottom: 1px solid #F3F4F6;">
-              <td style="padding: 10px 14px; font-family: monospace; font-size: 12px; color: #9CA3AF;">{{ hist.appointment_no }}</td>
-              <td style="padding: 10px 14px;">{{ formatHistDate(hist.appointment_date) }}</td>
-              <td style="padding: 10px 14px;">{{ hist.store_name }}</td>
-              <td style="padding: 10px 14px;">{{ hist.doctor_name }}</td>
-              <td style="padding: 10px 14px;">
+              <td data-label="预约单号" style="padding: 10px 14px; font-family: monospace; font-size: 12px; color: #9CA3AF;">{{ hist.appointment_no }}</td>
+              <td data-label="日期" style="padding: 10px 14px;">{{ formatHistDate(hist.appointment_date) }}</td>
+              <td data-label="门店" style="padding: 10px 14px;">{{ hist.store_name }}</td>
+              <td data-label="医生" style="padding: 10px 14px;">{{ hist.doctor_name }}</td>
+              <td data-label="状态" style="padding: 10px 14px;">
                 <span :class="['status-tag', getStatusTagClass(hist.status)]">
                   {{ getStatusText(hist.status) }}
                 </span>
               </td>
-            <td v-if="hasPermission('medical_record:view')"><button class="btn btn-sm btn-outline" @click="openVisitArchive(hist)">查看档案</button></td>
+            <td data-label="操作" v-if="hasPermission('medical_record:view')"><button class="btn btn-sm btn-outline" @click="openVisitArchive(hist)">查看档案</button></td>
             </tr>
             <tr v-if="historyLoading"><td :colspan="hasPermission('medical_record:view') ? 6 : 5">加载中</td></tr>
             <tr v-else-if="historyPageError"><td :colspan="hasPermission('medical_record:view') ? 6 : 5">加载失败，请重新打开或切换页码重试</td></tr>

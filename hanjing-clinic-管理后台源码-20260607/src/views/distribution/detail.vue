@@ -16,6 +16,8 @@ const promoter = ref({
   name: '',
   level: 'silver',
   code: '',
+  loginName: '',
+  sourceType: 'mini_app',
   phone: '',
   regDate: '',
   status: 'active',
@@ -54,6 +56,8 @@ const fetchDetail = async () => {
         name: d.name,
         level: d.level,
         code: d.code,
+        loginName: d.loginName || '',
+        sourceType: d.sourceType || 'mini_app',
         phone: d.phone,
         regDate: d.regDate ? formatShanghaiDateOnly(d.regDate) : '',
         status: d.status,
@@ -146,7 +150,7 @@ onMounted(() => {
         </div>
         <div class="page-title-sub">注册于 {{ promoter.regDate }} · 推广码 {{ promoter.code }}</div>
       </div>
-      <div class="action-buttons">
+      <div class="action-buttons mobile-detail-actions">
         <button v-permission="'promoter:status'" class="btn btn-danger" @click="handleFreeze">
           {{ promoter.status === 'active' ? '冻结账号' : '解冻账号' }}
         </button>
@@ -194,6 +198,51 @@ onMounted(() => {
             <div>
               <div class="mini-stat-value" style="color: #D4930A;">¥{{ (promoter.totalCommission / 100).toFixed(2) }}</div>
               <div class="mini-stat-label">累计佣金</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Promoter Basic Info -->
+        <div class="panel tree-panel info-panel" style="margin-top: 16px;">
+          <div class="panel-header"><div class="panel-title">推广员基本信息</div></div>
+          <div class="panel-body">
+            <div class="promoter-info-grid">
+              <div class="promoter-info-item">
+                <span>推广员姓名</span>
+                <strong>{{ promoter.name || '—' }}</strong>
+              </div>
+              <div class="promoter-info-item">
+                <span>账号来源</span>
+                <strong>{{ promoter.sourceType === 'backend' ? '后台创建' : '小程序' }}</strong>
+              </div>
+              <div class="promoter-info-item">
+                <span>登录账号</span>
+                <strong style="font-family: monospace;">{{ promoter.loginName || '—' }}</strong>
+              </div>
+              <div class="promoter-info-item">
+                <span>手机号码</span>
+                <strong>{{ promoter.phone || '未填写' }}</strong>
+              </div>
+              <div class="promoter-info-item">
+                <span>推广编码</span>
+                <strong style="font-family: monospace; word-break: break-all;">{{ promoter.code || '—' }}</strong>
+              </div>
+              <div class="promoter-info-item">
+                <span>账号状态</span>
+                <strong>
+                  <span :class="['status-tag', promoter.status === 'active' ? 'green' : 'gray']">
+                    {{ promoter.status === 'active' ? '正常' : '已停用' }}
+                  </span>
+                </strong>
+              </div>
+              <div class="promoter-info-item">
+                <span>上级推广员</span>
+                <strong>{{ promoter.parentName || '无（自主加入）' }}</strong>
+              </div>
+              <div class="promoter-info-item">
+                <span>注册时间</span>
+                <strong>{{ promoter.regDate || '—' }}</strong>
+              </div>
             </div>
           </div>
         </div>
@@ -762,5 +811,33 @@ onMounted(() => {
     padding-left: 16px;
     margin-left: 8px;
   }
+  .promoter-info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+}
+</style>
+
+<style scoped>
+.promoter-info-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.promoter-info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.promoter-info-item > span {
+  font-size: 12px;
+  color: #6B7280;
+}
+.promoter-info-item > strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: #111827;
+  word-break: break-word;
 }
 </style>

@@ -570,4 +570,25 @@ select.form-control {
   background: #3B6BF5;
   color: #fff;
 }
+
+@media (max-width: 768px) {
+  .page-container,
+  .panel,
+  .form-group {
+    min-width: 0;
+  }
+
+  .panel-body {
+    padding: 12px 0 0 !important;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .form-group.full {
+    grid-column: span 1;
+  }
+}
 </style>

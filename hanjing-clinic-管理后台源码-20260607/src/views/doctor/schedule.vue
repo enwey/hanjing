@@ -1026,4 +1026,32 @@ function handleSaveEdit() {
   color: #1F2937;
   outline: none;
 }
+
+@media (max-width: 768px) {
+  .page-container,
+  .panel {
+    min-width: 0;
+  }
+
+  .panel-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .panel-header > div {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px !important;
+  }
+
+  .panel-body {
+    padding: 12px 0 0 !important;
+    overflow-x: auto;
+  }
+
+  .grid-table {
+    min-width: 720px;
+  }
+}
 </style>

@@ -5,7 +5,9 @@ import request from '@/utils/request'
 import { brandPromoterQr } from '@/utils/promoterQr'
 import ImageUploadField from '@/components/ImageUploadField.vue'
 import AppIcon from '@/components/AppIcon.vue'
-const props=defineProps<{ promoterId?: string; status?: string }>()
+import { useIsMobile } from '@/composables/useIsMobile'
+const { isMobile } = useIsMobile()
+const props=defineProps<{ promoterId?: string; status?: string; loginName?: string }>()
 const emit=defineEmits(['saved'])
 const visible=ref(false),busy=ref(false),qr=ref(''),qrCode=ref(''),qrVisible=ref(false),resetVisible=ref(false),password=ref('')
 const emptyForm=()=>({nickname:'',avatar_url:'',phone:'',login_name:'',password:''})
@@ -41,7 +43,8 @@ async function toggle(){if(busy.value)return;if(props.status==='active'&&!status
     <button v-permission="'promoter:password'" class="btn btn-xs btn-outline" @click="resetVisible=true">重置密码</button>
     <button v-permission="'promoter:status'" class="btn btn-xs btn-outline" @click="openStatus">{{status==='active'?'停用':'启用'}}</button>
   </span>
-  <button v-permission="'promoter:add'" v-else class="btn btn-primary" @click="visible=true">添加推广员</button>
+  <button v-else-if="!isMobile" v-permission="'promoter:add'" class="btn btn-primary" @click="visible=true">添加推广员</button>
+  <button v-else v-permission="'promoter:add'" type="button" class="mobile-fab" aria-label="添加推广员" @click="visible=true"><AppIcon name="plus" /></button>
   <t-dialog v-model:visible="statusVisible" :header="status==='active'?'停用推广资格':'启用推广资格'" width="480px" :confirm-btn="{content:'确认',loading:busy}" @confirm="toggle"><t-form label-align="top"><t-form-item :label="status==='active'?'停用原因':'说明（选填）'"><t-textarea v-model="statusReason" :maxlength="500" placeholder="此说明将通知关联的小程序账号" /></t-form-item></t-form></t-dialog>
   <t-dialog v-model:visible="visible" header="添加推广员" width="640px" :confirm-btn="{content:'创建',loading:busy}" @confirm="create">
     <t-form :data="form" label-width="100px">
@@ -64,7 +67,10 @@ async function toggle(){if(busy.value)return;if(props.status==='active'&&!status
       <t-form-item label="登录密码" :status="errors.password?'error':undefined" :tips="errors.password"><t-input v-model="form.password" type="password" autocomplete="new-password" placeholder="8-64位，包含字母和数字" /></t-form-item>
     </t-form>
   </t-dialog>
-  <t-dialog v-model:visible="resetVisible" header="重置推广员密码" attach="body" :z-index="4000" @confirm="reset"><t-input v-model="password" type="password" autocomplete="new-password" placeholder="8-64位字母数字密码，旧登录将失效" /></t-dialog>
+  <t-dialog v-model:visible="resetVisible" header="重置推广员密码" attach="body" :z-index="4000" @confirm="reset">
+    <div v-if="loginName" style="margin-bottom: 10px; font-size: 13px; color: #4B5563;">登录账号：<strong style="color: #111827; font-family: monospace;">{{ loginName }}</strong></div>
+    <t-input v-model="password" type="password" autocomplete="new-password" placeholder="8-64位字母数字密码，旧登录将失效" />
+  </t-dialog>
   <t-dialog
     v-model:visible="qrVisible"
     header="预约推广小程序码"

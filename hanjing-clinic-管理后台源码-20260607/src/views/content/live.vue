@@ -370,7 +370,17 @@ onMounted(async () => {
 
 <template>
   <div class="page-container">
-    <div class="page-title-row">
+    <button
+      v-if="isMobile"
+      v-permission="'live:add'"
+      type="button"
+      class="mobile-fab"
+      aria-label="添加直播"
+      @click="handleAdd"
+    >
+      <AppIcon name="plus" />
+    </button>
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">直播管理</div>
         <div class="page-title-sub">后台直接创建微信直播间，小程序进入官方直播页播放</div>
@@ -411,12 +421,26 @@ onMounted(async () => {
           <div :class="['filter-tab', activeTab === 'replay' ? 'active' : '']" @click="activeTab = 'replay'">回放中</div>
         </div>
         <input
+          v-if="!isMobile"
           v-model="searchKeyword"
           type="text"
           class="filter-input"
           placeholder="搜索标题/主播/直播间ID"
           style="width: 240px;"
         >
+        <div v-else class="mobile-search-filter-row">
+          <t-input
+            v-model="searchKeyword"
+            name="live-search-keyword"
+            placeholder="搜索标题/主播/直播间ID"
+            autocomplete="off"
+            clearable
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+        </div>
       </div>
 
       <div class="panel-body" style="padding: 0;">

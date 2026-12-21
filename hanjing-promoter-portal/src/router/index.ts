@@ -42,15 +42,11 @@ const router = createRouter({
         },
         {
           path: 'commissions',
-          name: 'commissions',
-          component: () => import('@/views/commissions/index.vue'),
-          meta: { title: '我的佣金' }
+          redirect: '/dashboard'
         },
         {
           path: 'withdraws',
-          name: 'withdraws',
-          component: () => import('@/views/withdraws/index.vue'),
-          meta: { title: '我的提现' }
+          redirect: '/dashboard'
         }
       ]
     }

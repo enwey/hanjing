@@ -30,6 +30,12 @@ const currentPage = ref(1)
 const pageSize = ref(30)
 const loadingMore = ref(false)
 const { isMobile } = useIsMobile()
+const mobileFiltersOpen = ref(false)
+const activeMobileFilterCount = computed(() => (filterModule.value ? 1 : 0) + (filterAction.value ? 1 : 0))
+const resetMobileFilters = () => {
+  filterModule.value = ''
+  filterAction.value = ''
+}
 const mobileHasMore = computed(() => logs.value.length < totalLogs.value)
 
 // Reset to page 1 on filter changes
@@ -250,20 +256,70 @@ onMounted(() => fetchLogs(false))
     <div class="panel">
       <!-- 筛选栏 -->
       <div class="filter-bar">
-        <div class="log-filter-controls" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+        <template v-if="!isMobile">
+          <div class="log-filter-controls" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+            <t-input
+              v-model="searchKeyword"
+              placeholder="搜索操作账号 / 操作详情 / IP 地址"
+              style="width: 320px;"
+              clearable
+            />
+            <t-select v-model="filterModule" :options="moduleOptions" placeholder="全部模块" style="width: 160px;" clearable />
+            <t-select v-model="filterAction" :options="actionOptions" placeholder="全部行为" style="width: 160px;" clearable />
+          </div>
+          <div style="font-size: 13px; color: #9CA3AF;">
+            共 {{ totalLogs }} 条日志记录
+          </div>
+        </template>
+        <div v-else class="mobile-search-filter-row">
           <t-input
             v-model="searchKeyword"
-            placeholder="搜索操作账号 / 操作详情 / IP 地址"
-            style="width: 320px;"
+            name="log-search-keyword"
+            placeholder="搜索操作账号 / 详情 / IP"
+            autocomplete="off"
             clearable
-          />
-          <t-select v-model="filterModule" :options="moduleOptions" placeholder="全部模块" style="width: 160px;" clearable />
-          <t-select v-model="filterAction" :options="actionOptions" placeholder="全部行为" style="width: 160px;" clearable />
-        </div>
-        <div style="font-size: 13px; color: #9CA3AF;">
-          共 {{ totalLogs }} 条日志记录
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+          <button
+            type="button"
+            class="mobile-filter-toggle-btn"
+            :class="{ active: mobileFiltersOpen || activeMobileFilterCount > 0 }"
+            @click="mobileFiltersOpen = !mobileFiltersOpen"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+            </svg>
+            <span>筛选</span>
+            <span v-if="activeMobileFilterCount > 0" class="mobile-filter-badge">{{ activeMobileFilterCount }}</span>
+          </button>
         </div>
       </div>
+
+      <t-drawer
+        v-model:visible="mobileFiltersOpen"
+        placement="bottom"
+        size="auto"
+        header="筛选条件"
+        :footer="false"
+      >
+        <div class="mobile-filter-sheet">
+          <div class="mobile-sheet-field">
+            <div class="mobile-sheet-label">操作模块</div>
+            <t-select v-model="filterModule" :options="moduleOptions" placeholder="全部模块" clearable />
+          </div>
+          <div class="mobile-sheet-field">
+            <div class="mobile-sheet-label">操作行为</div>
+            <t-select v-model="filterAction" :options="actionOptions" placeholder="全部行为" clearable />
+          </div>
+          <div class="mobile-sheet-footer">
+            <button type="button" class="mobile-sheet-btn reset" @click="resetMobileFilters">重置</button>
+            <button type="button" class="mobile-sheet-btn confirm" @click="mobileFiltersOpen = false">确定</button>
+          </div>
+        </div>
+      </t-drawer>
 
       <!-- 表格 -->
       <div class="panel-body" style="padding: 0;">
