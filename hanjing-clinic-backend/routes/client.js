@@ -3994,9 +3994,8 @@ app.put('/api/v1/user/family-members/:id', authenticateWxToken, async (req, res)
     if (!link) {
       return res.status(404).json({ code: 404, message: '关联的家庭成员不存在' });
     }
-    if (link.user_id === req.user.id && link.relation === 'self') {
-      return res.status(400).json({ code: 400, message: '本人信息请前往个人信息页修改' });
-    }
+    const isSelfEditing = Number(link.user_id) === Number(req.user.id) && link.relation === 'self';
+    const effectiveRelation = isSelfEditing ? 'self' : relationClean;
     // Older clients omit these fields; do not erase their stored profile data.
     if (avatarUrl === undefined && avatar === undefined) avatarClean = link.avatar_url || null;
     if (birthday === undefined) birthdayVal = formatDate(link.birthday) || null;
@@ -4017,7 +4016,7 @@ app.put('/api/v1/user/family-members/:id', authenticateWxToken, async (req, res)
     await transaction(async (conn) => {
       let targetPatientId = Number(id);
 
-      if (identityChanged) {
+      if (identityChanged && !isSelfEditing) {
         const matchedPatient = await getIdentityMatchedPatientWithConn(conn, {
           userId: req.user.id,
           phoneEnc,
@@ -4107,7 +4106,7 @@ app.put('/api/v1/user/family-members/:id', authenticateWxToken, async (req, res)
         }
       }
 
-      if (!identityChanged) {
+      if (!identityChanged || isSelfEditing) {
         await conn.execute(
           `UPDATE patients
            SET patient_no = COALESCE(?, patient_no),
@@ -4116,13 +4115,21 @@ app.put('/api/v1/user/family-members/:id', authenticateWxToken, async (req, res)
            WHERE id = ?`,
           [cardNoClean || null, nameClean, genderVal, ageVal, phoneEnc, idCardEnc, cardNoClean || null, avatarClean, birthdayVal, storeIdVal, regionClean, addressClean, id]
         );
+        if (isSelfEditing) {
+          await conn.execute(
+            `UPDATE users
+             SET gender = ?, age = ?, birthday = ?, id_card = ?, avatar_url = COALESCE(?, avatar_url)
+             WHERE id = ?`,
+            [genderVal, ageVal, birthdayVal, idCardEnc, avatarClean, req.user.id]
+          );
+        }
       }
 
       await conn.execute(
         `UPDATE user_patient_links
          SET relation = ?
          WHERE user_id = ? AND patient_id = ?`,
-         [relationClean, req.user.id, targetPatientId]
+         [effectiveRelation, req.user.id, targetPatientId]
       );
       responsePatientId = String(targetPatientId);
     });

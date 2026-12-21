@@ -1,26 +1,7 @@
 <view class="page data-v-33d45858">
   <hj-navbar title="{{isEdit ? '就诊人详情' : '新增就诊人'}}" showBack="{{true}}" />
   <view class="page-content data-v-33d45858">
-    <view class="avatar-row data-v-33d45858" bindtap="chooseAvatar">
-      <view class="avatar-wrap data-v-33d45858">
-        <image wx:if="{{avatarPreviewUrl}}" class="avatar-img data-v-33d45858" src="{{avatarPreviewUrl}}" mode="aspectFill" />
-        <image wx:else class="avatar-img data-v-33d45858 avatar-placeholder" src="/static/images/brand-logo-v20261105.png" mode="aspectFit" />
-      </view>
-      <view class="avatar-action data-v-33d45858">
-        <text class="avatar-action-text data-v-33d45858">上传头像</text>
-        <text class="row-arrow data-v-33d45858">›</text>
-      </view>
-    </view>
-
     <view class="form-section data-v-33d45858">
-      <picker bindchange="handleStoreChange" value="{{storeIndex >= 0 ? storeIndex : 0}}" range="{{storeNames}}" disabled="{{isSelf || !storeNames.length}}">
-        <view class="form-row data-v-33d45858">
-          <text class="form-label required data-v-33d45858">所属诊所</text>
-          <text class="form-value data-v-33d45858 {{storeName ? '' : 'placeholder'}}">{{storeName || '请选择'}}</text>
-          <text class="row-arrow data-v-33d45858">›</text>
-        </view>
-      </picker>
-
       <view class="form-row form-row--column data-v-33d45858">
         <text class="form-label required data-v-33d45858">与本人关系</text>
         <view class="form-chips data-v-33d45858">
@@ -32,12 +13,12 @@
 
       <view class="form-row data-v-33d45858">
         <text class="form-label required data-v-33d45858">手机号</text>
-        <input class="form-input data-v-33d45858" type="number" placeholder="请输入手机号" value="{{phone}}" bindinput="handlePhoneInput" disabled="{{isSelf}}" />
+        <input class="form-input data-v-33d45858" type="number" placeholder="请输入手机号" value="{{phone}}" bindinput="handlePhoneInput" />
       </view>
 
       <view class="form-row data-v-33d45858">
         <text class="form-label required data-v-33d45858">姓名</text>
-        <input class="form-input data-v-33d45858" placeholder="请输入姓名全称" value="{{name}}" bindinput="handleNameInput" disabled="{{isSelf}}" />
+        <input class="form-input data-v-33d45858" placeholder="请输入姓名全称" value="{{name}}" bindinput="handleNameInput" />
       </view>
 
       <view class="form-row form-row--column data-v-33d45858">
@@ -49,7 +30,7 @@
         </view>
       </view>
 
-      <picker mode="date" end="{{todayDate}}" value="{{birthday}}" bindchange="handleBirthdayChange" disabled="{{isSelf}}">
+      <picker mode="date" end="{{todayDate}}" value="{{birthday}}" bindchange="handleBirthdayChange">
         <view class="form-row data-v-33d45858">
           <text class="form-label required data-v-33d45858">出生日期</text>
           <text class="form-value data-v-33d45858 {{birthday ? '' : 'placeholder'}}">{{birthday || '请选择'}}</text>
@@ -60,17 +41,17 @@
 
       <view class="form-row data-v-33d45858">
         <text class="form-label data-v-33d45858">身份证</text>
-        <input class="form-input data-v-33d45858" placeholder="请输入身份证号" value="{{idCard}}" bindinput="handleIdCardInput" disabled="{{isSelf}}" />
+        <input class="form-input data-v-33d45858" placeholder="请输入身份证号" value="{{idCard}}" bindinput="handleIdCardInput" />
       </view>
 
       <view class="form-row data-v-33d45858">
         <text class="form-label data-v-33d45858">病历号</text>
-        <input class="form-input data-v-33d45858" placeholder="有既往病历可填写" value="{{cardNo}}" bindinput="handleCardNoInput" disabled="{{isSelf}}" />
+        <input class="form-input data-v-33d45858" placeholder="有既往病历可填写" value="{{cardNo}}" bindinput="handleCardNoInput" />
       </view>
     </view>
 
     <view class="form-section data-v-33d45858">
-      <picker mode="region" value="{{regionArray}}" bindchange="handleRegionChange" disabled="{{isSelf}}">
+      <picker mode="region" value="{{regionArray}}" bindchange="handleRegionChange">
         <view class="form-row data-v-33d45858">
           <text class="form-label data-v-33d45858">地区</text>
           <text class="form-value data-v-33d45858 {{region ? '' : 'placeholder'}}">{{region || '请选择'}}</text>
@@ -79,20 +60,20 @@
       </picker>
       <view class="form-row form-row--textarea data-v-33d45858">
         <text class="form-label data-v-33d45858">详细地址</text>
-        <textarea class="form-textarea data-v-33d45858" placeholder="请输入街道门牌信息" value="{{address}}" maxlength="120" bindinput="handleAddressInput" disabled="{{isSelf}}" />
+        <textarea class="form-textarea data-v-33d45858" placeholder="请输入街道门牌信息" value="{{address}}" maxlength="120" bindinput="handleAddressInput" />
       </view>
     </view>
 
-    <view class="bottom-fixed-bar data-v-33d45858" wx:if="{{!isSelf}}">
+    <view class="bottom-fixed-bar data-v-33d45858">
       <block wx:if="{{isEdit}}">
         <button class="bar-primary-btn bar-save-btn data-v-33d45858" loading="{{isSubmitting}}" disabled="{{isSubmitting || isUploading}}" bindtap="submitAddMember">保存修改</button>
-        <button class="bar-danger-btn bar-delete-btn data-v-33d45858" disabled="{{isSubmitting || isUploading}}" bindtap="deleteMember">解除关联</button>
+        <button wx:if="{{!isSelf}}" class="bar-danger-btn bar-delete-btn data-v-33d45858" disabled="{{isSubmitting || isUploading}}" bindtap="deleteMember">解除关联</button>
       </block>
       <block wx:else>
         <button class="bar-primary-btn data-v-33d45858" loading="{{isSubmitting}}" disabled="{{isSubmitting || isUploading}}" bindtap="submitAddMember">确认提交</button>
       </block>
     </view>
-    <view class="safe-bottom data-v-33d45858" style="{{isSelf ? 'height: 40rpx;' : ''}}" />
+    <view class="safe-bottom data-v-33d45858" />
   </view>
   <hj-privacy-popup id="privacyPopup" />
 </view>

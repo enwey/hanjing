@@ -99,6 +99,8 @@ Page({
     const source = options && options.source ? String(options.source) : '';
     const storeId = options && options.storeId ? String(options.storeId) : '';
     const storeName = options && options.storeName ? String(options.storeName) : '';
+    const autoPrompt = String((options && options.autoPrompt) || '') === '1';
+    const missingText = options && options.missing ? decodeURIComponent(String(options.missing)) : '';
     this.setData({
       source,
       returnToAppointment: source === 'appointment',
@@ -109,7 +111,17 @@ Page({
       this.setData({ isEdit: true });
       await this.loadMemberDetails(this.memberId);
     } else {
-      await this.loadStores(storeId);
+      await Promise.all([
+        this.loadStores(storeId),
+        this.syncAvailableRelations(false),
+      ]);
+    }
+    if (autoPrompt) {
+      wx.showToast({
+        title: missingText ? `请完善必填项：${missingText}` : '请完善就诊人必填信息',
+        icon: 'none',
+        duration: 2500,
+      });
     }
   },
 
@@ -126,6 +138,9 @@ Page({
       if (storeIndex < 0 && this.data.storeId) {
         storeIndex = storeOptions.findIndex((store) => store.id === String(this.data.storeId));
       }
+      if (storeIndex < 0 && storeOptions.length > 0) {
+        storeIndex = 0;
+      }
       this.setData({
         storeOptions,
         storeNames,
@@ -135,6 +150,25 @@ Page({
       });
     } catch (error) {
       console.error('Load stores failed', error);
+    }
+  },
+
+  async syncAvailableRelations(isSelfEditing = false) {
+    if (!this.isCurrentAccount() || isSelfEditing) return;
+    try {
+      const response = await api.getFamilyMembers();
+      if (!this.isCurrentAccount()) return;
+      const members = unwrapList(response);
+      const hasSelf = members.some((item) => item && item.relation === 'self');
+      if (!hasSelf) return;
+      const filteredOptions = RELATION_OPTIONS.filter((opt) => opt.value !== 'self');
+      const nextData = { relationOptions: filteredOptions };
+      if (this.data.relation === 'self') {
+        nextData.relation = 'spouse';
+      }
+      this.setData(nextData);
+    } catch (error) {
+      console.error('Sync available relations failed', error);
     }
   },
 
@@ -168,14 +202,17 @@ Page({
         address: data.address || '',
         isSelf,
       });
-      await this.loadStores(storeId);
+      await Promise.all([
+        this.loadStores(storeId),
+        this.syncAvailableRelations(isSelf),
+      ]);
     } catch (error) {
       if (this.isCurrentAccount()) wx.showToast({ title: (error && error.message) || '加载详情失败', icon: 'none' });
     }
   },
 
   chooseAvatar() {
-    if (!this.isCurrentAccount() || this.data.isSelf || this.data.isUploading || this.data.isSubmitting) return;
+    if (!this.isCurrentAccount() || this.data.isUploading || this.data.isSubmitting) return;
     wx.chooseImage({
       count: 1,
       sizeType: ['compressed'],
@@ -229,7 +266,6 @@ Page({
   },
 
   selectGender(event) {
-    if (this.data.isSelf) return;
     this.setData({ gender: String(event.currentTarget.dataset.value || '') });
   },
 
@@ -268,8 +304,6 @@ Page({
   },
 
   validatePayload(payload) {
-    if (this.data.isSelf) return '本人信息不可在此修改';
-    if (!payload.storeId) return '请选择所属诊所';
     if (!payload.relation) return '请选择与本人关系';
     if (!payload.phone) return '请输入手机号';
     if (!/^1[3-9]\d{9}$/.test(payload.phone)) return '手机号格式不正确';

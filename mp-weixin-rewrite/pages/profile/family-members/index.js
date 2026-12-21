@@ -1,6 +1,7 @@
 const api = require('../../../api/index');
 const { normalizeImageUrl } = require('../../../common/utils/image-url');
 const sessionStore = require('../../../stores/session-store');
+const { getMissingPatientFields } = require('../../../common/utils/patient-completeness');
 
 const RELATION_LABELS = {
   spouse: '配偶',
@@ -56,6 +57,10 @@ function normalizeMember(member) {
   const phone = member.phone === null || member.phone === undefined ? '' : String(member.phone);
   return {
     id: String(member.id || ''),
+    relation: String(member.relation || ''),
+    gender: member.gender,
+    birthday: member.birthday ? String(member.birthday).slice(0, 10) : '',
+    storeId: member.storeId || member.store_id || '',
     avatarUrl: normalizeImageUrl(member.avatarUrl || member.avatar || member.avatar_url || ''),
     avatarText: name.slice(0, 1) || '?',
     name,
@@ -114,12 +119,30 @@ Page({
         api.getUserProfile(),
       ]);
       const profile = (profileResponse && profileResponse.data) || profileResponse || {};
+      this.userProfile = profile;
       const members = unwrapList(response).map((member) => mergeSelfProfile(normalizeMember(member), profile));
       this.setData({
         hasLoaded: true,
         members,
         loading: false,
       });
+      if (this.data.selectionMode && !this._autoRedirectedSelf && members.length === 1 && members[0].relation === 'self') {
+        const missing = getMissingPatientFields(members[0]);
+        if (missing.length > 0) {
+          this._autoRedirectedSelf = true;
+          const params = [
+            `id=${encodeURIComponent(members[0].id)}`,
+            'source=appointment',
+            'autoPrompt=1',
+            `missing=${encodeURIComponent(missing.join('、'))}`,
+            this.selectionStoreId ? `storeId=${encodeURIComponent(this.selectionStoreId)}` : '',
+            this.selectionStoreName ? `storeName=${encodeURIComponent(this.selectionStoreName)}` : '',
+          ].filter(Boolean).join('&');
+          wx.navigateTo({
+            url: `/pages/profile/family-members/add-member/index?${params}`,
+          });
+        }
+      }
     } catch (error) {
       this.setData({ loading: false });
       wx.showToast({
@@ -160,6 +183,21 @@ Page({
       }
       const member = this.data.members.find(item => item.id === memberId);
       if (!member) return;
+      const missing = getMissingPatientFields(member);
+      if (missing.length > 0) {
+        const params = [
+          `id=${encodeURIComponent(member.id)}`,
+          'source=appointment',
+          'autoPrompt=1',
+          `missing=${encodeURIComponent(missing.join('、'))}`,
+          this.selectionStoreId ? `storeId=${encodeURIComponent(this.selectionStoreId)}` : '',
+          this.selectionStoreName ? `storeName=${encodeURIComponent(this.selectionStoreName)}` : '',
+        ].filter(Boolean).join('&');
+        wx.navigateTo({
+          url: `/pages/profile/family-members/add-member/index?${params}`,
+        });
+        return;
+      }
       const choose = () => {
         if (this.selectionGeneration !== sessionStore.getLoginGeneration()) return;
         const pages = getCurrentPages();

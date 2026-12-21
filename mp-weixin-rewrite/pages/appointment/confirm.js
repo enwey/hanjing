@@ -4,6 +4,7 @@ const appointmentDraftStore = require('../../stores/appointment-draft-store');
 const sessionStore = require('../../stores/session-store');
 const { openFromHome } = require('../../common/utils/stack-navigation');
 const subscribe = require('../../common/utils/subscribe');
+const { getMissingPatientFields } = require('../../common/utils/patient-completeness');
 
 const RELATION_LABEL_MAP = {
   self: '本人',
@@ -290,6 +291,25 @@ Page({
   goSelectMember() {
     if (this.data.isSubmitting) return;
     const draft = this.data.draft || {};
+    const members = this.data.memberList || [];
+    if (members.length === 1 && members[0].relation === 'self') {
+      const selfMember = members[0];
+      const missing = getMissingPatientFields(selfMember);
+      if (missing.length > 0) {
+        const params = [
+          `id=${encodeURIComponent(String(selfMember.id || ''))}`,
+          'source=appointment',
+          'autoPrompt=1',
+          `missing=${encodeURIComponent(missing.join('、'))}`,
+          draft.storeId ? `storeId=${encodeURIComponent(String(draft.storeId))}` : '',
+          this.data.storeName ? `storeName=${encodeURIComponent(this.data.storeName)}` : '',
+        ].filter(Boolean).join('&');
+        wx.navigateTo({
+          url: `/pages/profile/family-members/add-member/index?${params}`,
+        });
+        return;
+      }
+    }
     const selected = this.data.memberIndex >= 0 ? this.data.memberList[this.data.memberIndex] : null;
     const query = [
       'source=appointment',
