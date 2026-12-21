@@ -4862,16 +4862,28 @@ app.get('/api/admin/stores/geocode', authenticateToken, async (req, res) => {
   const city = String(req.query.city || '').trim();
   if (!keyword) return res.json({ code: 200, data: [] });
 
-  try {
-    const tencentKey = String(process.env.TENCENT_MAP_KEY || '').trim();
-    if (tencentKey) {
+  const baseQ = city && !keyword.includes(city.replace(/市$/, '')) ? `${city}${keyword}` : keyword;
+  const candidates = [baseQ];
+  const noRoom = baseQ.replace(/(\d+|[A-Za-z0-9]+)(号|栋|座|楼|层|室|单元).*$/, '').trim();
+  if (noRoom && noRoom !== baseQ) candidates.push(noRoom);
+  const roadMatch = baseQ.match(/^.*?(路|街|大道|巷)/);
+  if (roadMatch && roadMatch[0] && !candidates.includes(roadMatch[0])) {
+    candidates.push(roadMatch[0]);
+  }
+  if (city && !candidates.includes(city)) candidates.push(city);
+
+  const tencentKey = String(process.env.TENCENT_MAP_KEY || '').trim();
+  if (tencentKey) {
+    try {
       const params = new URLSearchParams({
         keyword,
         key: tencentKey,
         page_size: '10',
         ...(city ? { region: city } : {})
       });
-      const resp = await fetch(`https://apis.map.qq.com/ws/place/v1/suggestion?${params.toString()}`);
+      const resp = await fetch(`https://apis.map.qq.com/ws/place/v1/suggestion?${params.toString()}`, {
+        signal: AbortSignal.timeout(5000)
+      });
       const json = await resp.json();
       if (json?.status === 0 && Array.isArray(json.data) && json.data.length > 0) {
         return res.json({
@@ -4886,50 +4898,102 @@ app.get('/api/admin/stores/geocode', authenticateToken, async (req, res) => {
           })).filter(item => Number(item.latitude) && Number(item.longitude))
         });
       }
+    } catch (err) {
+      console.warn('Tencent geocode failed:', err?.message || err);
     }
+  }
 
-    const baseQ = city && !keyword.includes(city.replace(/市$/, '')) ? `${city}${keyword}` : keyword;
-    const candidates = [baseQ];
-    const noRoom = baseQ.replace(/(\d+|[A-Za-z0-9]+)(号|栋|座|楼|层|室|单元).*$/, '').trim();
-    if (noRoom && noRoom !== baseQ) candidates.push(noRoom);
-    const roadMatch = baseQ.match(/^.*?(路|街|大道|巷)/);
-    if (roadMatch && roadMatch[0] && !candidates.includes(roadMatch[0])) {
-      candidates.push(roadMatch[0]);
+  const amapKey = String(process.env.AMAP_KEY || '').trim();
+  if (amapKey) {
+    try {
+      const params = new URLSearchParams({
+        keywords: keyword,
+        key: amapKey,
+        offset: '10',
+        ...(city ? { city } : {})
+      });
+      const resp = await fetch(`https://restapi.amap.com/v3/place/text?${params.toString()}`, {
+        signal: AbortSignal.timeout(5000)
+      });
+      const json = await resp.json();
+      if (json?.status === '1' && Array.isArray(json.pois) && json.pois.length > 0) {
+        return res.json({
+          code: 200,
+          data: json.pois.map(item => {
+            const [lngStr, latStr] = String(item.location || '').split(',');
+            return {
+              title: item.name || keyword,
+              address: `${item.pname || ''}${item.cityname || ''}${item.adname || ''}${item.address || ''}`,
+              city: item.cityname || '',
+              district: item.adname || '',
+              latitude: Number(latStr || 0).toFixed(6),
+              longitude: Number(lngStr || 0).toFixed(6)
+            };
+          }).filter(item => Number(item.latitude) && Number(item.longitude))
+        });
+      }
+    } catch (err) {
+      console.warn('Amap geocode failed:', err?.message || err);
     }
-    if (city && !candidates.includes(city)) candidates.push(city);
+  }
 
-    let rows = [];
+  // Provider 3: ArcGIS World Geocoding (accessible in mainland China without API key)
+  try {
     for (const candidate of candidates) {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=10&countrycodes=cn&accept-language=zh-CN&q=${encodeURIComponent(candidate)}`;
-      const resp = await fetch(url, { headers: { 'User-Agent': 'HanjingClinicAdmin/1.0' } });
-      const data = await resp.json();
-      if (Array.isArray(data) && data.length > 0) {
-        rows = data;
-        break;
+      const url = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encodeURIComponent(candidate)}&countryCode=CHN&maxLocations=10&outFields=City,Subregion,Region&f=json`;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      const json = await resp.json();
+      const hits = Array.isArray(json?.candidates) ? json.candidates : [];
+      if (hits.length > 0) {
+        const list = hits.map(item => {
+          const gcj = wgs84ToGcj02(Number(item.location?.y || 0), Number(item.location?.x || 0));
+          const attrs = item.attributes || {};
+          return {
+            title: String(item.address || keyword).split(',').pop()?.trim() || keyword,
+            address: String(item.address || ''),
+            city: String(attrs.City || attrs.Region || ''),
+            district: String(attrs.Subregion || ''),
+            latitude: String(gcj.latitude),
+            longitude: String(gcj.longitude)
+          };
+        }).filter(item => Number(item.latitude) && Number(item.longitude));
+        if (list.length > 0) return res.json({ code: 200, data: list });
       }
     }
-    const list = (Array.isArray(rows) ? rows : []).map(item => {
-      const lat = parseFloat(item.lat);
-      const lon = parseFloat(item.lon);
-      const gcj = wgs84ToGcj02(lat, lon);
-      const addr = item.address || {};
-      const cityName = addr.city || addr.state || '';
-      const districtName = addr.county || addr.district || addr.suburb || '';
-      return {
-        title: item.name || String(item.display_name || '').split(',')[0].trim() || keyword,
-        address: String(item.display_name || '').split(',').map(s => s.trim()).reverse().join(''),
-        city: cityName,
-        district: districtName,
-        latitude: String(gcj.latitude),
-        longitude: String(gcj.longitude)
-      };
-    }).filter(item => item.latitude && item.longitude);
-
-    res.json({ code: 200, data: list });
-  } catch (error) {
-    console.error('Geocode search error:', error);
-    res.status(500).json({ code: 500, message: '地址搜索失败，请稍后重试' });
+  } catch (err) {
+    console.warn('ArcGIS geocode failed:', err?.message || err);
   }
+
+  // Provider 4: OpenStreetMap Nominatim fallback
+  try {
+    for (const candidate of candidates) {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=10&countrycodes=cn&accept-language=zh-CN&q=${encodeURIComponent(candidate)}`;
+      const resp = await fetch(url, {
+        headers: { 'User-Agent': 'HanjingClinicAdmin/1.0' },
+        signal: AbortSignal.timeout(5000)
+      });
+      const rows = await resp.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        const list = rows.map(item => {
+          const gcj = wgs84ToGcj02(parseFloat(item.lat), parseFloat(item.lon));
+          const addr = item.address || {};
+          return {
+            title: item.name || String(item.display_name || '').split(',')[0].trim() || keyword,
+            address: String(item.display_name || '').split(',').map(s => s.trim()).reverse().join(''),
+            city: addr.city || addr.state || '',
+            district: addr.county || addr.district || addr.suburb || '',
+            latitude: String(gcj.latitude),
+            longitude: String(gcj.longitude)
+          };
+        }).filter(item => item.latitude && item.longitude);
+        if (list.length > 0) return res.json({ code: 200, data: list });
+      }
+    }
+  } catch (err) {
+    console.warn('Nominatim geocode failed:', err?.message || err);
+  }
+
+  res.json({ code: 200, data: [] });
 });
 
 app.get('/api/admin/stores/:id', authenticateToken, async (req, res) => {
