@@ -15,6 +15,8 @@ const patient = ref('')
 const store = ref('')
 const productId = ref('')
 const quantities = ref<Record<string, number>>({})
+const customPrices = ref<Record<string, number>>({})
+const priceInputs = ref<Record<string, string>>({})
 const method = ref<'cash' | 'wechat'>('wechat')
 const confirmed = ref(false)
 const busy = ref(false)
@@ -23,7 +25,7 @@ const failed = ref(false)
 const uncertain = ref(false)
 let searchVersion = 0
 const items = computed(() => products.value.filter(p => quantities.value[p.id]).map(p => ({
-  product_id: p.id, product_name: p.name, price: p.price, quantity: quantities.value[p.id]
+  product_id: p.id, product_name: p.name, price: customPrices.value[p.id] ?? p.price, original_price: p.price, quantity: quantities.value[p.id]
 })))
 const total = computed(() => items.value.reduce((sum, item) => sum + item.price * item.quantity, 0))
 
@@ -35,6 +37,8 @@ watch(() => props.visible, async visible => {
   store.value = ''
   productId.value = ''
   quantities.value = {}
+  customPrices.value = {}
+  priceInputs.value = {}
   confirmed.value = false
   method.value = 'wechat'
   uncertain.value = false
@@ -71,8 +75,37 @@ async function searchPatients(value: string) {
 
 function addProduct() {
   if (!productId.value) return
-  quantities.value[productId.value] = (quantities.value[productId.value] || 0) + 1
+  const id = productId.value
+  quantities.value[id] = (quantities.value[id] || 0) + 1
+  if (customPrices.value[id] === undefined) {
+    const product = products.value.find(p => p.id === id)
+    if (product) {
+      customPrices.value[id] = product.price
+      priceInputs.value[id] = (product.price / 100).toFixed(2)
+    }
+  }
   productId.value = ''
+}
+
+function removeProduct(id: string) {
+  delete quantities.value[id]
+  delete customPrices.value[id]
+  delete priceInputs.value[id]
+}
+
+function onPriceInput(id: string, rawValue: string) {
+  priceInputs.value[id] = rawValue
+  const parsed = Number(rawValue)
+  if (rawValue.trim() !== '' && Number.isFinite(parsed) && parsed >= 0) {
+    customPrices.value[id] = Math.round(parsed * 100)
+  }
+}
+
+function onPriceBlur(id: string, currentCents: number) {
+  const parsed = Number(priceInputs.value[id] ?? (currentCents / 100))
+  const cents = Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) : Math.max(0, Math.round(currentCents))
+  customPrices.value[id] = cents
+  priceInputs.value[id] = (cents / 100).toFixed(2)
 }
 
 async function submit() {
@@ -127,9 +160,23 @@ async function submit() {
           <t-button variant="outline" :disabled="!productId" @click="addProduct">添加</t-button>
         </div>
         <div v-for="item in items" :key="item.product_id" class="product-row">
-          <span>{{ item.product_name }} · ¥{{ (item.price / 100).toFixed(2) }}</span>
-          <input v-model.number="quantities[item.product_id]" type="number" min="1" step="1" aria-label="商品数量">
-          <t-button variant="text" @click="delete quantities[item.product_id]">移除</t-button>
+          <span class="product-row-name">{{ item.product_name }} <small class="product-origin-price">(原价 ¥{{ (item.original_price / 100).toFixed(2) }})</small></span>
+          <div class="product-row-controls">
+            <label class="product-price-field">
+              <span>¥</span>
+              <input
+                :value="priceInputs[item.product_id] ?? (item.price / 100).toFixed(2)"
+                type="number"
+                min="0"
+                step="0.01"
+                aria-label="商品单价"
+                @input="onPriceInput(item.product_id, ($event.target as HTMLInputElement).value)"
+                @blur="onPriceBlur(item.product_id, item.price)"
+              >
+            </label>
+            <input v-model.number="quantities[item.product_id]" type="number" min="1" step="1" aria-label="商品数量">
+            <t-button variant="text" @click="removeProduct(item.product_id)">移除</t-button>
+          </div>
         </div>
         <p v-if="!items.length" class="order-empty">请选择商品并添加到订单</p>
         </section>
@@ -185,9 +232,18 @@ async function submit() {
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 label { gap: 6px; }
 .product-picker, .product-row, .order-footer { display: flex; align-items: center; gap: 12px; }
-.product-picker > :first-child, .product-row > span, .order-footer > strong { flex: 1; min-width: 0; }
+.product-picker > :first-child, .product-row-name, .order-footer > strong { flex: 1; min-width: 0; }
 .product-row { padding: 8px 12px; background: #f5f7fa; border-radius: 8px; }
-.product-row input { width: 64px; }
+.product-row-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.product-origin-price { color: #9ca3af; font-size: 12px; font-weight: 400; white-space: nowrap; }
+.product-price-field { display: flex; align-items: center; gap: 4px; font-size: 13px; color: #374151; }
+.product-price-field input { width: 88px; text-align: right; }
+.product-row-controls > input { width: 64px; text-align: center; }
+@media (max-width: 520px) {
+  .product-row { flex-wrap: wrap; }
+  .product-row-name { flex-basis: 100%; }
+  .product-row-controls { width: 100%; justify-content: flex-end; }
+}
 .cash-confirm { display: flex; align-items: center; }
 .order-footer { padding-top: 12px; border-top: 1px solid #edf0f4; }
 </style>

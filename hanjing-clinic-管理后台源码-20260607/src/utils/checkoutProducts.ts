@@ -10,8 +10,10 @@ export interface BillingItem {
   product_id: string;
   product_name: string;
   price: number;
+  original_price?: number;
   quantity: number;
   appointment_fee_kind?: 'consult_fee' | 'deposit_amount';
+  _priceText?: string;
 }
 
 export async function appointmentBillingItems(request: any, _products: CheckoutProduct[], appointmentId: string | number): Promise<BillingItem[]> {
@@ -103,8 +105,34 @@ export function createBillingItem(product: CheckoutProduct, options: { name?: st
     product_id: product.id,
     product_name: options.name || product.name,
     price: options.price ?? product.price,
+    original_price: product.price,
     quantity: options.quantity || 1
   }
+}
+
+export function updateBillingItemPriceInput(item: BillingItem, rawValue: string) {
+  item._priceText = rawValue
+  const parsed = Number(rawValue)
+  if (rawValue.trim() !== '' && Number.isFinite(parsed) && parsed >= 0) {
+    item.price = Math.round(parsed * 100)
+  }
+}
+
+export function commitBillingItemPrice(item: BillingItem) {
+  const parsed = Number(item._priceText ?? (item.price / 100))
+  const cents = Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) : Math.max(0, Math.round(Number(item.price || 0)))
+  item.price = cents
+  item._priceText = (cents / 100).toFixed(2)
+}
+
+export function serializeBillingItems(items: BillingItem[], fixedQuantity?: number) {
+  return items.map(item => ({
+    product_id: item.product_id,
+    product_name: item.product_name,
+    price: Math.max(0, Math.round(Number(item.price || 0))),
+    quantity: fixedQuantity ?? Math.max(1, Math.round(Number(item.quantity || 1))),
+    ...(item.appointment_fee_kind ? { appointment_fee_kind: item.appointment_fee_kind } : {})
+  }))
 }
 
 function formatAmount(amount: number) {

@@ -17,6 +17,9 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { createNativePay, getAdminPayStatus, isPaidStatus } from '@/utils/wechatCashier'
 import {
   createBillingItem,
+  updateBillingItemPriceInput,
+  commitBillingItemPrice,
+  serializeBillingItems,
   createCashierSession,
   appointmentBillingItems,
   createCheckoutReceiptResult,
@@ -952,10 +955,7 @@ async function submitCheckout() {
 
     const payload = {
       patient_id: parseInt(selectedCheckoutRow.value.patientId, 10),
-      items: billingItems.value.map(item => ({
-        ...item,
-        quantity: isRegistrationCheckout.value ? 1 : item.quantity
-      })),
+      items: serializeBillingItems(billingItems.value, isRegistrationCheckout.value ? 1 : undefined),
       pay_amount: payableAmount.value,
       discount_amount: discountAmount.value,
       pay_method: payMethod.value,
@@ -1506,7 +1506,26 @@ async function submitCheckout() {
                   </option>
                 </select>
               </td>
-              <td style="padding: 8px;">¥{{ (item.price / 100).toFixed(2) }}</td>
+              <td style="padding: 8px;">
+                <span v-if="isRegistrationCheckout">¥{{ (item.price / 100).toFixed(2) }}</span>
+                <div v-else>
+                  <div style="display: flex; align-items: center; gap: 4px;">
+                    <span>¥</span>
+                    <input
+                      :value="item._priceText ?? (item.price / 100).toFixed(2)"
+                      type="number"
+                      class="form-control"
+                      style="height: 30px; padding: 2px 6px; text-align: right; width: 84px;"
+                      min="0"
+                      step="0.01"
+                      aria-label="商品单价"
+                      @input="updateBillingItemPriceInput(item, ($event.target as HTMLInputElement).value)"
+                      @blur="commitBillingItemPrice(item)"
+                    >
+                  </div>
+                  <div style="font-size: 11px; color: #9CA3AF; margin-top: 2px;">原价 ¥{{ ((item.original_price ?? item.price) / 100).toFixed(2) }}</div>
+                </div>
+              </td>
               <td style="padding: 8px;">
                 <div v-if="isRegistrationCheckout" class="fixed-quantity">1</div>
                 <input v-else v-model="item.quantity" type="number" class="form-control" style="height: 30px; padding: 2px 6px; text-align: center;" min="1">

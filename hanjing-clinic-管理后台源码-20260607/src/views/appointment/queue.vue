@@ -17,6 +17,9 @@ const { isMobile } = useIsMobile()
 const mobileStoreSheetOpen = ref(false)
 import {
   createBillingItem,
+  updateBillingItemPriceInput,
+  commitBillingItemPrice,
+  serializeBillingItems,
   createCashierSession,
   appointmentBillingItems,
   createCheckoutReceiptResult,
@@ -657,7 +660,7 @@ async function submitCheckout() {
 
     const payload = {
       patient_id: parseInt(selectedQueueItem.value.patientId, 10),
-      items: billingItems.value,
+      items: serializeBillingItems(billingItems.value),
       pay_amount: payableAmount.value,
       discount_amount: discountAmount.value,
       pay_method: payMethod.value,
@@ -1254,7 +1257,23 @@ const filteredTodayAppointments = computed(() => {
                   </option>
                 </select>
               </td>
-              <td style="padding: 8px;">¥{{ (item.price / 100).toFixed(2) }}</td>
+              <td style="padding: 8px;">
+                <div style="display: flex; align-items: center; gap: 4px;">
+                  <span>¥</span>
+                  <input
+                    :value="item._priceText ?? (item.price / 100).toFixed(2)"
+                    type="number"
+                    class="form-control"
+                    style="height: 30px; padding: 2px 6px; text-align: right; width: 84px;"
+                    min="0"
+                    step="0.01"
+                    aria-label="商品单价"
+                    @input="updateBillingItemPriceInput(item, ($event.target as HTMLInputElement).value)"
+                    @blur="commitBillingItemPrice(item)"
+                  >
+                </div>
+                <div style="font-size: 11px; color: #9CA3AF; margin-top: 2px;">原价 ¥{{ ((item.original_price ?? item.price) / 100).toFixed(2) }}</div>
+              </td>
               <td style="padding: 8px;">
                 <input v-model="item.quantity" type="number" class="form-control" style="height: 30px; padding: 2px 6px; text-align: center;" min="1">
               </td>
