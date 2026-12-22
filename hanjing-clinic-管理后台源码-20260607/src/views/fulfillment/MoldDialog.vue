@@ -48,4 +48,10 @@ defineExpose({ open })
 </template>
 <style scoped>
 .mold-body{max-height:65vh;overflow:auto;padding:4px}.requirements{background:var(--td-brand-color-light, #EEF4FF);padding:14px;border-radius:8px;margin-bottom:18px}.requirements h3{font-size:14px;margin:0 0 8px}.requirements p{white-space:pre-wrap;margin:6px 0;font-size:13px}.description-label{display:block;font-size:14px;font-weight:600;margin-bottom:8px}textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #D1D5DB;border-radius:8px;font:inherit;font-size:14px;line-height:1.7;resize:vertical;min-height:180px;background:#fff}textarea:focus{outline:none;border-color:var(--td-brand-color,#3B6BF5)}textarea:disabled{background:#F8FAFC;color:#374151}.word-count{text-align:right;color:#9CA3AF;font-size:12px;margin-top:6px}.footer,.file-row{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:16px}.file-row{justify-content:space-between;font-size:13px}button:disabled{opacity:.5;cursor:not-allowed}
+@media (max-width: 768px) {
+  .mold-body { max-height: none; overflow: visible; padding: 0; }
+  .footer { flex-wrap: wrap; border-top: 1px solid #EEF2F7; padding-top: 12px; margin-top: 14px; }
+  .footer > span { flex: 1 1 100%; font-size: 12px; color: #64748B; }
+  .footer .btn { flex: 1 1 calc(50% - 4px); height: 42px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+}
 </style>

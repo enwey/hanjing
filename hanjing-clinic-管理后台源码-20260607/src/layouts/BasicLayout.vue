@@ -834,24 +834,24 @@ onUnmounted(() => {
       @cancel="isProfileVisible = false"
       :confirm-loading="isSavingProfile"
     >
-      <div style="padding: 8px 0; display: flex; flex-direction: column; gap: 16px;">
-        <div style="display: flex; flex-direction: column; gap: 6px;">
+      <div class="dialog-two-col-grid">
+        <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
           <span style="font-size: 13px; color: #4B5563; font-weight: 500;">用户名 (不可修改)</span>
           <t-input :value="profileForm.username" disabled />
         </div>
-        <div style="display: flex; flex-direction: column; gap: 6px;">
+        <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
           <span style="font-size: 13px; color: #4B5563; font-weight: 500;">角色名称 (不可修改)</span>
           <t-input :value="profileForm.role_name" disabled />
         </div>
-        <div style="display: flex; flex-direction: column; gap: 6px;">
+        <div class="dialog-col-full" style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
           <span style="font-size: 13px; color: #4B5563; font-weight: 500;">所属门店 (不可修改)</span>
           <t-input :value="profileForm.store_name" disabled />
         </div>
-        <div style="display: flex; flex-direction: column; gap: 6px;">
+        <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
           <span style="font-size: 13px; color: #4B5563; font-weight: 500;">真实姓名</span>
           <t-input v-model="profileForm.name" placeholder="请输入真实姓名" />
         </div>
-        <div style="display: flex; flex-direction: column; gap: 6px;">
+        <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
           <span style="font-size: 13px; color: #4B5563; font-weight: 500;">联系电话</span>
           <t-input v-model="profileForm.phone" placeholder="请输入联系电话" />
         </div>
@@ -929,7 +929,7 @@ onUnmounted(() => {
             {{ searchKeyword ? '该分类下无匹配搜索结果' : '请输入关键字开始搜索...' }}
           </div>
           
-          <div v-else style="display: flex; flex-direction: column; gap: 16px; max-height: 400px; overflow-y: auto; padding-right: 8px;">
+          <div v-else class="global-search-results" style="display: flex; flex-direction: column; gap: 16px; max-height: 400px; overflow-y: auto; padding-right: 8px;">
             <!-- Patients -->
             <div v-if="(activeSearchTab === 'all' || activeSearchTab === 'patient') && searchResults.patients.length > 0">
               <div style="font-size: 11px; font-weight: 600; color: #64748B; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;">患者档案</div>
@@ -2513,5 +2513,30 @@ onUnmounted(() => {
   height: 1px;
   background: #E2E8F0;
   margin: 6px 4px;
+}
+
+@media (max-width: 768px) {
+  .chat-container {
+    flex-direction: column;
+  }
+
+  .chat-sidebar {
+    width: 100%;
+    max-height: 185px;
+    border-right: none;
+    border-bottom: 1px solid #E2E8F0;
+  }
+
+  .chat-main {
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+  }
+
+  .global-search-results {
+    max-height: none !important;
+    overflow: visible !important;
+    padding-right: 0 !important;
+  }
 }
 </style>

@@ -1394,4 +1394,19 @@ watch(operationColumnWidth, () => {
   color: #9CA3AF;
   margin-top: 4px;
 }
+@media (max-width: 768px) {
+  .manual-toolbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .manual-toolbar > * {
+    width: 100% !important;
+  }
+  .manual-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
 </style>

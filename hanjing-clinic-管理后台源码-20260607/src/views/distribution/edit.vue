@@ -285,7 +285,7 @@ onMounted(async () => {
           <div class="page-title">{{ isEdit ? '编辑商品' : '添加商品' }}</div>
           <div class="page-title-sub">{{ isEdit ? '修改已有的商品规格、描述及分销比例' : '手动在商城中上架新商品' }}</div>
         </div>
-        <div style="display: flex; gap: 8px; align-items: center;">
+        <div class="mobile-detail-actions" style="display: flex; gap: 8px; align-items: center;">
           <t-button variant="outline" theme="default" @click="handleCancel">取消</t-button>
           <t-button theme="primary" v-permission="isEdit ? 'product:edit' : 'product:add'" @click="handleSave">保存并发布</t-button>
         </div>
@@ -889,13 +889,17 @@ select.form-control {
     min-width: 0;
   }
 
+  .panel-header {
+    padding: 12px 14px;
+  }
+
   .panel-body {
-    padding: 12px 0 0 !important;
+    padding: 14px !important;
   }
 
   .form-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
   }
 }
 </style>

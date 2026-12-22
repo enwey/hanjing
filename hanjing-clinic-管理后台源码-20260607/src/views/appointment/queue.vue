@@ -1157,32 +1157,34 @@ const filteredTodayAppointments = computed(() => {
           <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">患者姓名</label>
           <input type="text" class="form-control" :value="selectedQueueItem?.patientName" disabled style="background-color: #F3F4F6; width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
         </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">身高 (cm) <span class="required" style="color: #EF4444;">*</span></label>
-          <input type="number" class="form-control" v-model="checkInForm.height" placeholder="请输入身高，如 175" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
-        </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">体重 (kg) <span class="required" style="color: #EF4444;">*</span></label>
-          <input type="number" class="form-control" v-model="checkInForm.weight" placeholder="请输入体重，如 70" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
-        </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">收缩压 (mmHg)</label>
-          <input type="number" class="form-control" v-model="checkInForm.systolicBp" placeholder="请输入收缩压，如 120" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
-        </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">舒张压 (mmHg)</label>
-          <input type="number" class="form-control" v-model="checkInForm.diastolicBp" placeholder="请输入舒张压，如 80" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
-        </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">颈围 (cm)</label>
-          <input type="number" class="form-control" v-model="checkInForm.neckCircumference" placeholder="请输入颈围，如 38" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
-        </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">BMI</label>
-          <input type="text" class="form-control" :value="computedBmi" disabled placeholder="输入身高体重后自动计算" style="background-color: #F3F4F6; width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none; margin-bottom: 16px;">
+        <div class="checkin-vitals-grid" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;">
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">身高 (cm) <span class="required" style="color: #EF4444;">*</span></label>
+            <input type="number" class="form-control" v-model="checkInForm.height" placeholder="如 175" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">体重 (kg) <span class="required" style="color: #EF4444;">*</span></label>
+            <input type="number" class="form-control" v-model="checkInForm.weight" placeholder="如 70" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">收缩压 (mmHg)</label>
+            <input type="number" class="form-control" v-model="checkInForm.systolicBp" placeholder="如 120" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">舒张压 (mmHg)</label>
+            <input type="number" class="form-control" v-model="checkInForm.diastolicBp" placeholder="如 80" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">颈围 (cm)</label>
+            <input type="number" class="form-control" v-model="checkInForm.neckCircumference" placeholder="如 38" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">BMI</label>
+            <input type="text" class="form-control" :value="computedBmi" disabled placeholder="自动计算" style="background-color: #F3F4F6; width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
         </div>
         <!-- Custom Footer -->
-        <div style="margin-top: 20px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid #E5E7EB; padding-top: 16px;">
+        <div class="checkin-dialog-footer" style="margin-top: 20px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid #E5E7EB; padding-top: 16px;">
           <t-button variant="outline" theme="default" @click="closeCheckInDialog">取消</t-button>
           <t-button v-permission="{ any: ['appointment:checkin','queue:checkin'] }" variant="outline" theme="warning" @click="handleCheckInSkip">跳过录入直接签到</t-button>
           <t-button v-permission="'appointment:preexam'" theme="primary" @click="handleCheckInSubmit">确认签到</t-button>
@@ -1222,7 +1224,7 @@ const filteredTodayAppointments = computed(() => {
             谢谢惠顾，请妥善保管收款凭证。
           </div>
         </div>
-        <div style="margin-top: 20px; display: flex; gap: 12px;">
+        <div class="mobile-dialog-actions" style="margin-top: 20px; display: flex; gap: 12px;">
           <t-button v-permission="'order:print'" variant="outline" @click="handlePrintInvoice" style="display: inline-flex; align-items: center; gap: 4px;"><AppIcon name="print" /> 打印小票</t-button>
           <t-button theme="primary" @click="closePaidCheckout">完成</t-button>
         </div>
@@ -1287,7 +1289,7 @@ const filteredTodayAppointments = computed(() => {
         <button class="btn-add-item" style="margin-bottom: 16px;" @click="addBillingItem"><AppIcon name="plus" />  添加诊疗费/项目/药品</button>
 
         <!-- Discount & Delivery selector -->
-        <div style="display: flex; gap: 16px; margin-bottom: 16px;">
+        <div class="checkout-discount-delivery" style="display: flex; gap: 16px; margin-bottom: 16px;">
           <div class="form-group" style="flex: 1;">
             <label class="form-label">卡券折扣金额 (元)</label>
             <t-input-number v-model="discountAmount" :min="0" :step="1000" :format="(val: string | number) => `¥${(Number(val) / 100).toFixed(2)}`" style="width: 100%;" />
@@ -1382,7 +1384,7 @@ const filteredTodayAppointments = computed(() => {
           <div v-if="payWaiting" style="margin-top: 10px; font-size: 13px; color: #2563EB;">正在等待微信支付结果...</div>
         </div>
 
-        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+        <div class="mobile-dialog-actions" style="display: flex; justify-content: flex-end; gap: 10px;">
           <t-button theme="default" @click="closeCheckoutDialog">取消</t-button>
           <t-button v-permission="'order:add'" theme="primary" :loading="checkoutLoading" :disabled="payWaiting" @click="submitCheckout">{{ payMethod === 'wechat' ? '生成待支付订单' : '确认支付收款' }} · ¥{{ (payableAmount / 100).toFixed(2) }}</t-button>
         </div>

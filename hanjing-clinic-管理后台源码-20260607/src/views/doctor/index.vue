@@ -450,12 +450,12 @@ function handleNextWeek() {
       @confirm="handleSave"
       :cancelBtn="null"
     >
-      <div class="dialog-body-form" style="padding: 12px 0; display: flex; flex-direction: column; gap: 14px;">
-        <div class="form-group">
+      <div class="doctor-form-grid">
+        <div class="form-group doctor-form-full">
           <label class="form-label">姓名<span class="required">*</span></label>
           <input type="text" class="form-control" v-model="formData.name" placeholder="请输入姓名">
         </div>
-        <div class="form-group">
+        <div class="form-group doctor-form-full">
           <label class="form-label">医生头像</label>
           <ImageUploadField
             v-model="formData.avatarUrl"
@@ -491,35 +491,35 @@ function handleNextWeek() {
           <label class="form-label">挂号费（元）<span class="required">*</span></label>
           <input type="number" class="form-control" v-model="formData.consultFee" placeholder="请输入挂号费金额" min="0" step="0.01">
         </div>
-        <div class="form-group">
+        <div class="form-group doctor-form-full">
           <label class="form-label">就诊门店<span class="required">*</span></label>
-          <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+          <div class="doctor-store-pills">
             <label
               v-for="store in storesList"
               :key="store.id"
-              style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #E5E7EB; border-radius: 999px; font-size: 13px; cursor: pointer;"
+              class="doctor-store-pill"
             >
               <input v-model="formData.storeIds" type="checkbox" :value="String(store.id)">
-              {{ store.name }}
+              <span>{{ store.name }}</span>
             </label>
           </div>
         </div>
-        <div class="form-group">
+        <div class="form-group doctor-form-full">
           <label class="form-label">擅长标签</label>
           <input type="text" class="form-control" v-model="formData.expertiseStr" placeholder="请输入标签，多个以中/英文逗号隔开">
           <div style="font-size: 11px; color: #9CA3AF; margin-top: 2px;">
             留空时，将自动根据医生科室匹配默认标签（如“睡眠呼吸暂停综合症”等）。
           </div>
         </div>
-        <div class="form-group">
+        <div class="form-group doctor-form-full">
           <label class="form-label">个人简介</label>
-          <textarea class="form-control" v-model="formData.intro" placeholder="请输入医生个人简介或擅长领域的详细描述..."></textarea>
+          <textarea class="form-control" v-model="formData.intro" rows="3" placeholder="请输入医生个人简介或擅长领域的详细描述..."></textarea>
         </div>
-        <div class="form-group" style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; margin-top: 4px;">
+        <div class="form-group doctor-switch-item">
           <label class="form-label" style="margin-bottom: 0;">是否在岗/在线</label>
           <t-switch v-model="formData.isOnline" size="medium" />
         </div>
-        <div class="form-group" style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; margin-top: 4px;">
+        <div class="form-group doctor-switch-item">
           <label class="form-label" style="margin-bottom: 0;">首页推荐展示</label>
           <t-switch v-model="formData.isRecommended" size="medium" />
         </div>
@@ -724,7 +724,65 @@ select.form-control {
 .page-container {
   min-width: 0;
 }
+.doctor-form-grid {
+  padding: 6px 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+.doctor-form-grid .form-group {
+  margin-bottom: 0;
+  min-width: 0;
+}
+.doctor-form-full {
+  grid-column: 1 / -1;
+}
+.doctor-store-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.doctor-store-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #E5E7EB;
+  border-radius: 999px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.doctor-switch-item {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px;
+  background: #F8FAFC;
+  border-radius: 8px;
+}
 @media (max-width: 768px) {
+  .doctor-form-grid {
+    gap: 10px;
+  }
+  .doctor-store-pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .doctor-store-pill {
+    font-size: 12px;
+    padding: 6px 8px;
+    min-width: 0;
+  }
+  .doctor-store-pill span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .doctor-switch-item .form-label {
+    font-size: 12px;
+  }
   .doctor-card-grid {
     margin-bottom: 0 !important;
     gap: 10px !important;

@@ -534,6 +534,22 @@ div::-webkit-scrollbar-thumb:hover {
   font-size: 13px;
 }
 
+.dialog-two-col-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  padding: 6px 0;
+}
+
+.dialog-two-col-grid .form-group {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.dialog-col-full {
+  grid-column: 1 / -1;
+}
+
 @media (max-width: 768px) {
   html,
   body,
@@ -569,6 +585,10 @@ div::-webkit-scrollbar-thumb:hover {
     display: none;
   }
 
+  .page-title-row:has(.mobile-detail-actions) {
+    display: contents !important;
+  }
+
   .page-title {
     font-size: 15px;
     font-weight: 700;
@@ -579,7 +599,7 @@ div::-webkit-scrollbar-thumb:hover {
   }
 
   .header-actions,
-  .page-title-row > div:last-child:not(:first-child) {
+  .page-title-row > div:last-child:not(:first-child):not(.mobile-detail-actions) {
     width: 100% !important;
     display: flex !important;
     flex-wrap: wrap !important;
@@ -588,8 +608,8 @@ div::-webkit-scrollbar-thumb:hover {
 
   .header-actions .btn,
   .header-actions .t-button,
-  .page-title-row > div:last-child:not(:first-child) > .btn,
-  .page-title-row > div:last-child:not(:first-child) > .t-button {
+  .page-title-row > div:last-child:not(:first-child):not(.mobile-detail-actions) > .btn,
+  .page-title-row > div:last-child:not(:first-child):not(.mobile-detail-actions) > .t-button {
     flex: 0 0 auto !important;
     min-height: 30px;
     padding: 0 12px !important;
@@ -956,6 +976,14 @@ div::-webkit-scrollbar-thumb:hover {
     padding: 0 10px !important;
   }
 
+  .panel:has(> .mobile-search-filter-row) {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+  }
+
   .mobile-search-filter-row {
     width: 100% !important;
     display: flex !important;
@@ -986,6 +1014,8 @@ div::-webkit-scrollbar-thumb:hover {
 
   .mobile-filter-toggle-btn {
     flex: 0 0 auto;
+    min-width: 0;
+    overflow: hidden;
     height: 34px;
     padding: 0 12px;
     border-radius: 999px;
@@ -1435,11 +1465,18 @@ div::-webkit-scrollbar-thumb:hover {
   textarea,
   .t-input__inner,
   .t-textarea__inner {
-    font-size: 16px !important;
+    font-size: 14px !important;
   }
 
-  .form,
-  .dialog-body-form {
+  input::placeholder,
+  textarea::placeholder,
+  .t-input__inner::placeholder,
+  .t-textarea__inner::placeholder {
+    font-size: 13px !important;
+  }
+
+  .form:not(.form-grid),
+  .dialog-body-form:not(.doctor-form-grid):not(.form-grid) {
     display: flex !important;
     flex-direction: column !important;
     gap: 12px !important;
@@ -1460,8 +1497,8 @@ div::-webkit-scrollbar-thumb:hover {
   .filter-select,
   .form input:not([type="checkbox"]):not([type="radio"]),
   .form select {
-    min-height: 44px !important;
-    border-radius: 12px !important;
+    min-height: 40px !important;
+    border-radius: 10px !important;
     background: #F8FAFC !important;
     border: 1px solid #E2E8F0 !important;
     padding: 0 12px !important;
@@ -1469,10 +1506,21 @@ div::-webkit-scrollbar-thumb:hover {
     box-sizing: border-box !important;
   }
 
+  select:not([multiple]) {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    padding: 0 32px 0 12px !important;
+    background-color: #F8FAFC !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 10px center !important;
+    background-size: 14px 14px !important;
+  }
+
   .form textarea,
   textarea.form-control {
-    min-height: 92px !important;
-    border-radius: 12px !important;
+    min-height: 84px !important;
+    border-radius: 10px !important;
     background: #F8FAFC !important;
     border: 1px solid #E2E8F0 !important;
     padding: 10px 12px !important;
@@ -1482,8 +1530,8 @@ div::-webkit-scrollbar-thumb:hover {
 
   .t-input,
   .t-select .t-input {
-    min-height: 42px !important;
-    border-radius: 12px !important;
+    min-height: 40px !important;
+    border-radius: 10px !important;
   }
 
   /* Doctor / store selector bars (queue & workbench) */
@@ -1545,9 +1593,14 @@ div::-webkit-scrollbar-thumb:hover {
     overflow: visible !important;
   }
 
-  /* Native mobile bottom-sheet style dialogs */
+  /* Native mobile bottom-sheet style for form/content dialogs, centered modal for prompt/confirm dialogs */
   .t-dialog__wrap {
     align-items: flex-end !important;
+  }
+
+  .t-dialog__wrap:has(.t-dialog__modal-warning, .t-dialog__modal-danger, .t-dialog__modal-info, .t-dialog__modal-success),
+  .t-dialog__wrap:has(.t-dialog):not(:has(input, textarea, select, form, table, .t-form, .t-table, .t-radio-group, .t-checkbox-group, .t-select, .t-date-picker)) {
+    align-items: center !important;
   }
 
   .t-dialog__position {
@@ -1557,17 +1610,205 @@ div::-webkit-scrollbar-thumb:hover {
     justify-content: center !important;
   }
 
+  .t-dialog__position:has(.t-dialog__modal-warning, .t-dialog__modal-danger, .t-dialog__modal-info, .t-dialog__modal-success),
+  .t-dialog__position:has(.t-dialog):not(:has(input, textarea, select, form, table, .t-form, .t-table, .t-radio-group, .t-checkbox-group, .t-select, .t-date-picker)) {
+    align-items: center !important;
+    padding: 16px !important;
+  }
+
   .t-dialog {
     width: 100vw !important;
     max-width: 100vw !important;
     margin: 0 !important;
     border-radius: 20px 20px 0 0 !important;
-    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    padding: 18px 16px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .t-dialog.t-dialog__modal-warning,
+  .t-dialog.t-dialog__modal-danger,
+  .t-dialog.t-dialog__modal-info,
+  .t-dialog.t-dialog__modal-success,
+  .t-dialog:not(:has(input, textarea, select, form, table, .t-form, .t-table, .t-radio-group, .t-checkbox-group, .t-select, .t-date-picker)) {
+    width: min(340px, calc(100vw - 32px)) !important;
+    max-width: calc(100vw - 32px) !important;
+    border-radius: 16px !important;
+    padding: 20px 18px !important;
+  }
+
+  .t-dialog__header {
+    font-size: 16px !important;
+    padding-bottom: 10px !important;
   }
 
   .t-dialog__body {
-    max-height: 72vh;
+    max-height: 74vh;
     overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    padding: 0 !important;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  .t-dialog__body > * {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .t-dialog__body .t-table,
+  .t-dialog__body .t-table__content {
+    max-width: 100% !important;
+    overflow-x: auto !important;
+  }
+
+  .t-dialog__body .comment-toolbar {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+
+  .t-dialog__body .comment-toolbar .filter-input {
+    width: 100% !important;
+  }
+
+  .t-dialog__body .t-input-number,
+  .t-dialog__body .t-select__wrap,
+  .t-dialog__body .t-date-picker,
+  .t-dialog__body .t-time-picker,
+  .t-dialog__body .t-radio-group {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .t-dialog__body .t-radio-group {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .t-dialog__body * {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  .t-dialog__body::-webkit-scrollbar,
+  .t-dialog__body *::-webkit-scrollbar,
+  .t-drawer__body::-webkit-scrollbar,
+  .t-drawer__body *::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+
+  .t-drawer__body,
+  .t-drawer__body * {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  /* Unify custom dialog button bars & 2-col form grids inside dialogs on mobile */
+  .t-dialog__body .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .t-dialog__body .form-grid > .full-width,
+  .t-dialog__body .form-grid > .full,
+  .t-dialog__body .form-grid > .form-group:has(textarea, .image-upload-field) {
+    grid-column: 1 / -1 !important;
+  }
+
+  .t-dialog__body .checkout-discount-delivery {
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+
+  .t-dialog__body .billing-table th,
+  .t-dialog__body .billing-table td {
+    padding: 6px 4px !important;
+  }
+
+  .t-dialog__body .billing-table input[type="number"] {
+    width: 100% !important;
+    min-width: 48px !important;
+    padding: 0 6px !important;
+  }
+
+  .t-dialog__body .charge-footer,
+  .t-dialog__body .terminal-footer,
+  .t-dialog__body .checkout-actions,
+  .t-dialog__body .native-payment-actions,
+  .t-dialog__body .dialog-actions,
+  .t-dialog__body .modal-actions,
+  .t-dialog__body .dialog-footer,
+  .t-dialog__body .modal-footer,
+  .t-dialog__body .cleanup-dialog-actions,
+  .t-dialog__body .manual-footer,
+  .t-dialog__body .mobile-dialog-actions {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+    width: 100% !important;
+    margin-top: 14px !important;
+    padding-top: 12px !important;
+    border-top: 1px solid #EEF2F7 !important;
+  }
+
+  .t-dialog__body .charge-footer .t-button,
+  .t-dialog__body .terminal-footer .t-button,
+  .t-dialog__body .checkout-actions .t-button,
+  .t-dialog__body .native-payment-actions .t-button,
+  .t-dialog__body .dialog-actions .t-button,
+  .t-dialog__body .modal-actions .t-button,
+  .t-dialog__body .dialog-footer .t-button,
+  .t-dialog__body .modal-footer .t-button,
+  .t-dialog__body .cleanup-dialog-actions .t-button,
+  .t-dialog__body .cleanup-dialog-actions .btn,
+  .t-dialog__body .manual-footer .t-button,
+  .t-dialog__body .manual-footer .btn,
+  .t-dialog__body .mobile-dialog-actions .t-button,
+  .t-dialog__body .order-footer .t-button,
+  .t-dialog__body .payment-actions .t-button {
+    flex: 1 1 calc(50% - 5px) !important;
+    height: 42px !important;
+    border-radius: 10px !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    margin: 0 !important;
+  }
+
+  .checkin-vitals-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .checkin-vitals-grid .form-group {
+    margin-bottom: 0 !important;
+  }
+
+  .checkin-dialog-footer {
+    margin-top: 14px !important;
+    padding-top: 12px !important;
+    border-top: 1px solid #EEF2F7 !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+
+  .checkin-dialog-footer .t-button {
+    flex: 1 1 calc(50% - 4px) !important;
+    height: 42px !important;
+    border-radius: 10px !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    margin: 0 !important;
+  }
+
+  .checkin-dialog-footer .t-button:last-child {
+    flex: 1 1 100% !important;
   }
 
   .t-dialog__footer {
@@ -1626,18 +1867,23 @@ div::-webkit-scrollbar-thumb:hover {
 
   /* Stack TDesign horizontal form items cleanly on narrow screens */
   .t-form__item {
+    display: flex !important;
     flex-direction: column !important;
     align-items: stretch !important;
   }
 
   .t-form__label {
+    float: none !important;
     width: auto !important;
     text-align: left !important;
     padding-right: 0 !important;
-    margin-bottom: 4px;
+    line-height: 1.4 !important;
+    margin-bottom: 6px !important;
   }
 
   .t-form__controls {
     margin-left: 0 !important;
+    width: 100% !important;
+    min-width: 0 !important;
   }
 }

@@ -124,8 +124,8 @@ function handleCancel() {
     @confirm="handleConfirm"
     @cancel="handleCancel"
   >
-    <div class="dialog-body-form">
-      <div class="form-group">
+    <div class="patient-create-grid">
+      <div class="form-group patient-create-full">
         <label class="form-label">建档门店<span class="required">*</span></label>
         <select class="form-control" v-model="registrationStoreId" :disabled="storesLoading || loading">
           <option value="" disabled>请选择门店</option>
@@ -169,11 +169,11 @@ function handleCancel() {
           <option value="直播">直播</option>
         </select>
       </div>
-      <div class="form-group">
+      <div class="form-group patient-create-full">
         <label class="form-label">患者标签</label>
         <input type="text" class="form-control" v-model="createForm.tagsInput" placeholder="请输入标签，英文/中文逗号分隔">
       </div>
-      <div class="form-group">
+      <div class="form-group patient-create-full">
         <label class="form-label">既往病史</label>
         <textarea class="form-control" style="height: auto; min-height: 80px;" v-model="createForm.medicalHistoryInput" placeholder="请输入既往病史，英文/中文逗号分隔"></textarea>
       </div>
@@ -182,17 +182,22 @@ function handleCancel() {
 </template>
 
 <style scoped>
-.dialog-body-form {
-  padding: 12px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+.patient-create-grid {
+  padding: 6px 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.patient-create-full {
+  grid-column: 1 / -1;
 }
 
 .form-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .form-label {

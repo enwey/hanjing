@@ -224,7 +224,7 @@ onMounted(load)
     </div>
   </div>
  <MoldDialog ref="moldDialog" @saved="load" />
- <t-dialog v-model:visible="actionVisible" :header="actionTitle" :confirm-loading="savingAction" :on-confirm="saveAction"><div class="form"><label v-if="actionType==='assign'">负责技师<select v-model="form.technician_id"><option value="">请选择</option><option v-for="item in admins" :key="item.id" :value="String(item.id)">{{staffName(item)}}</option></select></label><template v-if="actionType==='fitting'">
+ <t-dialog v-model:visible="actionVisible" :header="actionTitle" :confirm-loading="savingAction" :on-confirm="saveAction"><div class="form form-grid"><label v-if="actionType==='assign'">负责技师<select v-model="form.technician_id"><option value="">请选择</option><option v-for="item in admins" :key="item.id" :value="String(item.id)">{{staffName(item)}}</option></select></label><template v-if="actionType==='fitting'">
   <label class="full">绑定物理阻鼾器设备<select v-model="form.device_product_id"><option value="">请选择交付订单中的设备</option><option v-for="item in fittingProducts" :key="item.product_id" :value="String(item.product_id)">{{item.product_name}}</option></select></label>
   <label>初始下颌前移量（mm）<input v-model.number="form.initial_advancement" type="number" min="0" max="15" step="0.5"></label>
   <label>治疗启动日期<input v-model="form.start_date" type="date"></label>

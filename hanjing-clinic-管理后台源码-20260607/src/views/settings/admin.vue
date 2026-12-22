@@ -521,7 +521,7 @@ watch(operationColumnWidth, () => {
       @confirm="handleSave"
       :cancelBtn="null"
     >
-      <div class="dialog-body-form" style="padding: 12px 0; display: flex; flex-direction: column; gap: 14px;">
+      <div class="dialog-two-col-grid">
         <div class="form-group">
           <label class="form-label">登录账号</label>
           <input type="text" class="form-control" v-model="formData.username" :disabled="isEdit" placeholder="例如：editor02">
@@ -538,14 +538,14 @@ watch(operationColumnWidth, () => {
           <label class="form-label">{{ isEdit ? '重置密码（可选）' : '初始密码' }}</label>
           <input type="password" autocomplete="new-password" class="form-control" v-model="formData.password" :disabled="isEdit && !hasPermission('member:password')" placeholder="新增账号必须设置密码">
         </div>
-        <div class="form-group">
+        <div class="form-group dialog-col-full">
           <label class="form-label">角色权限组</label>
           <select class="form-control" v-model="formData.roleId" :disabled="isEdit && !hasPermission('member:assign')">
             <option v-for="role in roles" :key="role.id" :value="role.id">{{ role.name }}</option>
           </select>
         </div>
 
-        <div class="form-group">
+        <div class="form-group dialog-col-full">
           <label class="form-label">业务操作门店</label>
           <label class="store-checkbox store-checkbox-all">
             <input v-model="formData.allStores" :disabled="isEdit && !hasPermission('member:edit')" type="checkbox">
@@ -559,7 +559,7 @@ watch(operationColumnWidth, () => {
           </div>
           <div style="font-size: 12px; color: #9CA3AF;">用于排班、建档等业务操作；查看和统计范围按上方配置执行。</div>
         </div>
-        <div class="form-group">
+        <div class="form-group dialog-col-full">
           <label class="form-label">绑定医生档案</label>
           <select class="form-control" v-model="formData.doctorId" :disabled="isEdit && !hasPermission('member:edit')">
             <option value="">不绑定医生</option>

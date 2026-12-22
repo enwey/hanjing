@@ -183,10 +183,12 @@ onMounted(async () => {
       </div>
       <div class="header-actions">
         <div class="db-tag">当前库：{{ databaseName || '—' }}</div>
-        <button class="btn btn-outline" :disabled="loadingSchema || syncingDb || previewingDb" @click="fetchSchema">刷新结构</button>
-        <button v-permission="'database:sync'" class="btn btn-primary" :disabled="loadingSchema || syncingDb || previewingDb" @click="previewSyncDatabase">
-          {{ syncingDb ? '同步核验中...' : previewingDb ? '比对结构中...' : '预览并同步结构' }}
-        </button>
+        <div class="mobile-detail-actions" style="display: flex; gap: 8px; align-items: center;">
+          <button class="btn btn-outline" :disabled="loadingSchema || syncingDb || previewingDb" @click="fetchSchema">刷新结构</button>
+          <button v-permission="'database:sync'" class="btn btn-primary" :disabled="loadingSchema || syncingDb || previewingDb" @click="previewSyncDatabase">
+            {{ syncingDb ? '同步核验中...' : previewingDb ? '比对结构中...' : '预览并同步结构' }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -702,6 +704,8 @@ onMounted(async () => {
   font-weight: 600;
   font-size: 13px;
   text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 768px) {
@@ -710,8 +714,12 @@ onMounted(async () => {
     min-width: 0;
   }
 
+  .panel-header {
+    padding: 12px 14px;
+  }
+
   .panel-body {
-    padding: 12px 0 0 !important;
+    padding: 14px !important;
   }
 
   .schema-layout,

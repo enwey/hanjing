@@ -561,7 +561,7 @@ function handleSaveEdit() {
         <div class="page-title">{{ storeId ? getStoreName(storeId) + ' · 门店排班' : doctor.name + ' · 排班管理' }}</div>
         <div v-if="!storeId" class="page-title-sub">{{ doctor.title }} · {{ doctor.specialty }} · {{ doctor.stores }}</div>
       </div>
-      <div class="action-buttons">
+      <div class="action-buttons mobile-detail-actions">
         <button class="btn btn-outline" :disabled="isSaving" @click="handleBack">取消</button>
         <button v-permission="'schedule:edit'" class="btn btn-primary" :disabled="isSaving || loading" @click="handleSaveAll">
           {{ isSaving ? '保存中...' : '保存排班' }}
@@ -716,8 +716,8 @@ function handleSaveEdit() {
       @confirm="handleSaveEdit"
       :cancelBtn="null"
     >
-      <div class="form-container" style="padding: 12px 0; display: flex; flex-direction: column; gap: 14px;">
-        <div class="form-group" v-if="isBatchMode">
+      <div class="form-container dialog-two-col-grid">
+        <div class="form-group dialog-col-full" v-if="isBatchMode">
           <label class="form-label">应用时段</label>
           <div style="display: flex; gap: 16px; align-items: center; margin-top: 4px;">
             <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer;">
@@ -728,7 +728,7 @@ function handleSaveEdit() {
             </label>
           </div>
         </div>
-        <div class="form-group">
+        <div class="form-group dialog-col-full">
           <label class="form-label">出诊门店</label>
           <select class="form-control" v-model="editStoreId">
             <option value="">休息</option>
@@ -738,7 +738,7 @@ function handleSaveEdit() {
           </select>
         </div>
         <template v-if="editStoreId && isBatchMode">
-          <div v-for="period in batchPeriod" :key="period" class="form-group">
+          <div v-for="period in batchPeriod" :key="period" class="form-group dialog-col-full">
             <label class="form-label">{{ period === 'morning' ? '上午' : '下午' }}出诊时间</label>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
               <input v-model="batchTimes[period].start" type="time" class="form-control" aria-label="开始时间">
@@ -746,7 +746,7 @@ function handleSaveEdit() {
             </div>
           </div>
         </template>
-        <div class="form-group" v-else-if="editStoreId">
+        <div class="form-group dialog-col-full" v-else-if="editStoreId">
           <label class="form-label">出诊时间</label>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <input type="time" class="form-control" v-model="editStartTime">
@@ -758,7 +758,7 @@ function handleSaveEdit() {
           <input type="number" class="form-control" v-model.number="editInterval" min="1" max="240" step="1">
         </div>
         <div class="form-group" v-if="editStoreId">
-          <label class="form-label">每个时段可约人数 (人)</label>
+          <label class="form-label">每个时段可约人数</label>
           <input type="number" class="form-control" v-model.number="editPeoplePerSlot" min="1" max="100">
         </div>
       </div>
@@ -1034,6 +1034,7 @@ function handleSaveEdit() {
   }
 
   .panel-header {
+    padding: 12px 14px;
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
@@ -1046,7 +1047,7 @@ function handleSaveEdit() {
   }
 
   .panel-body {
-    padding: 12px 0 0 !important;
+    padding: 14px !important;
     overflow-x: auto;
   }
 

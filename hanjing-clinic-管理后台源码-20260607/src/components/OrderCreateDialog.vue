@@ -224,7 +224,8 @@ async function submit() {
 :global(.order-create-modal .t-dialog__body) { padding-bottom: 0; }
 .order-total { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; color: #374151; }
 .order-total strong { color: var(--td-brand-color, #3b6bf5); font-size: 23px; font-variant-numeric: tabular-nums; }
-@media (max-width: 520px) {
+@media (max-width: 768px) {
+  .order-form { max-height: none; overflow: visible; }
   .order-fields { grid-template-columns: minmax(0, 1fr); }
   .order-footer { flex-wrap: wrap; }
   .order-total { flex-basis: 100%; }

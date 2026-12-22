@@ -29,16 +29,16 @@ function attachmentUrl(item: any) {
       <h3>关联订单收款信息</h3>
       <t-alert v-if="!canAdvanceDelivery(data.payment)" theme="warning" :message="`${paymentLabel(data.payment)}，当前不可继续推进交付。`" />
       <dl class="fields">
-        <div><dt>订单编号</dt><dd>{{ data.payment?.order_no || '未记录' }}</dd></div>
+        <div class="field-full"><dt>订单编号</dt><dd>{{ data.payment?.order_no || '未记录' }}</dd></div>
         <div><dt>付款状态</dt><dd><t-tag :theme="paymentTheme(data.payment)" size="small" variant="light">{{ paymentLabel(data.payment) }}</t-tag></dd></div>
         <div><dt>订单应付金额</dt><dd>{{ paymentMoney(data.payment?.pay_amount) }}</dd></div>
-        <div><dt>原收款金额（退款前）</dt><dd>{{ data.payment?.pay_at ? paymentMoney(data.payment.pay_amount) : '未记录收款时间，请核对订单' }}</dd></div>
         <div><dt>付款方式</dt><dd>{{ paymentMethod(data.payment?.pay_method) }}</dd></div>
         <div><dt>付款时间</dt><dd>{{ data.payment?.pay_at ? formatShanghaiDateTime(data.payment.pay_at) : '未记录' }}</dd></div>
-        <div><dt>退款状态</dt><dd>{{ ['refund_pending', 'refunding', 'refunded'].includes(data.payment?.order_status) ? paymentLabel(data.payment) : '当前无进行中或已完成退款' }}</dd></div>
-        <div v-if="data.payment?.refund_at"><dt>退款完成时间</dt><dd>{{ formatShanghaiDateTime(data.payment.refund_at) }}</dd></div>
+        <div class="field-full"><dt>原收款金额（退款前）</dt><dd>{{ data.payment?.pay_at ? paymentMoney(data.payment.pay_amount) : '未记录收款时间，请核对订单' }}</dd></div>
+        <div class="field-full"><dt>退款状态</dt><dd>{{ ['refund_pending', 'refunding', 'refunded'].includes(data.payment?.order_status) ? paymentLabel(data.payment) : '当前无进行中或已完成退款' }}</dd></div>
+        <div v-if="data.payment?.refund_at" class="field-full"><dt>退款完成时间</dt><dd>{{ formatShanghaiDateTime(data.payment.refund_at) }}</dd></div>
       </dl>
-      <t-button v-if="data.payment?.order_id" variant="outline" @click="router.push({ path: `/order/detail/${data.payment.order_id}`, query: buildRouteNavigationQuery(route) })">查看关联订单</t-button>
+      <t-button v-if="data.payment?.order_id" class="detail-link-btn" variant="outline" @click="router.push({ path: `/order/detail/${data.payment.order_id}`, query: buildRouteNavigationQuery(route) })">查看关联订单</t-button>
     </section>
     <div v-if="!data.medical_record" class="missing">此履约单尚未明确关联看诊记录。下方历史病历供查阅，不作为本单治疗方案。</div>
     <div class="clinical-grid">
@@ -46,7 +46,7 @@ function attachmentUrl(item: any) {
         <section class="card">
           <h3>就诊患者信息</h3>
           <dl class="fields">
-            <div><dt>姓名 / 病历号</dt><dd>{{ show(patient.name) }} / {{ show(patient.patient_no) }}</dd></div>
+            <div class="field-full"><dt>姓名 / 病历号</dt><dd>{{ show(patient.name) }} / {{ show(patient.patient_no) }}</dd></div>
             <div><dt>性别 / 年龄</dt><dd>{{ gender(patient.gender) }} / {{ show(patient.age) }} 岁</dd></div>
             <div><dt>联系电话</dt><dd>{{ show(patient.phone) }}</dd></div>
             <div><dt>接诊医生</dt><dd>{{ show(record.doctor_name) }} {{ record.doctor_title || '' }}</dd></div>
@@ -136,9 +136,18 @@ function attachmentUrl(item: any) {
     </div>
     <section class="card">
       <h3>本单收费商品清单</h3>
-      <div class="table-scroll"><table><thead><tr><th>商品名称</th><th>数量</th><th>单价</th></tr></thead><tbody>
+      <div class="table-scroll desktop-only-table"><table><thead><tr><th>商品名称</th><th>数量</th><th>单价</th></tr></thead><tbody>
         <tr v-for="(item, i) in data.items" :key="i"><td>{{ item.product_name }}</td><td>{{ item.quantity }}</td><td>¥{{ (item.price / 100).toFixed(2) }}</td></tr>
       </tbody></table></div>
+      <div class="mobile-goods-list">
+        <div v-for="(item, i) in data.items" :key="i" class="mobile-goods-item">
+          <div class="mobile-goods-name">{{ item.product_name }}</div>
+          <div class="mobile-goods-meta">
+            <span>数量：{{ item.quantity }}</span>
+            <strong>¥{{ (item.price / 100).toFixed(2) }}</strong>
+          </div>
+        </div>
+      </div>
     </section>
   </div>
 </template>
@@ -151,14 +160,29 @@ h3{font-size:15px;color:#111827;margin:0 0 14px;padding-bottom:10px;border-botto
 h4{font-size:12px;margin:14px 0 6px;color:#6b7280}
 p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
-dt{color:#9ca3af;font-size:11px;margin-bottom:4px}dd{margin:0;overflow-wrap:anywhere}
+.fields>div{min-width:0}
+.fields>.field-full{grid-column:1/-1}
+.detail-link-btn{margin-top:14px}
+dt{color:#9ca3af;font-size:11px;margin-bottom:4px;white-space:nowrap}dd{margin:0;overflow-wrap:anywhere}
 .prescription,.device-name{background:#eff6ff;border-radius:6px;padding:10px;color:#1e40af}
 .parameter{font-size:20px;color:#2563eb;font-weight:700}.muted{color:#9ca3af}
 .adjustment,details{background:#f9fafb;border:1px solid #eef2f7;border-radius:6px;padding:10px;margin-top:8px}
 summary{cursor:pointer;font-weight:600}a{display:block;margin:6px 0;color:#2563eb}
 .missing{padding:12px;border-radius:6px;background:#fffbeb;color:#92400e;margin-bottom:14px}
 .table-scroll{overflow:auto}table{width:100%;border-collapse:collapse}th,td{padding:10px;text-align:left;border-bottom:1px solid #eef2f7}th{background:#f9fafb}
+.mobile-goods-list{display:none}
 .treatment+.treatment{border-top:1px solid #e5e7eb;margin-top:16px}
 @media(max-width:800px){.clinical-grid{grid-template-columns:1fr}}
-@media(max-width:768px){.fields{grid-template-columns:1fr}}
+@media(max-width:768px){
+  .clinical-details{max-height:none;overflow:visible;padding:0}
+  .clinical-grid{gap:12px}
+  .card{padding:14px;margin-bottom:12px;border-radius:12px}
+  .fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+  .desktop-only-table{display:none}
+  .mobile-goods-list{display:flex;flex-direction:column;gap:8px}
+  .mobile-goods-item{background:#f8fafc;border:1px solid #eef2f7;border-radius:10px;padding:10px 12px}
+  .mobile-goods-name{font-size:13px;font-weight:600;color:#111827;line-height:1.45;margin-bottom:6px;word-break:break-word}
+  .mobile-goods-meta{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#64748b}
+  .mobile-goods-meta strong{font-size:14px;color:#111827;white-space:nowrap}
+}
 </style>

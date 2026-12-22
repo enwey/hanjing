@@ -151,5 +151,9 @@ defineExpose({load,openDetail})
   .panel-body{padding:0!important;overflow-x:hidden}
   .mobile-card-list{padding:0}
   .filters{flex-direction:column;align-items:stretch}
+  .batch-body{max-height:none;overflow:visible;padding:0}
+  .footer{flex-wrap:wrap;border-top:1px solid #EEF2F7;padding-top:12px;margin-top:14px}
+  .footer > span{flex:1 1 100%;font-size:12px;color:#64748B}
+  .footer .btn{flex:1 1 calc(50% - 4px);height:42px;border-radius:10px;font-size:14px;font-weight:600}
 }
 </style>

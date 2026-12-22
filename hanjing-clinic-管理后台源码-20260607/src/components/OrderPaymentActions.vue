@@ -158,4 +158,8 @@ function handleWechatRefund() {
 .payment-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .payment-error { color: #be123c; margin: 0; overflow-wrap: anywhere; }
 .payment-qr { width: 220px; height: 220px; max-width: 100%; object-fit: contain; justify-self: center; }
+@media (max-width: 768px) {
+  .payment-form { max-height: none; overflow: visible; padding-right: 0; }
+  .payment-form > .t-button { width: 100%; height: 42px; border-radius: 10px; font-weight: 600; }
+}
 </style>

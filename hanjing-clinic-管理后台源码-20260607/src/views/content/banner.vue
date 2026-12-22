@@ -437,7 +437,7 @@ watch(operationColumnWidth, () => {
       @confirm="handleSave"
       :cancelBtn="null"
     >
-      <div class="dialog-body-form" style="padding: 12px 0; display: flex; flex-direction: column; gap: 14px;">
+      <div class="dialog-two-col-grid">
         <div class="form-group">
           <label class="form-label">Banner 标题</label>
           <input type="text" class="form-control" v-model="formData.title" placeholder="例如：世界睡眠日特惠活动">
@@ -446,7 +446,7 @@ watch(operationColumnWidth, () => {
           <label class="form-label">预览文字</label>
           <input type="text" class="form-control" v-model="formData.previewText" placeholder="例如：睡眠日特惠">
         </div>
-        <div class="form-group">
+        <div class="form-group dialog-col-full">
           <label class="form-label">背景颜色 (CSS Linear-gradient 或 Hex)</label>
           <input type="text" class="form-control" v-model="formData.previewColor" placeholder="例如：linear-gradient(135deg, #1A3580, #3B6BF5)">
         </div>

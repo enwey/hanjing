@@ -438,7 +438,7 @@ function openStoreAccounts(store: Store) {
       width="520px"
       @confirm="saveEdit"
     >
-      <t-form v-if="editStore" label-width="80px">
+      <t-form v-if="editStore" label-width="80px" class="store-edit-form">
         <t-form-item label="门店名称">
           <t-input v-model="editStore.name" />
         </t-form-item>
@@ -451,20 +451,23 @@ function openStoreAccounts(store: Store) {
         <t-form-item label="区域">
           <t-input v-model="editStore.district" placeholder="请输入区域" />
         </t-form-item>
-        <t-form-item label="详细地址">
+        <t-form-item label="详细地址" class="store-form-full">
           <t-textarea v-model="editStore.address" :autosize="{ minRows: 2 }" />
         </t-form-item>
-        <t-form-item label="经纬度">
+        <t-form-item label="经纬度" class="store-form-full">
           <div style="display:flex; align-items:center; gap:8px; width:100%;">
             <t-input v-model="editStore.latitude" placeholder="纬度" style="flex:1; min-width:0;" />
             <t-input v-model="editStore.longitude" placeholder="经度" style="flex:1; min-width:0;" />
-            <t-button variant="outline" style="flex-shrink:0;" @click="openMapPicker">地图选址</t-button>
+            <t-button variant="outline" class="store-map-btn" style="flex-shrink:0;" @click="openMapPicker">地图选址</t-button>
           </div>
         </t-form-item>
         <t-form-item label="联系电话">
           <t-input v-model="editStore.phone" />
         </t-form-item>
-        <t-form-item label="门店封面">
+        <t-form-item label="负责人">
+          <t-input v-model="editStore.manager" disabled placeholder="请在账号管理中设置" />
+        </t-form-item>
+        <t-form-item label="门店封面" class="store-form-full">
           <ImageUploadField
             v-model="editStore.coverUrl"
             label="门店封面"
@@ -477,7 +480,7 @@ function openStoreAccounts(store: Store) {
             :validate-specs="false"
           />
         </t-form-item>
-        <t-form-item label="环境图片">
+        <t-form-item label="环境图片" class="store-form-full">
           <div style="display:flex; flex-direction:column; gap:12px; width:100%;">
             <ImageUploadField
               v-for="(_, idx) in editStore.imageUrls"
@@ -496,13 +499,13 @@ function openStoreAccounts(store: Store) {
             </t-button>
           </div>
         </t-form-item>
-        <t-form-item label="营业时间">
+        <t-form-item label="营业时间" class="store-form-full">
           <div style="width: 100%;">
             <div v-for="(h, idx) in editStore.hours" :key="idx" style="display:flex; align-items:center; gap:8px; margin-bottom:8px; width: 100%;">
-              <t-time-picker v-model="h.openTime" format="HH:mm" style="flex: 1;" />
-              <span style="color: #9CA3AF;">至</span>
-              <t-time-picker v-model="h.closeTime" format="HH:mm" style="flex: 1;" />
-              <t-button v-if="editStore.hours.length > 1" theme="danger" variant="text" style="padding: 0 4px;" @click="editStore.hours.splice(idx, 1)">
+              <t-time-picker v-model="h.openTime" format="HH:mm" style="flex: 1; min-width: 0; width: 0;" />
+              <span style="color: #9CA3AF; flex-shrink: 0;">至</span>
+              <t-time-picker v-model="h.closeTime" format="HH:mm" style="flex: 1; min-width: 0; width: 0;" />
+              <t-button v-if="editStore.hours.length > 1" theme="danger" variant="text" style="padding: 0 4px; flex-shrink: 0;" @click="editStore.hours.splice(idx, 1)">
                 删除
               </t-button>
             </div>
@@ -511,13 +514,10 @@ function openStoreAccounts(store: Store) {
             </t-button>
           </div>
         </t-form-item>
-        <t-form-item label="负责人">
-          <t-input v-model="editStore.manager" disabled placeholder="请在账号管理中设置门店管理员" />
-        </t-form-item>
-        <t-form-item label="特色标签">
+        <t-form-item label="特色标签" class="store-form-full">
           <t-input v-model="editStore.featuresStr" placeholder="请输入特色标签，用中/英文逗号隔开" />
         </t-form-item>
-        <t-form-item label="状态">
+        <t-form-item label="状态" class="store-form-full">
 	          <t-radio-group v-model="editStore.status">
 	            <t-radio value="open">运营中</t-radio>
 	            <t-radio value="prepare">筹备中</t-radio>
@@ -796,6 +796,31 @@ function openStoreAccounts(store: Store) {
 }
 
 @media (max-width: 768px) {
+  .store-edit-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+  .store-edit-form :deep(.t-form__item) {
+    margin-bottom: 0;
+    min-width: 0;
+  }
+  .store-edit-form :deep(.store-form-full) {
+    grid-column: 1 / -1;
+  }
+  .store-map-btn {
+    height: 40px !important;
+    border-radius: 10px !important;
+    padding: 0 12px !important;
+  }
+  .map-picker-search .t-button {
+    height: 40px !important;
+    border-radius: 10px !important;
+  }
+  .map-picker-results {
+    max-height: none;
+    overflow: visible;
+  }
   .store-card-grid .panel-body {
     padding: 14px !important;
   }

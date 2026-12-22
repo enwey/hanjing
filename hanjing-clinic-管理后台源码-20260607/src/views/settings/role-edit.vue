@@ -174,7 +174,7 @@ onMounted(() => {
         <div class="page-title">{{ isEdit ? '编辑角色' : '新建角色' }}{{ roleName ? ` — ${roleName}` : '' }}</div>
         <div class="page-title-sub">{{ members.length }}位成员 · 自定义权限</div>
       </div>
-      <div class="action-buttons">
+      <div class="action-buttons mobile-detail-actions">
         <button class="btn btn-outline" @click="handleCancel">取消</button>
         <button v-if="isEdit ? ['role:edit','role:assign','role:scope','role:members'].some(hasPermission) : hasPermission('role:add')" class="btn btn-primary" @click="handleSave">保存权限</button>
       </div>

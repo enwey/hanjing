@@ -176,7 +176,7 @@ onMounted(load)
       </div>
     </div>
   </div>
-  <t-dialog v-model:visible="visible" header="新建售后工单" :on-confirm="create"><div class="form"><div class="full"><label>搜索履约单<input v-model="caseSearch" placeholder="患者、档案号、订单号" @keyup.enter="searchCases"></label><button class="btn btn-outline" @click="searchCases">搜索</button><t-pagination :current="casePage" :page-size="20" :total="caseTotal" :show-page-size="false" @change="changeCasePage" /></div><label>履约单<select v-model="form.fulfillment_case_id"><option value="">请选择</option><option v-for="item in cases" :key="item.id" :value="String(item.id)">{{caseLabel(item)}}</option></select></label><label>处理技师<select v-model="form.assigned_technician_id"><option value="">暂不分配</option><option v-for="item in admins" :key="item.id" :value="String(item.id)">{{staffName(item)}}</option></select></label><label>问题类型<input v-model="form.issue_type" placeholder="如：设备异常、佩戴不适"></label><label class="full">问题说明<textarea v-model="form.description" rows="4"/></label></div></t-dialog>
+  <t-dialog v-model:visible="visible" header="新建售后工单" :on-confirm="create"><div class="form form-grid"><div class="full"><label>搜索履约单<input v-model="caseSearch" placeholder="患者、档案号、订单号" @keyup.enter="searchCases"></label><button class="btn btn-outline" @click="searchCases">搜索</button><t-pagination :current="casePage" :page-size="20" :total="caseTotal" :show-page-size="false" @change="changeCasePage" /></div><label>履约单<select v-model="form.fulfillment_case_id"><option value="">请选择</option><option v-for="item in cases" :key="item.id" :value="String(item.id)">{{caseLabel(item)}}</option></select></label><label>处理技师<select v-model="form.assigned_technician_id"><option value="">暂不分配</option><option v-for="item in admins" :key="item.id" :value="String(item.id)">{{staffName(item)}}</option></select></label><label>问题类型<input v-model="form.issue_type" placeholder="如：设备异常、佩戴不适"></label><label class="full">问题说明<textarea v-model="form.description" rows="4"/></label></div></t-dialog>
   <t-dialog :visible="!!activeTicket" :header="actionTitle" top="8vh" width="min(560px, calc(100vw - 32px))" :close-on-overlay-click="false" @close="() => { if (!actionSaving) activeTicket = null }">
     <form v-if="activeTicket" id="after-sales-action" @submit.prevent="submitAction">
       <div class="ticket-summary">工单 #{{ activeTicket.id }} · {{ activeTicket.patient_name }} · {{ labels[activeTicket.status] }}</div>
@@ -250,5 +250,7 @@ onMounted(load)
   .list-toolbar { min-height: auto; flex-direction: row !important; justify-content: space-between !important; align-items: center !important; padding: 4px 2px 8px !important; }
   .panel-body { padding: 0 !important; overflow-x: hidden; }
   .mobile-card-list { padding: 0; }
+  .form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #after-sales-action { max-height: none; overflow: visible; padding: 0; }
 }
 </style>

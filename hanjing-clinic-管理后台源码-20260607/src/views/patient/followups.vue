@@ -612,18 +612,18 @@ onMounted(() => {
       :confirm-btn="{ content: '保存记录', loading: crmSubmitting }"
       @confirm="confirmCrm"
     >
-      <div v-if="crmTarget" style="display: flex; flex-direction: column; gap: 14px; padding: 6px 0;">
-        <div style="font-size: 13px; color: #4B5563;">
+      <div v-if="crmTarget" class="dialog-two-col-grid">
+        <div class="dialog-col-full" style="font-size: 13px; color: #4B5563;">
           患者：<strong>{{ crmTarget.name }}</strong>（{{ crmTarget.phone || '无手机号' }}）
         </div>
-        <div>
-          <div style="font-size: 13px; color: #374151; margin-bottom: 6px;">跟进人</div>
+        <div class="form-group">
+          <div style="font-size: 13px; color: #374151; font-weight: 600;">跟进人</div>
           <t-select v-model="crmFollowerId" placeholder="请选择跟进人">
             <t-option v-for="f in followers" :key="f.id" :label="f.name" :value="String(f.id)" />
           </t-select>
         </div>
-        <div>
-          <div style="font-size: 13px; color: #374151; margin-bottom: 6px;">跟进阶段</div>
+        <div class="form-group">
+          <div style="font-size: 13px; color: #374151; font-weight: 600;">跟进阶段</div>
           <t-select v-model="crmStage">
             <t-option label="初诊沟通" value="初诊沟通" />
             <t-option label="方案跟进" value="方案跟进" />
@@ -632,8 +632,8 @@ onMounted(() => {
             <t-option label="复查提醒" value="复查提醒" />
           </t-select>
         </div>
-        <div>
-          <div style="font-size: 13px; color: #374151; margin-bottom: 6px;">跟进内容</div>
+        <div class="form-group dialog-col-full">
+          <div style="font-size: 13px; color: #374151; font-weight: 600;">跟进内容</div>
           <t-textarea
             v-model="crmContent"
             placeholder="请输入本次联系沟通情况..."

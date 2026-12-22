@@ -1103,7 +1103,7 @@ async function handleSaveMedicalHistory() {
               <div class="info-item"><div class="info-label">姓名</div><div class="info-value">{{ patient.name }}</div></div>
               <div class="info-item"><div class="info-label">性别</div><div class="info-value">{{ patient.gender }}</div></div>
               <div class="info-item"><div class="info-label">年龄</div><div class="info-value">{{ patient.age === null ? '未记录' : `${patient.age}岁` }}</div></div>
-              <div class="info-item">
+              <div class="info-item info-item-full">
                 <div class="info-label">手机号</div>
                 <div class="info-value" style="display: flex; align-items: center; gap: 8px;">
                   <span>{{ patient.phone }}</span>
@@ -1112,13 +1112,13 @@ async function handleSaveMedicalHistory() {
               </div>
               <div class="info-item"><div class="info-label">来源</div><div class="info-value"><span v-if="patient.source" class="tag tag-green">{{ patient.source }}</span><span v-else>未记录</span></div></div>
               <div class="info-item"><div class="info-label">会员等级</div><div class="info-value"><span v-if="patient.level" class="tag tag-gold">{{ patient.level }}</span><span v-else>未记录</span></div></div>
-              <div class="info-item">
+              <div class="info-item info-item-full">
                 <div class="info-label">推广医生</div>
                 <div class="info-value">
                   <div style="margin-bottom: 8px;">{{ patient.referralDoctor || '无推广医生' }}</div>
-                  <div style="display: flex; gap: 8px;">
-                    <t-select :disabled="!hasPermission('promoter:view')" v-model="selectedPromoterId" :options="promoters" filterable placeholder="搜索姓名或手机号选择推广医生" clearable size="small" style="min-width: 240px;" />
-                    <button v-permission="'patient:bind_promoter'" class="btn btn-xs btn-outline" :disabled="bindingPromoter" @click="handleBindPromoter">保存</button>
+                  <div style="display: flex; gap: 8px; align-items: center;">
+                    <t-select :disabled="!hasPermission('promoter:view')" v-model="selectedPromoterId" :options="promoters" filterable placeholder="搜索姓名或手机号选择推广医生" clearable size="small" style="flex: 1; min-width: 0;" />
+                    <button v-permission="'patient:bind_promoter'" class="btn btn-xs btn-outline" style="flex-shrink: 0;" :disabled="bindingPromoter" @click="handleBindPromoter">保存</button>
                   </div>
                 </div>
               </div>
@@ -1706,7 +1706,7 @@ async function handleSaveMedicalHistory() {
             {{ selectedRecord.note }}
           </div>
         </div>
-        <div style="display: flex; justify-content: flex-end; margin-top: 24px;">
+        <div class="mobile-dialog-actions" style="display: flex; justify-content: flex-end; margin-top: 24px;">
           <t-button theme="default" @click="recordDialogVisible = false">关闭</t-button>
         </div>
       </div>
@@ -2273,10 +2273,19 @@ async function handleSaveMedicalHistory() {
 
 @media (max-width: 768px) {
   .card-grid-2,
-  .info-grid,
-  .edit-form,
   .file-grid {
     grid-template-columns: 1fr !important;
+  }
+  .info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .info-item-full {
+    grid-column: 1 / -1;
+  }
+  .edit-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
   }
   .card-grid-4 {
     grid-template-columns: repeat(2, 1fr) !important;

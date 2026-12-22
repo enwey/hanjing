@@ -874,8 +874,5 @@ select.form-control {
   .filter-input {
     width: 100% !important;
   }
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

@@ -47,8 +47,8 @@ async function toggle(){if(busy.value)return;if(props.status==='active'&&!status
   <button v-else v-permission="'promoter:add'" type="button" class="mobile-fab" aria-label="添加推广员" @click="visible=true"><AppIcon name="plus" /></button>
   <t-dialog v-model:visible="statusVisible" :header="status==='active'?'停用推广资格':'启用推广资格'" width="480px" :confirm-btn="{content:'确认',loading:busy}" @confirm="toggle"><t-form label-align="top"><t-form-item :label="status==='active'?'停用原因':'说明（选填）'"><t-textarea v-model="statusReason" :maxlength="500" placeholder="此说明将通知关联的小程序账号" /></t-form-item></t-form></t-dialog>
   <t-dialog v-model:visible="visible" header="添加推广员" width="640px" :confirm-btn="{content:'创建',loading:busy}" @confirm="create">
-    <t-form :data="form" label-width="100px">
-      <t-form-item label="头像（选填）">
+    <t-form :data="form" label-width="100px" class="promoter-create-form">
+      <t-form-item label="头像（选填）" class="promoter-form-full">
         <ImageUploadField
           v-model="form.avatar_url"
           label="头像"
@@ -157,5 +157,22 @@ async function toggle(){if(busy.value)return;if(props.status==='active'&&!status
 
 .qr-download-button:hover {
   background: #2f5bd8;
+}
+
+@media (max-width: 768px) {
+  .promoter-create-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+
+  .promoter-create-form :deep(.t-form__item) {
+    margin-bottom: 0;
+    min-width: 0;
+  }
+
+  .promoter-create-form :deep(.promoter-form-full) {
+    grid-column: 1 / -1;
+  }
 }
 </style>

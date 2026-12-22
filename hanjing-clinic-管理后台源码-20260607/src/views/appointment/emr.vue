@@ -986,7 +986,7 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
         <div class="page-title">门诊诊疗与病历建档</div>
         <div class="page-title-sub">录入患者电子病历、处方方案与医嘱</div>
       </div>
-      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+      <div class="mobile-detail-actions" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
         <button class="btn btn-outline" @click="navigateToParent(router, route, '/appointment')">取消</button>
         <button
           v-if="hasPermission('order:add') && hasPermission('order:view') && hasPermission('medical_record:complete')"
@@ -1049,7 +1049,7 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
             <!-- Vitals Grid inside info card -->
             <div v-if="appt.pre_exam" style="border-top: 1px solid #E5E7EB; padding-top: 12px; margin-top: 12px;">
               <div class="symptom-title" style="margin-bottom: 8px;"><AppIcon name="stethoscope" />  预检体征数据：</div>
-              <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
+              <div class="emr-vitals-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
                 <div style="background: #FFF; padding: 6px 10px; border-radius: 6px; border: 1px solid #E5E7EB; text-align: center;">
                   <div style="font-size: 11px; color: #9CA3AF;">身高/体重</div>
                   <div style="font-size: 13px; font-weight: 700; color: #374151;">{{ appt.pre_exam.height }}cm / {{ appt.pre_exam.weight }}kg</div>
@@ -1434,7 +1434,7 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
             {{ selectedHistoryRecord.note }}
           </div>
         </div>
-        <div style="display: flex; justify-content: flex-end; margin-top: 24px;">
+        <div class="mobile-dialog-actions" style="display: flex; justify-content: flex-end; margin-top: 24px;">
           <t-button theme="default" @click="historyDialogVisible = false">关闭</t-button>
         </div>
       </div>
@@ -1509,7 +1509,7 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
             <AppIcon name="plus" /> 添加诊疗费/项目/药品
           </button>
 
-          <div style="display: flex; gap: 16px; margin-bottom: 16px;">
+          <div class="checkout-discount-delivery" style="display: flex; gap: 16px; margin-bottom: 16px;">
             <div class="form-group" style="flex: 1;">
               <label class="form-label">卡券折扣金额 (元)</label>
               <t-input-number v-model="discountAmount" :min="0" :step="1000" :format="(val: string | number) => `¥${(Number(val) / 100).toFixed(2)}`" style="width: 100%;" />
@@ -1598,7 +1598,7 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
             <div v-if="payWaiting" style="margin-top: 10px; color: #2563EB; font-size: 12px;">正在等待微信支付结果...</div>
           </div>
 
-          <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <div class="mobile-dialog-actions" style="display: flex; justify-content: flex-end; gap: 10px;">
             <t-button theme="default" @click="closeCheckoutDialog">取消</t-button>
             <t-button v-permission="'order:add'" theme="primary" :loading="checkoutLoading" :disabled="payWaiting" @click="submitCheckout">{{ payMethod === 'wechat' ? '生成待支付订单' : '确认支付收款' }} · ¥{{ (payableChargeAmount / 100).toFixed(2) }}</t-button>
           </div>
@@ -1658,7 +1658,7 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
         <p style="font-size: 13px; color: #6B7280; margin-bottom: 22px;">
           患者 {{ appt?.patient_name || '' }} 的本次电子病历与医嘱已归档，可直接打印本次病历。
         </p>
-        <div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+        <div class="mobile-dialog-actions" style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
           <t-button v-permission="'medical_record:view'" theme="primary" @click="handlePrintMedicalRecord()">
             <template #icon><AppIcon name="print" /></template>
             打印本次病历
@@ -2129,8 +2129,12 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
     min-width: 0;
   }
 
+  .panel-header {
+    padding: 12px 14px;
+  }
+
   .panel-body {
-    padding: 12px 0 0 !important;
+    padding: 14px !important;
   }
 
   .emr-layout,
@@ -2140,6 +2144,14 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
   .vitals-grid {
     grid-template-columns: 1fr !important;
     gap: 12px !important;
+  }
+
+  .emr-vitals-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .emr-vitals-grid > div:last-child {
+    grid-column: 1 / -1;
   }
 }
 </style>

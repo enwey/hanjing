@@ -854,9 +854,9 @@ function handleViewProfile() {
 
           <!-- Vitals Section -->
           <div class="vitals-section" style="margin-bottom: 0;">
-            <div class="section-sub-title" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;">
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <div class="section-sub-title vitals-header-row" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;">
+              <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;">
                   <path d="M4.8 3h14.4"></path>
                   <path d="M4.8 3v4.8c0 4.8 7.2 4.8 7.2 9.6v1.8"></path>
                   <path d="M19.2 3v4.8c0 3.6-3.6 4.8-4.8 6.4"></path>
@@ -1120,7 +1120,7 @@ function handleViewProfile() {
               谢谢惠顾，请妥善保管收款凭证。
             </div>
           </div>
-          <div style="margin-top: 20px; display: flex; gap: 12px;">
+          <div class="mobile-dialog-actions" style="margin-top: 20px; display: flex; gap: 12px;">
             <t-button v-permission="'order:print'" variant="outline" @click="handlePrintInvoice" style="display: inline-flex; align-items: center; gap: 4px;"><AppIcon name="print" /> 打印小票</t-button>
             <t-button theme="primary" @click="closePaidCheckout">完成</t-button>
           </div>
@@ -1216,7 +1216,7 @@ function handleViewProfile() {
           <button v-if="!isRegistrationCheckout" class="btn-add-item" style="margin-bottom: 16px;" @click="addBillingItem"><AppIcon name="plus" />  添加诊疗费/项目/药品</button>
 
           <!-- Discount & Delivery selector -->
-          <div style="display: flex; gap: 16px; margin-bottom: 16px;">
+          <div class="checkout-discount-delivery" style="display: flex; gap: 16px; margin-bottom: 16px;">
             <div v-if="!isRegistrationCheckout" class="form-group" style="flex: 1;">
               <label class="form-label">卡券折扣金额 (元)</label>
               <t-input-number v-model="discountAmount" :min="0" :step="1000" :format="(val: string | number) => `¥${(Number(val) / 100).toFixed(2)}`" style="width: 100%;" />
@@ -1305,7 +1305,7 @@ function handleViewProfile() {
             <TechnicianSelect v-if="checkoutVisible && hasDeviceBillingItem && hasPermission('order:view')" v-model="fulfillmentTechnicianId" />
           </div>
 
-          <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <div class="mobile-dialog-actions" style="display: flex; justify-content: flex-end; gap: 10px;">
             <t-button theme="default" @click="closeCheckoutDialog">取消</t-button>
             <t-button v-permission="'order:add'" theme="primary" :loading="checkoutLoading" @click="submitCheckout">{{ payMethod === 'wechat' ? '生成待支付订单并通知' : payMethod === 'wechat_native' ? '生成支付二维码' : '确认现金收款' }} · ¥{{ (payableAmount / 100).toFixed(2) }}</t-button>
           </div>
@@ -1326,6 +1326,7 @@ function handleViewProfile() {
           <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">患者姓名</label>
           <input type="text" class="form-control" :value="appointment?.patient" disabled style="background-color: #F3F4F6; width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
         </div>
+        <div class="checkin-vitals-grid">
         <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
           <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">身高 (cm) <span class="required" style="color: #EF4444;">*</span></label>
           <input type="number" class="form-control" v-model="checkInForm.height" placeholder="请输入身高，如 175" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
@@ -1350,8 +1351,9 @@ function handleViewProfile() {
           <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">BMI</label>
           <input type="text" class="form-control" :value="checkInBmi" disabled placeholder="输入身高体重后自动计算" style="background-color: #F3F4F6; width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none; margin-bottom: 16px;">
         </div>
+        </div>
         <!-- Custom Footer -->
-        <div style="margin-top: 20px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid #E5E7EB; padding-top: 16px;">
+        <div class="checkin-dialog-footer" style="margin-top: 20px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid #E5E7EB; padding-top: 16px;">
           <t-button variant="outline" theme="default" @click="closeCheckInDialog">取消</t-button>
           <t-button
  v-permission="{ any: ['appointment:checkin','queue:checkin'] }"            v-if="['pending', 'pending_payment'].includes(appointment.status)"
@@ -1419,7 +1421,7 @@ function handleViewProfile() {
         </table>
         
         <!-- 分页 -->
-        <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
+        <div style="display: flex; justify-content: flex-end; margin-top: 10px; flex-wrap: wrap; max-width: 100%; overflow-x: auto;">
           <t-pagination
             v-model:current="historyPage"
             v-model:pageSize="historyPageSize"
@@ -2090,5 +2092,15 @@ function handleViewProfile() {
   }
   .info-item:nth-child(even) {
     border-left: none;
+  }
+  .vitals-header-row {
+    font-size: 12px;
+  }
+  .vitals-header-row .btn {
+    border-radius: 8px !important;
+    padding: 5px 10px !important;
+    font-size: 12px !important;
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 }</style>

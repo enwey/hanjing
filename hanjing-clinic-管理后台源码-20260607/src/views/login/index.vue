@@ -141,22 +141,9 @@ async function handleLogin({ validateResult }: any) {
   padding: 40px;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
 }
-@media (max-width: 768px) {
-  .login-wrapper {
-    flex-direction: column;
-    justify-content: flex-end;
-    background: linear-gradient(160deg, #1a3580 0%, #3b6bf5 52%, #8eafff 100%);
-  }
-  .login-background {
-    display: none;
-  }
+@media (max-width: 480px) {
   .login-card {
-    width: 100vw;
-    max-width: 100vw;
-    border-radius: 24px 24px 0 0;
-    padding: 32px 24px calc(28px + env(safe-area-inset-bottom, 0px));
-    background: #FFFFFF;
-    box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.16);
+    padding: 28px 24px;
   }
 }
 .login-brand {

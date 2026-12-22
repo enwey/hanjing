@@ -214,7 +214,7 @@ watch(operationColumnWidth, () => {
               <span class="status-tag gold" v-if="task.status === 'gold'">待执行</span>
               <span class="status-tag green" v-else-if="task.status === 'green'">已完成</span>
             </td>
-            <td data-label="操作" :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">
+            <td data-label="操作" class="followup-op-cell" :style="{ width: operationColumnWidth, minWidth: operationColumnWidth, maxWidth: operationColumnWidth, textAlign: 'right' }">
               <template v-if="task.status === 'gold'">
                 <div style="display: flex; gap: 4px; justify-content: flex-end;">
                   <button v-permission="'medical_record:followup'" class="btn btn-xs btn-primary" @click="handleExecute(task)">执行</button>
@@ -240,7 +240,7 @@ watch(operationColumnWidth, () => {
       @confirm="handleCreate"
       :cancelBtn="null"
     >
-      <div class="dialog-body-form" style="padding: 12px 0; display: flex; flex-direction: column; gap: 14px;">
+      <div class="dialog-two-col-grid">
         <div class="form-group">
           <label class="form-label">随访类型</label>
           <select class="form-control" v-model="newTask.type">
@@ -253,13 +253,13 @@ watch(operationColumnWidth, () => {
           <label class="form-label">计划执行日期</label>
           <input type="text" class="form-control" placeholder="如: 6/15" v-model="newTask.dueDate">
         </div>
-        <div class="form-group">
+        <div class="form-group dialog-col-full">
           <label class="form-label">跟进人</label>
           <select class="form-control" v-model="newTask.followerId">
             <option v-for="follower in followers" :key="follower.id" :value="String(follower.id)">{{ follower.name }}</option>
           </select>
         </div>
-        <div class="form-group">
+        <div class="form-group dialog-col-full">
           <label class="form-label">随访内容要点</label>
           <textarea class="form-control" placeholder="输入随访要点描述" v-model="newTask.content"></textarea>
         </div>
@@ -484,5 +484,12 @@ select.form-control {
 }
 .status-tag.gold::before {
   background: #F59E0B;
+}
+@media (max-width: 768px) {
+  .followup-op-cell {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
 }
 </style>

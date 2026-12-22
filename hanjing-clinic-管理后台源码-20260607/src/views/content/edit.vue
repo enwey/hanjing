@@ -250,7 +250,7 @@ async function handleDescImageUpload(files: File[], callback: (urls: string[]) =
         <div class="page-title">{{ isEdit ? '编辑科普文章' : '撰写科普文章' }}</div>
         <div class="page-title-sub">{{ isEdit ? '更新文章内容及分流状态' : '新建健康科普文章或草稿' }}</div>
       </div>
-      <div class="action-buttons">
+      <div class="action-buttons mobile-detail-actions">
         <button class="btn btn-outline" @click="handlePreview">预览</button>
         <button class="btn btn-outline" v-permission="isEdit ? 'content:edit' : 'content:add'" @click="handleSaveDraft">保存草稿</button>
         <button class="btn btn-primary" v-permission="isEdit ? 'content:edit' : 'content:add'" @click="handlePublish">{{ hasPermission('content:audit') ? '发布' : '提交审核' }}</button>
@@ -578,17 +578,21 @@ select.form-control {
     min-width: 0;
   }
 
+  .panel-header {
+    padding: 12px 14px;
+  }
+
   .panel-body {
-    padding: 12px 0 0 !important;
+    padding: 14px !important;
   }
 
   .form-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
   }
 
   .form-group.full {
-    grid-column: span 1;
+    grid-column: 1 / -1;
   }
 }
 </style>

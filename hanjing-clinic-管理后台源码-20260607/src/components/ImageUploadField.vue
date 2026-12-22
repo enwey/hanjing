@@ -418,11 +418,49 @@ async function handleFileChangeWithSpecToggle(event: Event) {
 
 @media (max-width: 640px) {
   .image-upload-field {
-    flex-direction: column;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
   }
 
   .image-preview {
-    width: 100%;
+    width: 92px;
+    max-width: 92px;
+    min-height: 72px;
+  }
+
+  .image-empty {
+    padding: 6px;
+    gap: 0;
+  }
+
+  .empty-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .empty-title,
+  .empty-sub {
+    display: none;
+  }
+
+  .image-upload-main {
+    gap: 6px;
+  }
+
+  .upload-button {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+
+  .upload-title {
+    display: none;
+  }
+
+  .rule-chip {
+    padding: 3px 7px;
+    font-size: 11px;
   }
 }
 

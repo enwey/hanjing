@@ -10,9 +10,13 @@ import request from '@/utils/request'
 import { createCheckoutLifecycle, type CheckoutAttempt } from '@/utils/checkoutLifecycle'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import PatientCreateDialog from '@/components/PatientCreateDialog.vue'
+import MobilePullList from '@/components/MobilePullList.vue'
 import { useIsMobile } from '@/composables/useIsMobile'
 
 const { isMobile } = useIsMobile()
+async function handleMobileRefresh() {
+  await fetchAppointments()
+}
 const mobileSelectorSheetOpen = ref(false)
 const mobileCurrentSelectorLabel = computed(() => {
   const storeName = selectedStoreId.value === 'all'
@@ -1051,23 +1055,14 @@ async function submitCreateAppt() {
         <button
           type="button"
           class="mobile-filter-toggle-btn"
-          style="flex: 1; justify-content: space-between; padding: 0 14px;"
+          style="flex: 1; min-width: 0; width: 100%; height: 36px; justify-content: space-between; padding: 0 14px; overflow: hidden;"
           :class="{ active: selectedStoreId !== 'all' }"
           @click="mobileSelectorSheetOpen = true"
         >
           <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ mobileCurrentSelectorLabel }}</span>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;">
             <polyline points="6 9 12 15 18 9" />
           </svg>
-        </button>
-        <button
-          type="button"
-          class="mobile-filter-toggle-btn icon-only"
-          aria-label="刷新队列"
-          :disabled="loading"
-          @click="fetchAppointments()"
-        >
-          <AppIcon name="refresh" />
         </button>
       </div>
     </div>
@@ -1251,7 +1246,7 @@ async function submitCreateAppt() {
             </div>
 
             <!-- Health History Grid (Allergies & Medical History) -->
-            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 12px;">
+            <div class="workbench-history-grid" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 12px;">
               <div style="background: #FFFBEB; padding: 10px; border-radius: 6px; border-left: 3px solid #F59E0B; text-align: left;">
                 <div style="font-size: 11px; color: #B45309; font-weight: 600; margin-bottom: 2px;"><AppIcon name="clipboard" />  既往病史</div>
                 <div style="font-size: 12px; color: #D97706; white-space: pre-wrap;">{{ currentPatient.medicalHistory || '暂无既往病史记录' }}</div>
@@ -1264,7 +1259,7 @@ async function submitCreateAppt() {
 
             <!-- Sleep & Snore Diagnostics -->
             <div style="background: #F9FAFB; padding: 12px; border-radius: 6px; border: 1px solid #F3F4F6;">
-              <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: left;">
+              <div class="workbench-diag-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: left;">
 
                 <!-- ESS sleepiness -->
                 <div style="border-right: 1px solid #E5E7EB; padding-right: 8px;">
@@ -1386,7 +1381,7 @@ async function submitCreateAppt() {
             </div>
           </div>
 
-          <div class="queue-list">
+          <div v-if="!isMobile" class="queue-list">
             <div v-for="(item, idx) in waitingQueue" :key="item.id" class="queue-item-row">
               <div class="queue-item-left" style="display: flex; align-items: center; gap: 8px;">
                 <span class="queue-idx" style="width: 20px; text-align: center; font-size: 13px; color: #9CA3AF; font-weight: 500;">{{ idx + 1 }}</span>
@@ -1408,14 +1403,14 @@ async function submitCreateAppt() {
                   签到
                 </t-button>
                 <template v-else>
-                  <t-button v-permission="'queue:call'" size="extra-small" theme="primary" variant="outline" :disabled="!!consultingId" @click="triggerCallOnly(item)" style="margin-right: 4px;">
+                  <t-button v-permission="'queue:call'" size="extra-small" theme="primary" variant="outline" :disabled="!!consultingId" @click="triggerCallOnly(item)">
                     叫号
                   </t-button>
                 </template>
                 <t-button v-permission="{ any: ['appointment:receive','workbench:receive'] }" size="extra-small" theme="success" variant="outline" :loading="consultingId === item.id" :disabled="!!consultingId && consultingId !== item.id" @click="triggerConsultOnly(item)">
                   接诊
                 </t-button>
-                <t-button v-permission="'appointment:postpone'" size="extra-small" theme="default" variant="text" @click="delayPatient(item)" style="margin-left: 4px;">
+                <t-button v-permission="'appointment:postpone'" size="extra-small" theme="default" variant="text" @click="delayPatient(item)">
                   顺延
                 </t-button>
               </div>
@@ -1429,11 +1424,67 @@ async function submitCreateAppt() {
               <span>候诊队列为空，今日接诊任务完成！</span>
             </div>
           </div>
+          <MobilePullList
+            v-else
+            :has-more="false"
+            :item-count="waitingQueue.length"
+            :on-refresh="handleMobileRefresh"
+            :on-load-more="async () => {}"
+          >
+            <div class="mobile-card-list">
+              <div v-for="(item, idx) in waitingQueue" :key="item.id" class="mobile-card">
+                <div class="mobile-card-head">
+                  <div style="min-width: 0; flex: 1;">
+                    <div class="mobile-card-title">{{ idx + 1 }}. {{ item.patientName }}</div>
+                    <div class="mobile-card-sub">{{ item.timeSlot }} · {{ item.type || '普通门诊' }}</div>
+                  </div>
+                  <span v-if="item.status === 'pending'" class="status-tag gold">待报到签到</span>
+                  <span v-else-if="item.status === 'called'" class="status-tag blue">已叫号</span>
+                  <span v-else class="status-tag green">候诊中</span>
+                </div>
+                <div v-if="item.phone" class="mobile-card-body">
+                  <div class="mobile-card-row"><span>联系电话</span><span>{{ item.phone }}</span></div>
+                </div>
+                <div class="mobile-card-actions" @click.stop>
+                  <button
+                    v-if="item.status === 'pending'"
+                    v-permission="{ any: ['appointment:checkin','queue:checkin'] }"
+                    type="button"
+                    class="btn btn-xs btn-warning"
+                    :disabled="!!consultingId"
+                    @click="openCheckInDialog(item)"
+                  >签到</button>
+                  <button
+                    v-else
+                    v-permission="'queue:call'"
+                    type="button"
+                    class="btn btn-xs btn-outline"
+                    :disabled="!!consultingId"
+                    @click="triggerCallOnly(item)"
+                  >叫号</button>
+                  <button
+                    v-permission="{ any: ['appointment:receive','workbench:receive'] }"
+                    type="button"
+                    class="btn btn-xs btn-primary"
+                    :disabled="!!consultingId"
+                    @click="triggerConsultOnly(item)"
+                  >{{ consultingId === item.id ? '接诊中...' : '接诊' }}</button>
+                  <button
+                    v-permission="'appointment:postpone'"
+                    type="button"
+                    class="btn btn-xs btn-outline"
+                    @click="delayPatient(item)"
+                  >顺延</button>
+                </div>
+              </div>
+              <div v-if="waitingQueue.length === 0" class="mobile-card-empty">候诊队列为空，今日接诊任务完成！</div>
+            </div>
+          </MobilePullList>
         </div>
 
         <!-- Tab Content 2: Completed List -->
         <div v-else class="queue-tab-content">
-          <div class="queue-list">
+          <div v-if="!isMobile" class="queue-list">
             <div v-for="item in completedQueue" :key="item.id" class="queue-item-row completed">
               <div class="queue-item-left" style="display: flex; align-items: center; gap: 8px;">
                 <span class="queue-idx checked" style="width: 20px; text-align: center;"><AppIcon name="check-circle" :size="14" /></span>
@@ -1457,6 +1508,31 @@ async function submitCreateAppt() {
               今日尚未有完成就诊的患者。
             </div>
           </div>
+          <MobilePullList
+            v-else
+            :has-more="false"
+            :item-count="completedQueue.length"
+            :on-refresh="handleMobileRefresh"
+            :on-load-more="async () => {}"
+          >
+            <div class="mobile-card-list">
+              <div
+                v-for="item in completedQueue"
+                :key="item.id"
+                class="mobile-card is-clickable"
+                @click="router.push({ path: `/patient/detail/${item.patientId}`, query: buildRouteNavigationQuery(route) })"
+              >
+                <div class="mobile-card-head">
+                  <div style="min-width: 0; flex: 1;">
+                    <div class="mobile-card-title">{{ item.patientName }}</div>
+                    <div class="mobile-card-sub">{{ item.timeSlot }} · 已完成就诊</div>
+                  </div>
+                  <span class="status-tag green">已完成</span>
+                </div>
+              </div>
+              <div v-if="completedQueue.length === 0" class="mobile-card-empty">今日尚未有完成就诊的患者</div>
+            </div>
+          </MobilePullList>
         </div>
       </div>
     </div>
@@ -1471,13 +1547,13 @@ async function submitCreateAppt() {
       @confirm="submitCreateAppt"
     >
       <div class="dialog-body-form" style="padding: 10px 0;">
-        <div class="form-group" style="margin-bottom: 12px; display: flex; gap: 8px; align-items: flex-end;">
-          <div style="flex: 1; display: flex; flex-direction: column; gap: 6px;">
+        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end;">
+          <div style="flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 6px;">
             <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">检索就诊患者 <span class="required" style="color: #EF4444;">*</span></label>
             <input v-model="apptSearchQuery" type="text" class="form-control" placeholder="输入患者姓名/手机号检索">
           </div>
-          <t-button theme="primary" style="height: 36px;" @click="handleApptSearch">检索</t-button>
-          <t-button v-permission="'patient:add'" theme="default" style="height: 36px;" @click="handleApptNewPatient">新患者建档</t-button>
+          <t-button theme="primary" class="appt-search-btn" style="height: 36px;" @click="handleApptSearch">检索</t-button>
+          <t-button v-permission="'patient:add'" theme="default" class="appt-search-btn" style="height: 36px;" @click="handleApptNewPatient">新患者建档</t-button>
         </div>
 
         <div v-if="apptSelectedPatient" class="matched-patient-box" style="background: #EFF6FF; border: 1px solid #BFDBFE; padding: 12px; border-radius: 8px; margin-bottom: 14px;">
@@ -1487,37 +1563,39 @@ async function submitCreateAppt() {
           </div>
         </div>
 
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">就诊日期</label>
-          <input v-model="apptDate" type="date" class="form-control">
-        </div>
+        <div class="dialog-two-col-grid">
+          <div class="form-group">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">就诊日期</label>
+            <input v-model="apptDate" type="date" class="form-control">
+          </div>
 
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">挂号时段</label>
-          <select v-model="apptSlot" class="form-control">
-            <option>09:00 - 09:30</option>
-            <option>09:30 - 10:00</option>
-            <option>10:00 - 10:30</option>
-            <option>10:30 - 11:00</option>
-            <option>14:00 - 14:30</option>
-            <option>14:30 - 15:00</option>
-            <option>15:00 - 15:30</option>
-            <option>15:30 - 16:00</option>
-          </select>
-        </div>
+          <div class="form-group">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">预约类型</label>
+            <select v-model="apptVisitType" class="form-control">
+              <option>复诊</option>
+              <option>初诊</option>
+              <option>调整</option>
+            </select>
+          </div>
 
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">预约类型</label>
-          <select v-model="apptVisitType" class="form-control">
-            <option>复诊</option>
-            <option>初诊</option>
-            <option>调整</option>
-          </select>
-        </div>
+          <div class="form-group dialog-col-full">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">挂号时段</label>
+            <select v-model="apptSlot" class="form-control">
+              <option>09:00 - 09:30</option>
+              <option>09:30 - 10:00</option>
+              <option>10:00 - 10:30</option>
+              <option>10:30 - 11:00</option>
+              <option>14:00 - 14:30</option>
+              <option>14:30 - 15:00</option>
+              <option>15:00 - 15:30</option>
+              <option>15:30 - 16:00</option>
+            </select>
+          </div>
 
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">挂号主诉 (选填)</label>
-          <textarea v-model="apptRemarks" class="form-control" rows="2" placeholder="请输入患者主诉打鼾、憋气或其他症状描述"></textarea>
+          <div class="form-group dialog-col-full">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">挂号主诉 (选填)</label>
+            <textarea v-model="apptRemarks" class="form-control" rows="2" placeholder="请输入患者主诉打鼾、憋气或其他症状描述"></textarea>
+          </div>
         </div>
       </div>
     </t-dialog>
@@ -1534,32 +1612,34 @@ async function submitCreateAppt() {
           <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">患者姓名</label>
           <input type="text" class="form-control" :value="selectedQueueItem?.patientName" disabled style="background-color: #F3F4F6; width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
         </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">身高 (cm) <span class="required" style="color: #EF4444;">*</span></label>
-          <input type="number" class="form-control" v-model="checkInForm.height" placeholder="请输入身高，如 175" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
-        </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">体重 (kg) <span class="required" style="color: #EF4444;">*</span></label>
-          <input type="number" class="form-control" v-model="checkInForm.weight" placeholder="请输入体重，如 70" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
-        </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">收缩压 (mmHg)</label>
-          <input type="number" class="form-control" v-model="checkInForm.systolicBp" placeholder="请输入收缩压，如 120" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
-        </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">舒张压 (mmHg)</label>
-          <input type="number" class="form-control" v-model="checkInForm.diastolicBp" placeholder="请输入舒张压，如 80" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
-        </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">颈围 (cm)</label>
-          <input type="number" class="form-control" v-model="checkInForm.neckCircumference" placeholder="请输入颈围，如 38" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
-        </div>
-        <div class="form-group" style="margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px;">
-          <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">BMI</label>
-          <input type="text" class="form-control" :value="computedBmi" disabled placeholder="输入身高体重后自动计算" style="background-color: #F3F4F6; width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none; margin-bottom: 16px;">
+        <div class="checkin-vitals-grid" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;">
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">身高 (cm) <span class="required" style="color: #EF4444;">*</span></label>
+            <input type="number" class="form-control" v-model="checkInForm.height" placeholder="如 175" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">体重 (kg) <span class="required" style="color: #EF4444;">*</span></label>
+            <input type="number" class="form-control" v-model="checkInForm.weight" placeholder="如 70" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">收缩压 (mmHg)</label>
+            <input type="number" class="form-control" v-model="checkInForm.systolicBp" placeholder="如 120" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">舒张压 (mmHg)</label>
+            <input type="number" class="form-control" v-model="checkInForm.diastolicBp" placeholder="如 80" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">颈围 (cm)</label>
+            <input type="number" class="form-control" v-model="checkInForm.neckCircumference" placeholder="如 38" style="width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
+          <div class="form-group" style="display: flex; flex-direction: column; gap: 6px;">
+            <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">BMI</label>
+            <input type="text" class="form-control" :value="computedBmi" disabled placeholder="自动计算" style="background-color: #F3F4F6; width: 100%; height: 36px; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box; outline: none;">
+          </div>
         </div>
         <!-- Custom Footer -->
-        <div style="margin-top: 20px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid #E5E7EB; padding-top: 16px;">
+        <div class="checkin-dialog-footer" style="margin-top: 20px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid #E5E7EB; padding-top: 16px;">
           <t-button variant="outline" theme="default" @click="closeCheckInDialog">取消</t-button>
           <t-button v-permission="{ any: ['appointment:checkin','queue:checkin'] }" variant="outline" theme="warning" @click="handleCheckInSkip">跳过录入直接签到</t-button>
           <t-button v-permission="'appointment:preexam'" theme="primary" @click="handleCheckInSubmit">确认签到</t-button>
@@ -1640,7 +1720,7 @@ async function submitCreateAppt() {
           </button>
 
           <!-- Discount & Delivery selector -->
-          <div style="display: flex; gap: 16px; margin-bottom: 16px;">
+          <div class="checkout-discount-delivery" style="display: flex; gap: 16px; margin-bottom: 16px;">
             <div class="form-group" style="flex: 1;">
               <label class="form-label">卡券折扣金额 (元)</label>
               <t-input-number v-model="discountAmount" :min="0" :step="1000" :format="(val: string | number) => `¥${(Number(val) / 100).toFixed(2)}`" style="width: 100%;" />
@@ -1749,7 +1829,7 @@ async function submitCreateAppt() {
             <div v-if="payWaiting" style="margin-top: 10px; color: #2563EB; font-size: 12px;">正在等待微信支付结果...</div>
           </div>
 
-          <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <div class="mobile-dialog-actions" style="display: flex; justify-content: flex-end; gap: 10px;">
             <t-button theme="default" @click="closeCheckoutDialog">取消</t-button>
             <t-button v-permission="'order:add'" theme="primary" :loading="checkoutLoading" :disabled="payWaiting" @click="submitCheckout">{{ payMethod === 'wechat' ? '生成待支付订单' : '确认支付收款' }} · ¥{{ (payableAmount / 100).toFixed(2) }}</t-button>
           </div>
@@ -1776,7 +1856,7 @@ async function submitCreateAppt() {
             <div><strong>交易时间:</strong> {{ orderResult?.time }}</div>
           </div>
 
-          <div style="display: flex; justify-content: center; gap: 10px;">
+          <div class="mobile-dialog-actions" style="display: flex; justify-content: center; gap: 10px;">
             <t-button v-permission="'order:print'" theme="primary" variant="outline" @click="handlePrintInvoice" style="display: inline-flex; align-items: center; gap: 4px;">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 6 2 18 2 18 9"></polyline>
@@ -1897,6 +1977,16 @@ async function submitCreateAppt() {
 .status-tag.gray {
   background: #F3F4F6;
   color: #4B5563;
+}
+
+.status-tag.gold {
+  background: #FEF3C7;
+  color: #D97706;
+}
+
+.status-tag.blue {
+  background: #EFF6FF;
+  color: #2563EB;
 }
 
 /* Active Patient Workspace */
@@ -2309,9 +2399,78 @@ textarea.form-control {
   .workbench-left,
   .workbench-right {
     min-height: auto;
+    min-width: 0;
   }
-  .vitals-grid {
-    grid-template-columns: repeat(2, 1fr) !important;
+  .workbench-right {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    gap: 12px;
+  }
+  .pane-tabs {
+    background: #FFFFFF;
+    border-radius: 12px;
+    border: 1px solid #EEF2F7;
+    padding: 4px;
+    gap: 4px;
+  }
+  .pane-tab {
+    border-bottom: none !important;
+    border-radius: 8px;
+    padding: 9px 8px !important;
+    background: transparent !important;
+  }
+  .pane-tab.active {
+    background: #EFF4FF !important;
+    color: #2563EB !important;
+  }
+  .active-patient-empty {
+    padding: 12px 14px !important;
+    min-height: auto !important;
+    flex: none !important;
+  }
+  .active-patient-empty .empty-icon,
+  .active-patient-empty .empty-desc {
+    display: none !important;
+  }
+  .active-patient-empty .empty-title {
+    margin: 0 !important;
+    font-size: 13px !important;
+    color: #64748B !important;
+    font-weight: 500 !important;
+  }
+  .vitals-grid,
+  .workbench-history-grid,
+  .workbench-diag-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .workbench-diag-grid > div {
+    border-right: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    border-bottom: 1px solid #E5E7EB;
+    padding-bottom: 8px;
+  }
+  .workbench-diag-grid > div:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+  .queue-tab-content {
+    padding: 0 !important;
+    overflow: visible;
+  }
+  .time-filter-wrapper {
+    margin-bottom: 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .time-filter-wrapper::-webkit-scrollbar {
+    display: none;
+  }
+  .appt-search-btn {
+    height: 40px !important;
+    border-radius: 10px !important;
   }
 }
 </style>

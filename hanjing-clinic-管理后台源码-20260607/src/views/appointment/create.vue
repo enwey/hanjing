@@ -732,7 +732,7 @@ const appointmentCharge = ref<InstanceType<typeof AppointmentChargeDialog>>()
             <div><dt>挂号费</dt><dd>¥{{ Number(consultFee || 0).toFixed(2) }}</dd></div>
             <div v-if="requireDeposit"><dt>预约定金</dt><dd>¥{{ Number(depositAmount || 0).toFixed(2) }}</dd></div>
           </dl>
-          <div class="appointment-summary-actions">
+          <div class="appointment-summary-actions mobile-detail-actions">
             <t-button variant="outline" theme="default" @click="handleCancel">取消</t-button>
             <t-button v-permission="'appointment:add'" theme="primary" :loading="creatingAppointment" @click="handleCreate">{{ isReschedule ? '确认改约' : '确认创建' }}</t-button>
           </div>
@@ -880,8 +880,13 @@ const appointmentCharge = ref<InstanceType<typeof AppointmentChargeDialog>>()
   grid-column: span 2;
 }
 @media (max-width: 640px) {
-  .appointment-form-page .form-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .appointment-form-page .form-grid,
+  .appointment-form-page .form-grid.supplementary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px 12px;
+  }
+  .appointment-form-page .form-group {
+    min-width: 0;
   }
   .appointment-form-page .form-group.full {
     grid-column: 1 / -1;
@@ -1217,22 +1222,98 @@ const appointmentCharge = ref<InstanceType<typeof AppointmentChargeDialog>>()
 
 @media (max-width: 768px) {
   .page-container,
+  .appointment-form-page,
+  .appointment-workspace,
+  .appointment-fields,
   .panel,
+  .panel-body,
   .main-grid > div {
     min-width: 0;
+    max-width: 100%;
+  }
+
+  .panel {
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 12px 14px;
   }
 
   .panel-body {
-    padding: 12px 0 0 !important;
+    padding: 14px !important;
+    overflow: hidden;
+  }
+
+  .dates-scroller {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .dates-scroller::-webkit-scrollbar {
+    display: none;
+  }
+
+  .appointment-workspace {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .appointment-summary {
+    position: static;
   }
 
   .slots-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .slot-item {
+    min-width: 0;
+    padding: 8px 4px;
+    font-size: 12px;
+    white-space: nowrap;
   }
 
   .calendar-month-selector {
-    flex-wrap: wrap;
-    gap: 8px 12px;
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .month-arrow {
+    width: 24px;
+    height: 24px;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+
+  .month-label {
+    min-width: auto;
+    font-size: 14px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .legend-container {
+    gap: 8px;
+    font-size: 12px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .legend-item,
+  .form-label,
+  .appointment-summary-list dt {
+    white-space: nowrap;
+  }
+
+  .input-group {
+    height: 40px;
+    border-radius: 10px;
+    border-color: #E2E8F0;
+    background: #F8FAFC;
   }
 }
 </style>

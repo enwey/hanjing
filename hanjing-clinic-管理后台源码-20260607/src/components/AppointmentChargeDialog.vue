@@ -375,6 +375,9 @@ defineExpose({ open })
 .charge-method-options input, .charge-confirm input { accent-color: var(--td-brand-color, #3b6bf5); }
 .charge-form .charge-confirm { padding: 10px 12px; border-radius: 8px; background: #f5f7fa; font-size: 13px; }
 .charge-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid #edf0f4; }
+@media (max-width: 768px) {
+  .charge-dialog { max-height: none; overflow: visible; }
+}
 @media (max-width: 480px) {
   .charge-method-options { grid-template-columns: 1fr; }
   .charge-method-options label { justify-content: flex-start; }

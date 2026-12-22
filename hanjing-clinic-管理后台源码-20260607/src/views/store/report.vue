@@ -6,6 +6,9 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import * as echarts from 'echarts'
 import { navigateToParent } from '@/utils/routeNavigation'
 import request from '@/utils/request'
+import { useIsMobile } from '@/composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
 
 const route = useRoute()
 const router = useRouter()
@@ -181,7 +184,7 @@ function handleExport() {
         <div class="page-title-sub">{{ reportSubtitle }}</div>
       </div>
       <div class="action-buttons">
-        <button v-permission="'store:export'" class="btn btn-outline" style="margin-right: 8px;" @click="handleExport" :disabled="!reportLoaded"><AppIcon name="download" />  导出报表</button>
+        <button v-if="!isMobile" v-permission="'store:export'" class="btn btn-outline" style="margin-right: 8px;" @click="handleExport" :disabled="!reportLoaded"><AppIcon name="download" />  导出报表</button>
         <select class="form-control" style="width: 100px; margin-right: 8px;" v-model="selectedYear">
           <option v-for="yr in yearOptions" :key="yr" :value="yr">{{ yr }}年</option>
         </select>
@@ -243,6 +246,9 @@ function handleExport() {
           </tbody>
         </table>
       </div>
+    </div>
+    <div v-if="isMobile" class="mobile-detail-actions">
+      <button v-permission="'store:export'" class="btn btn-primary" @click="handleExport" :disabled="!reportLoaded"><AppIcon name="download" /> 导出门店报表</button>
     </div>
   </div>
 </template>
