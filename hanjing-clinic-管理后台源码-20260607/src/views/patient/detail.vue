@@ -8,7 +8,9 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import * as echarts from 'echarts'
 import request from '@/utils/request'
 import { navigateToParent } from '@/utils/routeNavigation'
+import { useIsMobile } from '@/composables/useIsMobile'
 
+const { isMobile } = useIsMobile()
 const route = useRoute()
 const router = useRouter()
 const activeTab = ref('info')
@@ -476,6 +478,7 @@ function initTrendChart() {
     myChart = null
   }
   myChart = echarts.init(chartRef.value)
+  const mobile = isMobile.value
   const option = {
     tooltip: {
       trigger: 'axis',
@@ -484,17 +487,17 @@ function initTrendChart() {
     legend: {
       data: ['佩戴时长 (小时)', 'AHI 指数（真实记录）'],
       top: 0,
-      right: 8,
-      itemWidth: 14,
-      itemHeight: 10,
-      itemGap: 18,
-      textStyle: { color: '#4B5563', fontSize: 12 }
+      ...(mobile ? { left: 0 } : { right: 8 }),
+      itemWidth: mobile ? 12 : 14,
+      itemHeight: mobile ? 9 : 10,
+      itemGap: mobile ? 12 : 18,
+      textStyle: { color: '#4B5563', fontSize: mobile ? 11 : 12 }
     },
     grid: {
-      left: 16,
-      right: 16,
-      top: 52,
-      bottom: 12,
+      left: mobile ? 4 : 16,
+      right: mobile ? 4 : 16,
+      top: mobile ? 54 : 52,
+      bottom: mobile ? 6 : 12,
       containLabel: true
     },
     xAxis: {
@@ -502,27 +505,27 @@ function initTrendChart() {
       data: [],
       axisLine: { lineStyle: { color: '#E5E7EB' } },
       axisTick: { show: false },
-      axisLabel: { color: '#6B7280', fontSize: 12 }
+      axisLabel: { color: '#6B7280', fontSize: mobile ? 11 : 12 }
     },
     yAxis: [
       {
         type: 'value',
         name: '时长 (h)',
-        nameGap: 14,
-        nameTextStyle: { color: '#6B7280', fontSize: 12, align: 'left' },
+        nameGap: mobile ? 10 : 14,
+        nameTextStyle: { color: '#6B7280', fontSize: mobile ? 11 : 12, align: 'left' },
         min: 0,
         max: 10,
         interval: 2,
         axisLine: { show: false },
         axisTick: { show: false },
         splitLine: { lineStyle: { color: '#F3F4F6', type: 'dashed' } },
-        axisLabel: { color: '#6B7280', fontSize: 12, formatter: '{value} h' }
+        axisLabel: { color: '#6B7280', fontSize: mobile ? 11 : 12, formatter: '{value} h' }
       },
       {
         type: 'value',
         name: 'AHI',
-        nameGap: 14,
-        nameTextStyle: { color: '#6B7280', fontSize: 12, align: 'right' },
+        nameGap: mobile ? 10 : 14,
+        nameTextStyle: { color: '#6B7280', fontSize: mobile ? 11 : 12, align: 'right' },
         min: 0,
         max: 40,
         interval: 8,
@@ -530,7 +533,7 @@ function initTrendChart() {
         axisLine: { show: false },
         axisTick: { show: false },
         splitLine: { show: false },
-        axisLabel: { color: '#6B7280', fontSize: 12, formatter: '{value}' }
+        axisLabel: { color: '#6B7280', fontSize: mobile ? 11 : 12, formatter: '{value}' }
       }
     ],
     series: [
@@ -1085,7 +1088,7 @@ async function handleSaveMedicalHistory() {
           <div class="mini-stat">
             <div class="mini-stat-icon" style="background: var(--error-100); color: var(--error-500);"><AppIcon name="clock" /></div>
             <div>
-              <div class="mini-stat-value">{{ patient.nextFollowup }}</div>
+              <div class="mini-stat-value">{{ patient.nextFollowup || '暂无' }}</div>
               <div class="mini-stat-label">距下次随访</div>
             </div>
           </div>
@@ -1103,6 +1106,9 @@ async function handleSaveMedicalHistory() {
               <div class="info-item"><div class="info-label">姓名</div><div class="info-value">{{ patient.name }}</div></div>
               <div class="info-item"><div class="info-label">性别</div><div class="info-value">{{ patient.gender }}</div></div>
               <div class="info-item"><div class="info-label">年龄</div><div class="info-value">{{ patient.age === null ? '未记录' : `${patient.age}岁` }}</div></div>
+              <div class="info-item"><div class="info-label">来源</div><div class="info-value"><span v-if="patient.source" class="tag tag-green">{{ patient.source }}</span><span v-else>未记录</span></div></div>
+              <div class="info-item"><div class="info-label">会员等级</div><div class="info-value"><span v-if="patient.level" class="tag tag-gold">{{ patient.level }}</span><span v-else>未记录</span></div></div>
+              <div class="info-item"><div class="info-label">注册时间</div><div class="info-value">{{ patient.regDate }}</div></div>
               <div class="info-item info-item-full">
                 <div class="info-label">手机号</div>
                 <div class="info-value" style="display: flex; align-items: center; gap: 8px;">
@@ -1110,8 +1116,6 @@ async function handleSaveMedicalHistory() {
                   <button v-permission="'patient:phone:view'" v-if="!fullPhoneLoaded" class="btn btn-xs btn-outline" @click="handleRevealPhone">查看完整</button>
                 </div>
               </div>
-              <div class="info-item"><div class="info-label">来源</div><div class="info-value"><span v-if="patient.source" class="tag tag-green">{{ patient.source }}</span><span v-else>未记录</span></div></div>
-              <div class="info-item"><div class="info-label">会员等级</div><div class="info-value"><span v-if="patient.level" class="tag tag-gold">{{ patient.level }}</span><span v-else>未记录</span></div></div>
               <div class="info-item info-item-full">
                 <div class="info-label">推广医生</div>
                 <div class="info-value">
@@ -1122,11 +1126,10 @@ async function handleSaveMedicalHistory() {
                   </div>
                 </div>
               </div>
-              <div class="info-item">
+              <div class="info-item info-item-full">
                 <div class="info-label">推广人员</div>
                 <div class="info-value">{{ patient.referralPromoter || '无' }}</div>
               </div>
-              <div class="info-item"><div class="info-label">注册时间</div><div class="info-value">{{ patient.regDate }}</div></div>
             </div>
           </div>
 
@@ -1161,7 +1164,7 @@ async function handleSaveMedicalHistory() {
             <span style="font-size: 12px; color: #9CA3AF;">AHI 未录入时不展示</span>
           </div>
           <div class="panel-body" style="position: relative;">
-            <div ref="chartRef" style="width: 100%; height: 280px;"></div>
+            <div ref="chartRef" :style="{ width: '100%', height: isMobile ? '220px' : '280px' }"></div>
             <div
               v-if="!hasChartData"
               style="position: absolute; inset: 56px 16px 24px; display: flex; align-items: center; justify-content: center; pointer-events: none; color: #9CA3AF; font-size: 13px;"
@@ -1223,7 +1226,7 @@ async function handleSaveMedicalHistory() {
             <div class="panel-title"><AppIcon name="users" /> 家庭成员状况</div>
           </div>
           <div class="panel-body" style="padding: 0;">
-            <table class="data-table" style="width: 100%; border-collapse: collapse;">
+            <table v-if="!isMobile" class="data-table" style="width: 100%; border-collapse: collapse;">
               <thead>
                 <tr>
                   <th style="text-align: left; padding: 12px 16px; font-weight: 600; color: #374151; border-bottom: 1px solid #E5E7EB;">成员姓名</th>
@@ -1292,6 +1295,47 @@ async function handleSaveMedicalHistory() {
                 </tr>
               </tbody>
             </table>
+            <div v-else class="mobile-inline-list">
+              <div
+                v-for="member in familyMembers"
+                :key="member.id"
+                class="mobile-inline-item is-clickable"
+                @click="router.push('/patient/detail/' + member.id)"
+              >
+                <img
+                  v-if="member.avatar_url && !memberAvatarLoadErrors[member.id]"
+                  :src="member.avatar_url"
+                  alt="成员头像"
+                  class="mobile-family-avatar"
+                  @error="memberAvatarLoadErrors[member.id] = true"
+                />
+                <div
+                  v-else
+                  class="mobile-family-avatar mobile-family-avatar-fallback"
+                  :style="{ background: getAvatarColor(member.name || '患') }"
+                >{{ (member.name || '患').substring(0, 1) }}</div>
+                <div class="mobile-family-main">
+                  <div class="mobile-family-top">
+                    <span class="mobile-family-name">{{ member.name }}</span>
+                    <span class="tag" :class="getMemberRelationTagClass(member)">{{ getMemberRelationLabel(member) }}</span>
+                    <span class="mobile-family-demo">{{ genderLabel(member.gender) }} · {{ member.age ? member.age + '岁' : '未知' }}</span>
+                  </div>
+                  <div class="mobile-family-sub">
+                    <span>{{ member.phone || '未留电话' }}</span>
+                    <span>·</span>
+                    <span v-if="member.ess" :style="getRiskLevelStyle(member.ess.risk_level)">ESS {{ member.ess.total_score }}分</span>
+                    <span v-else>ESS 未评估</span>
+                    <span>·</span>
+                    <span v-if="member.snore" :style="getRiskLevelStyle(member.snore.risk_level)">{{ getRiskLevelLabel(member.snore.risk_level) }}</span>
+                    <span v-else>鼾声未分析</span>
+                  </div>
+                </div>
+                <svg class="mobile-inline-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </div>
+              <div v-if="familyMembers.length === 0" class="mobile-inline-empty">暂无家庭成员数据</div>
+            </div>
           </div>
         </div>
 
@@ -1634,12 +1678,15 @@ async function handleSaveMedicalHistory() {
         </div>
         <div class="form-item">
           <label>性别</label>
-          <select v-model="editForm.gender" class="form-control">
-            <option value="未设置">未设置</option>
-            <option value="男">男</option>
-            <option value="女">女</option>
-            <option value="">未知</option>
-          </select>
+          <t-select
+            v-model="editForm.gender"
+            :options="[
+              { label: '未设置', value: '未设置' },
+              { label: '男', value: '男' },
+              { label: '女', value: '女' },
+              { label: '未知', value: '' }
+            ]"
+          />
         </div>
         <div class="form-item">
           <label>年龄</label>
@@ -1647,15 +1694,17 @@ async function handleSaveMedicalHistory() {
         </div>
         <div class="form-item">
           <label>会员等级</label>
-          <select v-model="editForm.level" class="form-control">
-            <option v-for="item in levelOptions" :key="item" :value="item">{{ item }}</option>
-          </select>
+          <t-select
+            v-model="editForm.level"
+            :options="levelOptions.map(item => ({ label: item, value: item }))"
+          />
         </div>
         <div class="form-item">
           <label>患者来源</label>
-          <select v-model="editForm.source" class="form-control">
-            <option v-for="item in sourceOptions" :key="item" :value="item">{{ item }}</option>
-          </select>
+          <t-select
+            v-model="editForm.source"
+            :options="sourceOptions.map(item => ({ label: item, value: item }))"
+          />
         </div>
         <div class="form-item span-2">
           <label>既往病史</label>
@@ -1676,7 +1725,7 @@ async function handleSaveMedicalHistory() {
       :footer="null"
     >
       <div v-if="selectedRecord" class="record-detail-modal" style="padding: 10px 0; font-size: 14px; color: #374151; line-height: 1.6;">
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #E5E7EB;">
+        <div class="record-detail-meta" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #E5E7EB;">
           <div><strong>就诊时间:</strong> {{ selectedRecord.visit_date }}</div>
           <div><strong>就诊门店:</strong> {{ selectedRecord.store_name }}</div>
           <div><strong>接诊医生:</strong> {{ selectedRecord.doctor_name }}<span v-if="selectedRecord.doctor_title"> ({{ selectedRecord.doctor_title }})</span></div>
@@ -2290,6 +2339,15 @@ async function handleSaveMedicalHistory() {
   .card-grid-4 {
     grid-template-columns: repeat(2, 1fr) !important;
   }
+  .card-grid-4 > .mini-stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .panel-body {
+    padding: 12px 14px 14px !important;
+  }
+  .panel-body:has(.mobile-inline-list) {
+    padding: 0 !important;
+  }
   .info-item:nth-child(even) {
     border-left: none;
   }
@@ -2297,10 +2355,113 @@ async function handleSaveMedicalHistory() {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     flex-wrap: nowrap !important;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
   }
   .tab {
     flex-shrink: 0;
     white-space: nowrap;
+  }
+  .mobile-inline-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .mobile-inline-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-bottom: 1px solid #F1F5F9;
+    cursor: pointer;
+  }
+  .mobile-inline-item:last-child {
+    border-bottom: none;
+  }
+  .mobile-family-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: #F3F4F6;
+  }
+  .mobile-family-avatar-fallback {
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 13px;
+  }
+  .mobile-family-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .mobile-family-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .mobile-family-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1F2937;
+  }
+  .mobile-family-demo {
+    font-size: 12px;
+    color: #6B7280;
+  }
+  .mobile-family-sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 12px;
+    color: #6B7280;
+  }
+  .mobile-inline-chevron {
+    color: #9CA3AF;
+    flex-shrink: 0;
+  }
+  .mobile-inline-empty {
+    text-align: center;
+    color: #9CA3AF;
+    padding: 20px 14px;
+    font-size: 13px;
+  }
+  .edit-form .form-control {
+    min-height: 38px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  .record-detail-meta {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+    padding: 10px 12px !important;
+    margin-bottom: 14px !important;
+    background: #F8FAFC;
+    border: 1px solid #EEF2F7 !important;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .record-detail-meta > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    text-align: right;
+  }
+  .record-detail-meta > div > strong {
+    color: #6B7280;
+    font-weight: 500;
+    flex-shrink: 0;
   }
 }
 </style>

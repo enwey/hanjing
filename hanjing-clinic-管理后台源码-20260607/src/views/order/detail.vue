@@ -185,8 +185,6 @@ function escapeHtml(val: unknown): string {
 }
 
 function handlePrintReceipt() {
-  const printWindow = window.open('', '_blank')
-  if (!printWindow) return
   const itemsHtml = (order.value.raw?.items || []).map((item: any) => `
     <tr>
       <td style="padding: 4px 0; font-size: 12px;">${escapeHtml(item.product_name)}</td>
@@ -201,9 +199,34 @@ function handlePrintReceipt() {
   const totalAmount = (order.value.raw?.total_amount / 100).toFixed(2)
   const discountAmount = (order.value.raw?.discount_amount / 100).toFixed(2)
   const payAmount = (order.value.raw?.pay_amount / 100).toFixed(2)
-  const payMethod = escapeHtml(order.value.raw?.pay_method === 'wechat' ? '微信支付' : order.value.raw?.pay_method)
+  const payMethodMap: Record<string, string> = {
+    wechat: '微信支付',
+    wechat_native: '微信支付',
+    wechat_micropay: '微信支付',
+    cash: '现金支付',
+    bank: '银行转账',
+  }
+  const rawMethod = String(order.value.raw?.pay_method || '')
+  const payMethod = escapeHtml(payMethodMap[rawMethod] || rawMethod)
 
-  printWindow.document.write(`
+  const iframe = document.createElement('iframe')
+  iframe.style.position = 'fixed'
+  iframe.style.right = '0'
+  iframe.style.bottom = '0'
+  iframe.style.width = '0'
+  iframe.style.height = '0'
+  iframe.style.border = '0'
+  iframe.style.visibility = 'hidden'
+  document.body.appendChild(iframe)
+
+  const doc = iframe.contentDocument || iframe.contentWindow?.document
+  if (!doc || !iframe.contentWindow) {
+    document.body.removeChild(iframe)
+    return
+  }
+
+  doc.open()
+  doc.write(`
     <html>
       <head>
         <title>打印收银小票 - ${orderNo}</title>
@@ -226,7 +249,7 @@ function handlePrintReceipt() {
           .footer { text-align: center; margin-top: 25px; font-size: 10px; border-top: 1px dashed #000; padding-top: 8px; line-height: 1.4; }
         </style>
       </head>
-      <body onload="window.print(); window.close();">
+      <body>
         <div class="header">兴康明诊所</div>
         <div class="subtitle">结账小票 (POS RECEIPT)</div>
         <div class="info-line">小票单号: ${orderNo}</div>
@@ -261,7 +284,18 @@ function handlePrintReceipt() {
       </body>
     </html>
   `)
-  printWindow.document.close()
+  doc.close()
+
+  const cleanup = () => {
+    if (iframe.parentNode) iframe.parentNode.removeChild(iframe)
+  }
+  const win = iframe.contentWindow
+  win.onafterprint = cleanup
+  setTimeout(() => {
+    win.focus()
+    win.print()
+    setTimeout(cleanup, 3000)
+  }, 50)
 }
 
 const fetchOrderDetail = async () => {
@@ -414,6 +448,24 @@ async function handleNotifyOrder() {
       </div>
     </div>
 
+    <div class="panel mobile-order-hero">
+      <div class="mobile-hero-top">
+        <span class="mobile-hero-no">{{ order.no }}</span>
+        <span class="status-tag gold" v-if="order.status === 'pending'">待付款</span>
+        <span class="status-tag gold" v-else-if="order.status === 'shipping'">待发货</span>
+        <span class="status-tag blue" v-else-if="order.status === 'paid'">待取货</span>
+        <span class="status-tag blue" v-else-if="order.status === 'processing'">自提待到货</span>
+        <span class="status-tag green" v-else-if="order.status === 'completed'">已完成</span>
+        <span class="status-tag green" v-else-if="order.status === 'shipped'">已发货</span>
+        <span class="status-tag red" v-else-if="order.status === 'refunding' || order.status === 'refund_pending'">{{ order.status === 'refund_pending' ? '退款待审核' : '退款处理中' }}</span>
+        <span class="status-tag red" v-else-if="order.status === 'refunded'">已退款</span>
+      </div>
+      <div class="mobile-hero-meta">
+        <span>下单：{{ order.createTime || '—' }}</span>
+        <span>{{ order.type === 'online' ? '快递邮寄' : '门店自提' }} · <strong style="color: var(--primary-500);">¥{{ formatFen(order.price * 100) }}</strong></span>
+      </div>
+    </div>
+
     <div v-if="order.raw && (order.raw.pay_at || order.raw.refund_requested_at || order.raw.refund_at)" class="panel payment-operator-panel">
       <div class="panel-header"><div class="panel-title">收款与退款记录</div></div>
       <div class="info-grid">
@@ -435,16 +487,16 @@ async function handleNotifyOrder() {
       <!-- Member Info (会员信息) -->
       <div class="panel" style="margin: 0; display: flex; flex-direction: column; height: 100%;">
         <div class="panel-header"><div class="panel-title"><AppIcon name="patient" />  会员信息</div></div>
-        <div class="panel-body" style="display: flex; align-items: center; gap: 16px; padding: 24px 20px; flex: 1;">
-          <img v-if="order.userAvatar" :src="order.userAvatar" style="width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 2px solid #F3F4F6;" />
-          <div v-else :style="{ width: '56px', height: '56px', borderRadius: '50%', background: getAvatarColor(order.userName), color: '#FFF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', fontWeight: '700', flexShrink: 0 }">
+        <div class="panel-body member-card-body">
+          <img v-if="order.userAvatar" :src="order.userAvatar" class="member-avatar-img" />
+          <div v-else class="member-avatar-fallback" :style="{ background: getAvatarColor(order.userName) }">
             {{ (order.userName || 'U')[0] }}
           </div>
-          <div style="display: flex; flex-direction: column; gap: 6px;">
-            <div style="font-size: 18px; font-weight: 700; color: #111827;">{{ order.userName }}</div>
-            <div style="font-size: 13px; color: #6B7280; display: flex; align-items: center; gap: 6px;">
-              <span style="background: #F3F4F6; color: #4B5563; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;">手机号</span>
-              <span style="font-weight: 600; color: #374151;">{{ order.userPhone }}</span>
+          <div class="member-meta">
+            <div class="member-name">{{ order.userName }}</div>
+            <div class="member-phone-row">
+              <span class="member-phone-badge">手机号</span>
+              <span class="member-phone-val">{{ order.userPhone }}</span>
             </div>
           </div>
         </div>
@@ -485,7 +537,7 @@ async function handleNotifyOrder() {
 
           <!-- Self-pickup Info for Offline -->
           <template v-else>
-            <div v-if="order.status === 'processing' || order.status === 'paid'" class="info-item" style="grid-column: span 2; display: flex; align-items: center; justify-content: flex-end; gap: 6px; border-left: none;">
+            <div v-if="order.status === 'processing' || order.status === 'paid'" class="info-item pickup-inline-actions" style="grid-column: span 2; display: flex; align-items: center; justify-content: flex-end; gap: 6px; border-left: none;">
               <button v-permission="'order:notify'" class="btn btn-outline" v-if="order.status === 'processing'" @click="handleNotifyOrder" style="padding: 4px 10px; font-size: 12px; height: 28px; line-height: 1;"><AppIcon name="bell" /> 通知到货</button>
               <button v-permission="'order:complete'" class="btn btn-success" v-if="order.status === 'processing' || order.status === 'paid'" @click="handleCompleteOrder" style="padding: 4px 10px; font-size: 12px; height: 28px; line-height: 1; border: 1px solid #BBF7D0; background: #ECFDF5; color: #16A34A;"><AppIcon name="check-circle" /> 提货核销</button>
             </div>
@@ -534,7 +586,7 @@ async function handleNotifyOrder() {
             </div>
             <div class="flow-arrow">→</div>
           </template>
-          <div class="commission-card green-bg">
+          <div class="commission-card green-bg" :class="{ 'is-summary-full': order.commissions.length % 2 === 0 }">
             <div class="comm-label">实收减佣金</div>
             <div class="comm-name">—</div>
             <div class="comm-value" style="color: var(--success-500);">¥{{ formatFen(platformIncome) }}</div>
@@ -551,19 +603,18 @@ async function handleNotifyOrder() {
         <div
           v-for="item in order.items"
           :key="item.id || item.product_id || item.product_name"
-          style="display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid #F9FAFB;"
+          class="order-goods-row"
         >
-          <div class="product-icon-lg"><AppIcon :name="order.productIcon" size="32" /></div>
-          <div style="flex: 1;">
-            <div style="font-size: 16px; font-weight: 700; color: #111827;">{{ item.product_name }}</div>
-            <div style="font-size: 12px; color: #6B7280; margin-top: 2px;">单价 ¥{{ formatFen(item.price) }}</div>
-            <div style="font-size: 12px; color: #9CA3AF; margin-top: 6px;">× {{ item.quantity || 1 }}</div>
+          <div class="product-icon-lg"><AppIcon :name="order.productIcon" size="28" /></div>
+          <div class="order-goods-info">
+            <div class="order-goods-name">{{ item.product_name }}</div>
+            <div class="order-goods-unit">单价 ¥{{ formatFen(item.price) }} · × {{ item.quantity || 1 }}</div>
           </div>
-          <div style="text-align: right;">
-            <div style="font-size: 20px; font-weight: 800; color: var(--primary-500);">¥{{ formatFen(Number(item.price || 0) * Number(item.quantity || 1)) }}</div>
+          <div class="order-goods-subtotal">
+            ¥{{ formatFen(Number(item.price || 0) * Number(item.quantity || 1)) }}
           </div>
         </div>
-        <div style="display: flex; justify-content: flex-end; gap: 18px; margin-top: 16px; font-size: 13px; color: #6B7280;">
+        <div class="order-goods-total">
           <span>商品总额 ¥{{ formatFen(order.totalAmount) }}</span>
           <span v-if="order.discountAmount > 0">优惠 ¥{{ formatFen(order.discountAmount) }}</span>
           <strong style="color: var(--primary-500);">实付 ¥{{ formatFen(order.price * 100) }}</strong>
@@ -964,13 +1015,268 @@ select.form-control {
   background: #EF4444;
 }
 
+.mobile-order-hero {
+  display: none;
+}
+
+.member-card-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 20px;
+  flex: 1;
+}
+.member-avatar-img {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #F3F4F6;
+  flex-shrink: 0;
+}
+.member-avatar-fallback {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  color: #FFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.member-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.member-name {
+  font-size: 18px;
+  font-weight: 700;
+  color: #111827;
+}
+.member-phone-row {
+  font-size: 13px;
+  color: #6B7280;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.member-phone-badge {
+  background: #F3F4F6;
+  color: #4B5563;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.member-phone-val {
+  font-weight: 600;
+  color: #374151;
+}
+
+.order-goods-row {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 12px 0;
+  border-bottom: 1px solid #F9FAFB;
+}
+.order-goods-info {
+  flex: 1;
+  min-width: 0;
+}
+.order-goods-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #111827;
+  line-height: 1.4;
+}
+.order-goods-unit {
+  font-size: 12px;
+  color: #6B7280;
+  margin-top: 4px;
+}
+.order-goods-subtotal {
+  text-align: right;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--primary-500);
+  white-space: nowrap;
+}
+.order-goods-total {
+  display: flex;
+  justify-content: flex-end;
+  gap: 18px;
+  margin-top: 16px;
+  font-size: 13px;
+  color: #6B7280;
+}
+
 @media (max-width: 768px) {
-  .card-grid-2,
-  .info-grid {
-    grid-template-columns: 1fr !important;
+  .page-container,
+  .panel,
+  .panel-body,
+  .card-grid-2 > div {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
   }
-  .info-item:nth-child(even) {
-    border-left: none;
+
+  .mobile-order-hero {
+    display: block;
+    padding: 14px;
+    margin: 0 !important;
+  }
+  .mobile-hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .mobile-hero-no {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #111827;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    flex: 1;
+  }
+  .mobile-hero-top .status-tag {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .mobile-hero-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: #64748B;
+    flex-wrap: wrap;
+  }
+
+  .page-container > .panel,
+  .page-container > .card-grid-2,
+  .payment-operator-panel {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+  }
+
+  .panel-header {
+    padding: 12px 14px;
+  }
+  .panel-body {
+    padding: 14px !important;
+  }
+
+  .card-grid-2 {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+  .info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .info-item {
+    padding: 10px 14px;
+    min-width: 0;
+  }
+  .info-value {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .member-card-body {
+    padding: 14px !important;
+    gap: 12px;
+  }
+  .member-avatar-img,
+  .member-avatar-fallback {
+    width: 42px;
+    height: 42px;
+    font-size: 18px;
+  }
+  .member-name {
+    font-size: 16px;
+  }
+
+  .pickup-inline-actions {
+    display: none !important;
+  }
+
+  .empty-state {
+    padding: 16px 12px;
+    font-size: 13px;
+  }
+
+  .commission-flow {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .flow-arrow {
+    display: none;
+  }
+  .commission-card {
+    padding: 12px;
+    min-width: 0;
+    text-align: left;
+  }
+  .comm-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .comm-value {
+    font-size: 16px;
+  }
+  .commission-card.is-summary-full {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .commission-card.is-summary-full .comm-name {
+    display: none;
+  }
+  .commission-card.is-summary-full .comm-label {
+    margin-bottom: 0;
+    font-weight: 600;
+    color: #374151;
+  }
+  .commission-card.is-summary-full .comm-value {
+    margin-top: 0;
+    margin-left: auto;
+  }
+  .commission-card.is-summary-full .comm-percent {
+    flex-basis: 100%;
+    margin-top: 0;
+  }
+
+  .product-icon-lg {
+    width: 44px;
+    height: 44px;
+  }
+  .order-goods-row {
+    gap: 10px;
+    padding: 0 0 12px;
+  }
+  .order-goods-name {
+    font-size: 14px;
+  }
+  .order-goods-subtotal {
+    font-size: 16px;
+  }
+  .order-goods-total {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
   }
 }
 </style>

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
+import { prepareImageForUpload } from '@/utils/imageCompress'
 
 const props = withDefaults(defineProps<{
   modelValue: string
@@ -24,8 +25,15 @@ const props = withDefaults(defineProps<{
   ratioLabel: '',
   minWidth: 0,
   minHeight: 0,
-  previewRatio: '16 / 9',
+  previewRatio: '',
   validateSpecs: true
+})
+
+const effectiveMaxSizeMb = computed(() => Math.min(props.maxSizeMb, 2))
+const effectivePreviewRatio = computed(() => {
+  if (props.previewRatio) return props.previewRatio
+  if (props.ratio) return String(props.ratio)
+  return '16 / 9'
 })
 
 const emit = defineEmits<{
@@ -50,7 +58,7 @@ const formatText = computed(() => props.accept
 )
 
 const requirementText = computed(() => {
-  const parts = [`格式：${formatText.value}`, `大小：不超过 ${props.maxSizeMb}MB`]
+  const parts = [`格式：${formatText.value}`, `大小：不超过 ${effectiveMaxSizeMb.value}MB（超限将自动无损感压缩）`]
   if (props.ratioLabel) parts.push(`比例：${props.ratioLabel}`)
   if (props.minWidth && props.minHeight) parts.push(`建议尺寸：不低于 ${props.minWidth}x${props.minHeight}px`)
   return parts.join('；')
@@ -59,7 +67,7 @@ const requirementText = computed(() => {
 const requirementItems = computed(() => {
   const items = [
     { label: '格式', value: formatText.value },
-    { label: '大小', value: `≤ ${props.maxSizeMb}MB` }
+    { label: '大小', value: `≤ ${effectiveMaxSizeMb.value}MB` }
   ]
   if (props.ratioLabel) items.push({ label: '比例', value: props.ratioLabel })
   if (props.minWidth && props.minHeight) items.push({ label: '尺寸', value: `≥ ${props.minWidth}x${props.minHeight}px` })
@@ -84,57 +92,6 @@ function getImageSize(dataUrl: string) {
   })
 }
 
-async function handleFileChange(event: Event) {
-  const target = event.target as HTMLInputElement
-  const file = target.files?.[0]
-  if (!file) return
-
-  try {
-    if (!props.accept.includes(file.type)) {
-      MessagePlugin.warning(`请上传 ${formatText.value} 格式图片`)
-      return
-    }
-    if (file.size > props.maxSizeMb * 1024 * 1024) {
-      MessagePlugin.warning(`图片大小不能超过 ${props.maxSizeMb}MB`)
-      return
-    }
-
-    const dataUrl = await readFileAsDataUrl(file)
-    const size = await getImageSize(dataUrl)
-    if (props.minWidth && size.width < props.minWidth) {
-      MessagePlugin.warning(`图片宽度不能小于 ${props.minWidth}px`)
-      return
-    }
-    if (props.minHeight && size.height < props.minHeight) {
-      MessagePlugin.warning(`图片高度不能小于 ${props.minHeight}px`)
-      return
-    }
-    if (props.ratio) {
-      const currentRatio = size.width / size.height
-      const diff = Math.abs(currentRatio - props.ratio) / props.ratio
-      if (diff > 0.06) {
-        MessagePlugin.warning(`图片比例需接近 ${props.ratioLabel}`)
-        return
-      }
-    }
-
-    uploading.value = true
-    const res: any = await request.post('/api/admin/uploads/images', {
-      fileName: file.name,
-      mimeType: file.type,
-      fileData: dataUrl,
-      context: props.context
-    })
-    emit('update:modelValue', res.data?.url || '')
-    MessagePlugin.success('图片上传成功')
-  } catch (error) {
-    MessagePlugin.error('图片上传失败')
-  } finally {
-    uploading.value = false
-    target.value = ''
-  }
-}
-
 async function handleFileChangeWithSpecToggle(event: Event) {
   const target = event.target as HTMLInputElement
   const file = target.files?.[0]
@@ -149,11 +106,6 @@ async function handleFileChangeWithSpecToggle(event: Event) {
     const dataUrl = await readFileAsDataUrl(file)
 
     if (props.validateSpecs) {
-      if (file.size > props.maxSizeMb * 1024 * 1024) {
-        MessagePlugin.warning(`图片大小不能超过 ${props.maxSizeMb}MB`)
-        return
-      }
-
       const size = await getImageSize(dataUrl)
       if (props.minWidth && size.width < props.minWidth) {
         MessagePlugin.warning(`图片宽度不能小于 ${props.minWidth}px`)
@@ -173,11 +125,23 @@ async function handleFileChangeWithSpecToggle(event: Event) {
       }
     }
 
+    const maxBytes = effectiveMaxSizeMb.value * 1024 * 1024
+    const prepared = await prepareImageForUpload(file, {
+      maxSizeBytes: maxBytes,
+      minWidth: props.validateSpecs ? props.minWidth : 0,
+      minHeight: props.validateSpecs ? props.minHeight : 0,
+      allowedMimeTypes: props.accept
+    })
+    if (prepared.size > maxBytes) {
+      MessagePlugin.warning(`图片压缩后仍超过 ${effectiveMaxSizeMb.value}MB，请裁剪或更换图片`)
+      return
+    }
+
     uploading.value = true
     const res: any = await request.post('/api/admin/uploads/images', {
-      fileName: file.name,
-      mimeType: file.type,
-      fileData: dataUrl,
+      fileName: prepared.fileName,
+      mimeType: prepared.mimeType,
+      fileData: prepared.fileData,
       context: props.context
     })
     emit('update:modelValue', res.data?.url || '')
@@ -197,7 +161,7 @@ async function handleFileChangeWithSpecToggle(event: Event) {
       type="button"
       class="image-preview"
       :class="{ 'has-image': modelValue, uploading }"
-      :style="{ aspectRatio: previewRatio }"
+      :style="{ aspectRatio: effectivePreviewRatio }"
       :disabled="uploading"
       @click="inputRef?.click()"
     >
@@ -284,7 +248,7 @@ async function handleFileChangeWithSpecToggle(event: Event) {
   width: 100%;
   height: 100%;
   display: block;
-  object-fit: contain;
+  object-fit: cover;
 }
 
 .image-empty {
@@ -427,7 +391,7 @@ async function handleFileChangeWithSpecToggle(event: Event) {
   .image-preview {
     width: 92px;
     max-width: 92px;
-    min-height: 72px;
+    height: auto;
   }
 
   .image-empty {

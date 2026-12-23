@@ -565,26 +565,30 @@ const appointmentCharge = ref<InstanceType<typeof AppointmentChargeDialog>>()
             @change="handlePatientChange"
             clearable
           />
-          <t-button v-permission="'patient:add'" variant="outline" theme="primary" @click="handleAddNewPatient">
-            <AppIcon name="plus" />  新患者建档
+          <t-button v-permission="'patient:add'" class="patient-add-btn" variant="outline" theme="primary" @click="handleAddNewPatient">
+            <template #icon><AppIcon name="plus" /></template>
+            新患者建档
           </t-button>
         </div>
 
         <!-- Selected Patient details (visible only when selectedPatient is not null) -->
-        <div
-          v-if="selectedPatient"
-          style="margin-top: 12px; padding: 12px 16px; background: #EEF4FF; border-radius: 6px; border: 1px solid #BCCFFF; display: flex; align-items: center; gap: 12px;"
-        >
-          <t-avatar size="36px" :style="{ background: selectedPatient.avatarColor }">
-            {{ selectedPatient.name.charAt(0) }}
-          </t-avatar>
-          <div style="flex: 1; font-size: 13px; color: #1F2937;">
-            <strong>{{ selectedPatient.name }}</strong> · {{ selectedPatient.gender }} · {{ selectedPatient.age }}岁 · {{ selectedPatient.phone }} · {{ selectedPatient.no }}
+        <div v-if="selectedPatient" class="selected-patient-card">
+          <div class="selected-patient-top">
+            <t-avatar size="36px" :style="{ background: selectedPatient.avatarColor, flexShrink: 0 }">
+              {{ selectedPatient.name.charAt(0) }}
+            </t-avatar>
+            <div class="selected-patient-name-row">
+              <strong class="selected-patient-name">{{ selectedPatient.name }}</strong>
+              <span class="tag tag-gold" v-if="selectedPatient.level === 'VIP'">VIP</span>
+            </div>
+            <t-button v-if="!isReschedule" class="selected-patient-remove" size="small" variant="outline" theme="danger" @click="handleRemovePatient">
+              移除
+            </t-button>
           </div>
-          <span class="tag tag-gold" v-if="selectedPatient.level === 'VIP'">VIP</span>
-          <t-button v-if="!isReschedule" size="small" variant="outline" theme="danger" @click="handleRemovePatient">
-            移除
-          </t-button>
+          <div class="selected-patient-meta">
+            <span>{{ selectedPatient.gender }} · {{ selectedPatient.age }}岁 · {{ selectedPatient.phone }}</span>
+            <span>病历号：{{ selectedPatient.no }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -731,6 +735,7 @@ const appointmentCharge = ref<InstanceType<typeof AppointmentChargeDialog>>()
             <div><dt>预约类型</dt><dd>{{ visitType || '—' }}</dd></div>
             <div><dt>挂号费</dt><dd>¥{{ Number(consultFee || 0).toFixed(2) }}</dd></div>
             <div v-if="requireDeposit"><dt>预约定金</dt><dd>¥{{ Number(depositAmount || 0).toFixed(2) }}</dd></div>
+            <div v-if="remarks.trim()"><dt>备注</dt><dd>{{ remarks.trim() }}</dd></div>
           </dl>
           <div class="appointment-summary-actions mobile-detail-actions">
             <t-button variant="outline" theme="default" @click="handleCancel">取消</t-button>
@@ -858,6 +863,56 @@ const appointmentCharge = ref<InstanceType<typeof AppointmentChargeDialog>>()
 .patient-picker-select {
   width: min(100%, 440px);
 }
+.selected-patient-card {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: #EEF4FF;
+  border-radius: 10px;
+  border: 1px solid #BCCFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.selected-patient-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.selected-patient-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.selected-patient-name {
+  font-size: 14px;
+  color: #111827;
+}
+.selected-patient-remove {
+  flex-shrink: 0;
+}
+.selected-patient-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-left: 46px;
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.5;
+}
+.patient-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.patient-add-btn :deep(.t-icon),
+.patient-add-btn :deep(.t-button__text) {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
 .form-grid.supplementary-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
   max-width: 940px;
@@ -880,7 +935,10 @@ const appointmentCharge = ref<InstanceType<typeof AppointmentChargeDialog>>()
   grid-column: span 2;
 }
 @media (max-width: 640px) {
-  .appointment-form-page .form-grid,
+  .appointment-form-page .form-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px;
+  }
   .appointment-form-page .form-grid.supplementary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px 12px;
@@ -1314,6 +1372,25 @@ const appointmentCharge = ref<InstanceType<typeof AppointmentChargeDialog>>()
     border-radius: 10px;
     border-color: #E2E8F0;
     background: #F8FAFC;
+  }
+
+  .patient-picker {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .patient-picker-select {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+  }
+
+  .patient-picker :deep(.t-button) {
+    flex-shrink: 0;
+    white-space: nowrap;
+    height: 40px;
+    border-radius: 10px;
+    padding: 0 12px;
   }
 }
 </style>

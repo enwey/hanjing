@@ -472,11 +472,12 @@ function openStoreAccounts(store: Store) {
             v-model="editStore.coverUrl"
             label="门店封面"
             context="store-cover"
-            :max-size-mb="3"
+            :max-size-mb="2"
             ratio-label="16:9"
             :ratio="16 / 9"
             :min-width="960"
             :min-height="540"
+            preview-ratio="16 / 9"
             :validate-specs="false"
           />
         </t-form-item>
@@ -488,11 +489,12 @@ function openStoreAccounts(store: Store) {
               v-model="editStore.imageUrls[idx]"
               :label="`环境图${idx + 1}`"
               context="store-gallery"
-              :max-size-mb="3"
+              :max-size-mb="2"
               ratio-label="4:3"
               :ratio="4 / 3"
               :min-width="800"
               :min-height="600"
+              preview-ratio="4 / 3"
             />
             <t-button variant="dashed" style="width:100%;" @click="editStore.imageUrls.push('')">
               + 添加环境图

@@ -177,6 +177,12 @@ const router = createRouter({
           meta: { title: '推广员详情', parentPath: '/promoter' }
         },
         {
+          path: 'promoter/edit/:id',
+          name: 'distribution-promoter-edit',
+          component: () => import('@/views/distribution/promoter-edit.vue'),
+          meta: { title: '编辑推广员', parentPath: '/promoter' }
+        },
+        {
           path: 'content',
           name: 'content',
           component: () => import('@/views/content/index.vue'),

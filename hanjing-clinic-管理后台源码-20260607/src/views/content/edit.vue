@@ -6,6 +6,7 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { navigateToParent } from '@/utils/routeNavigation'
 import ImageUploadField from '@/components/ImageUploadField.vue'
+import { prepareImageForUpload } from '@/utils/imageCompress'
 import { MdEditor, MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 
@@ -214,18 +215,17 @@ onMounted(() => {
 
 async function handleDescImageUpload(files: File[], callback: (urls: string[]) => void) {
   try {
+    const maxBytes = 2 * 1024 * 1024
     const urls = await Promise.all(
       files.map(async (file) => {
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(String(reader.result || ''))
-          reader.onerror = reject
-          reader.readAsDataURL(file)
-        })
+        const prepared = await prepareImageForUpload(file, { maxSizeBytes: maxBytes })
+        if (prepared.size > maxBytes) {
+          throw new Error('图片压缩后仍超过 2MB')
+        }
         const res: any = await request.post('/api/admin/uploads/images', {
-          fileName: file.name,
-          mimeType: file.type,
-          fileData: dataUrl,
+          fileName: prepared.fileName,
+          mimeType: prepared.mimeType,
+          fileData: prepared.fileData,
           context: 'article-content'
         })
         return res.data?.url || ''
@@ -233,9 +233,9 @@ async function handleDescImageUpload(files: File[], callback: (urls: string[]) =
     )
     callback(urls.filter(Boolean))
     MessagePlugin.success('插图上传成功')
-  } catch (error) {
+  } catch (error: any) {
     console.error(error)
-    MessagePlugin.error('插图上传失败')
+    MessagePlugin.error(error?.message || '插图上传失败')
   }
 }
 </script>

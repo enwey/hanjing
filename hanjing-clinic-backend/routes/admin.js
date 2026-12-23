@@ -6661,8 +6661,8 @@ app.post('/api/admin/uploads/images', authenticateToken, async (req, res) => {
 
   try {
     const buffer = Buffer.from(String(fileData).replace(/^data:image\/\w+;base64,/, ''), 'base64');
-    if (!buffer.length || buffer.length > 3 * 1024 * 1024) {
-      return res.status(400).json({ code: 400, message: '图片大小不能超过 3MB' });
+    if (!buffer.length || buffer.length > 2 * 1024 * 1024) {
+      return res.status(400).json({ code: 400, message: '图片大小不能超过 2MB' });
     }
 
     const extByMime = {

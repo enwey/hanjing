@@ -13,6 +13,9 @@ import request from '@/utils/request'
 import { createCheckoutLifecycle, type CheckoutAttempt } from '@/utils/checkoutLifecycle'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { navigateToParent } from '@/utils/routeNavigation'
+import { useIsMobile } from '@/composables/useIsMobile'
+import MobilePullList from '@/components/MobilePullList.vue'
+import { ChevronRightIcon } from 'tdesign-icons-vue-next'
 import {
   createBillingItem,
   updateBillingItemPriceInput,
@@ -92,14 +95,25 @@ const appointment = ref<any>({
 })
 
 const visitArchiveVisible = ref(false)
+const reopenHistoryOnArchiveClose = ref(false)
 const visitArchiveLoading = ref(false)
 const visitArchiveError = ref('')
 const visitArchiveRecords = ref<any[]>([])
 const visitArchiveAppointment = ref<any>(null)
 let visitArchiveRequest = 0
-watch(() => route.fullPath, () => { visitArchiveRequest++; visitArchiveVisible.value = false; visitArchiveRecords.value = [] })
+watch(() => route.fullPath, () => { visitArchiveRequest++; reopenHistoryOnArchiveClose.value = false; visitArchiveVisible.value = false; visitArchiveRecords.value = [] })
+watch(visitArchiveVisible, (visible) => {
+  if (!visible && reopenHistoryOnArchiveClose.value) {
+    reopenHistoryOnArchiveClose.value = false
+    historyDialogVisible.value = true
+  }
+})
 async function openVisitArchive(hist: any) {
   if (!hasPermission('medical_record:view') || !appointment.value.patient_id) return
+  if (historyDialogVisible.value) {
+    reopenHistoryOnArchiveClose.value = true
+    historyDialogVisible.value = false
+  }
   const version = ++visitArchiveRequest
   visitArchiveAppointment.value = hist
   visitArchiveRecords.value = []
@@ -114,6 +128,17 @@ async function openVisitArchive(hist: any) {
   } catch (error) {
     if (version === visitArchiveRequest) visitArchiveError.value = '档案加载失败，请重试'
   } finally { if (version === visitArchiveRequest) visitArchiveLoading.value = false }
+}
+
+const { isMobile } = useIsMobile()
+
+function handleHistoryItemClick(hist: any) {
+  if (hasPermission('medical_record:view')) {
+    openVisitArchive(hist)
+    return
+  }
+  historyDialogVisible.value = false
+  router.push({ path: `/appointment/detail/${hist.id}`, query: buildRouteNavigationQuery(route) })
 }
 
 const patientHistory = ref<any[]>([])
@@ -687,29 +712,53 @@ const historyPage = ref(1)
 const historyPageSize = ref(10)
 const paginatedHistory = ref<any[]>([])
 const historyLoading = ref(false)
+const historyLoadingMore = ref(false)
 const historyPageError = ref(false)
+const historyHasMore = computed(() => historyTotal.value !== null && paginatedHistory.value.length < historyTotal.value)
 let historyRequestVersion = 0
 
-async function loadHistoryPage(pageInfo = {current:historyPage.value,pageSize:historyPageSize.value}) {
+async function loadHistoryPage(pageInfo = {current:historyPage.value,pageSize:historyPageSize.value}, append = false) {
   if (!detailReady.value || !appointment.value.patient_id) return
   const version = ++historyRequestVersion
   const detailVersion = detailRequestVersion
   historyPage.value = pageInfo.current
   historyPageSize.value = pageInfo.pageSize
-  paginatedHistory.value = []
-  historyLoading.value = true
+  if (!append) {
+    paginatedHistory.value = []
+    historyLoading.value = true
+  } else {
+    historyLoadingMore.value = true
+  }
   historyPageError.value = false
   try {
     const res: any = await request.get('/api/admin/appointments', {params:{patient_id:appointment.value.patient_id,page:pageInfo.current,pageSize:pageInfo.pageSize}})
     if (version !== historyRequestVersion || detailVersion !== detailRequestVersion) return
     if (res.code !== 200 || !Array.isArray(res.data?.list) || !Number.isSafeInteger(res.data.total)) throw new Error('Invalid history response')
-    paginatedHistory.value = res.data.list
+    if (append) {
+      const seen = new Set(paginatedHistory.value.map((item: any) => String(item.id)))
+      const extra = res.data.list.filter((item: any) => !seen.has(String(item.id)))
+      paginatedHistory.value = [...paginatedHistory.value, ...extra]
+    } else {
+      paginatedHistory.value = res.data.list
+    }
     historyTotal.value = res.data.total
   } catch (error) {
-    if (version === historyRequestVersion && detailVersion === detailRequestVersion) historyPageError.value = true
+    if (version === historyRequestVersion && detailVersion === detailRequestVersion && !append) historyPageError.value = true
   } finally {
-    if (version === historyRequestVersion) historyLoading.value = false
+    if (version === historyRequestVersion) {
+      historyLoading.value = false
+      historyLoadingMore.value = false
+    }
   }
+}
+
+async function refreshMobileHistory() {
+  await loadHistoryPage({ current: 1, pageSize: historyPageSize.value }, false)
+}
+
+async function loadMoreMobileHistory() {
+  if (historyLoading.value || historyLoadingMore.value || !historyHasMore.value) return
+  await loadHistoryPage({ current: historyPage.value + 1, pageSize: historyPageSize.value }, true)
 }
 
 function openHistoryDialog() {
@@ -754,6 +803,115 @@ function handleViewProfile() {
   <div class="page-container">
     <AppointmentTerminalDialog ref="terminalDialog" @changed="fetchAppointmentDetail()" />
     <AppointmentChargeDialog ref="appointmentCharge" @changed="fetchAppointmentDetail" />
+    <!-- 标准打印单据视图（仅打印模式展示） -->
+    <div class="print-voucher">
+      <div class="voucher-header">
+        <div class="voucher-clinic">兴康明诊所</div>
+        <div class="voucher-title">预约就诊凭单</div>
+      </div>
+      <div class="voucher-meta">
+        <span>预约单号：{{ appointment.no }}</span>
+        <span>当前状态：{{ getStatusText(appointment.status) }}</span>
+        <span>创建时间：{{ appointment.createTime || '--' }}</span>
+      </div>
+
+      <div class="voucher-section-title">一、患者与预约信息</div>
+      <table class="voucher-table">
+        <tbody>
+          <tr>
+            <th>患者姓名</th>
+            <td>{{ appointment.patient || '--' }}（{{ appointment.type || '普通' }}）</td>
+            <th>性别 / 年龄</th>
+            <td>{{ appointment.gender || '--' }} / {{ appointment.age || '--' }}岁</td>
+          </tr>
+          <tr>
+            <th>联系电话</th>
+            <td>{{ appointment.phone || '--' }}</td>
+            <th>病历号</th>
+            <td>{{ appointment.patientNo || '--' }}</td>
+          </tr>
+          <tr>
+            <th>就诊门店</th>
+            <td>{{ appointment.store || '--' }}</td>
+            <th>就诊医生</th>
+            <td>{{ appointment.doctor || '--' }}（{{ appointment.dept || '--' }}）</td>
+          </tr>
+          <tr>
+            <th>预约时间</th>
+            <td>{{ appointment.dateTime || '--' }}</td>
+            <th>预约来源</th>
+            <td>{{ appointment.source || '--' }}</td>
+          </tr>
+          <tr>
+            <th>挂号费</th>
+            <td>¥{{ appointment.fee }}</td>
+            <th>预约定金</th>
+            <td>¥{{ appointment.deposit }}</td>
+          </tr>
+          <tr>
+            <th>主诉 / 备注</th>
+            <td colspan="3">{{ appointment.symptom || '无' }}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <template v-if="appointment.pre_exam">
+        <div class="voucher-section-title">二、预检体征数据</div>
+        <table class="voucher-table">
+          <tbody>
+            <tr>
+              <th>身高</th>
+              <td>{{ appointment.pre_exam.height || '--' }} cm</td>
+              <th>体重</th>
+              <td>{{ appointment.pre_exam.weight || '--' }} kg</td>
+              <th>BMI 指数</th>
+              <td>{{ appointment.pre_exam.bmi || '--' }}</td>
+            </tr>
+            <tr>
+              <th>收缩压</th>
+              <td>{{ appointment.pre_exam.systolic_bp || '--' }} mmHg</td>
+              <th>舒张压</th>
+              <td>{{ appointment.pre_exam.diastolic_bp || '--' }} mmHg</td>
+              <th>颈围</th>
+              <td>{{ appointment.pre_exam.neck_circumference || '--' }} cm</td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+
+      <template v-if="patientHistory.length > 0">
+        <div class="voucher-section-title">{{ appointment.pre_exam ? '三' : '二' }}、近期历史预约（{{ patientHistory.length }}条）</div>
+        <table class="voucher-table">
+          <thead>
+            <tr>
+              <th>预约单号</th>
+              <th>日期</th>
+              <th>门店</th>
+              <th>医生</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="hist in patientHistory.slice(0, 5)" :key="hist.id">
+              <td>{{ hist.appointment_no }}</td>
+              <td>{{ formatHistDate(hist.appointment_date) }}</td>
+              <td>{{ hist.store_name }}</td>
+              <td>{{ hist.doctor_name }}</td>
+              <td>{{ getStatusText(hist.status) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+
+      <div class="voucher-footer">
+        <div class="voucher-tip">温馨提示：请按预约时间提前 15 分钟携带有效证件到院前台报到签到。</div>
+        <div class="voucher-sign-row">
+          <span>患者/家属签字：________________</span>
+          <span>打印时间：{{ formatShanghaiDateTime(new Date().toISOString()) }}</span>
+        </div>
+      </div>
+    </div>
+
     <!-- 打印预览专用页眉 -->
     <div class="print-header">兴康明诊所</div>
 
@@ -862,7 +1020,7 @@ function handleViewProfile() {
                   <path d="M19.2 3v4.8c0 3.6-3.6 4.8-4.8 6.4"></path>
                   <circle cx="12" cy="21" r="2"></circle>
                 </svg>
-                <span>预检体征数据 (由分诊/护士录入)</span>
+                <span>预检体征数据</span>
               </div>
               <t-button
  v-permission="{ any: ['appointment:checkin','queue:checkin'] }"                v-if="!['completed', 'arrived', 'settled', 'cancelled', 'no_show'].includes(appointment.status)"
@@ -920,7 +1078,7 @@ function handleViewProfile() {
                 <path d="M19.2 3v4.8c0 3.6-3.6 4.8-4.8 6.4"></path>
                 <circle cx="12" cy="21" r="2"></circle>
               </svg>
-              <span>上次预检体征数据 (由分诊/护士录入)</span>
+              <span>上次预检体征数据</span>
             </div>
             
             <div v-if="appointment.previous_pre_exam" class="vitals-grid">
@@ -1047,12 +1205,12 @@ function handleViewProfile() {
     </div>
 
     <!-- Patient History Table -->
-    <div class="panel" style="margin-top: 16px;">
+    <div class="panel history-inline-panel" style="margin-top: 16px;">
       <div class="panel-header">
         <div class="panel-title"><AppIcon name="history" />  历史预约（{{ historyTotal ?? '--' }}条）</div>
         <button class="btn btn-sm btn-outline" @click="openHistoryDialog">查看全部</button>
       </div>
-      <table class="data-table">
+      <table class="data-table history-desktop-table">
         <thead>
           <tr>
             <th>预约单号</th>
@@ -1082,6 +1240,27 @@ function handleViewProfile() {
           </tr>
         </tbody>
       </table>
+      <div class="mobile-inline-list history-mobile-list">
+        <div v-if="historyError" class="mobile-inline-empty">历史预约加载失败</div>
+        <div v-else-if="patientHistory.length === 0" class="mobile-inline-empty">暂无历史预约记录</div>
+        <div
+          v-for="hist in patientHistory.slice(0, 5)"
+          :key="hist.id"
+          class="mobile-inline-item"
+          @click="handleHistoryItemClick(hist)"
+        >
+          <div class="mobile-inline-top">
+            <span class="mobile-inline-no">{{ hist.appointment_no }}</span>
+            <span :class="['status-tag', getStatusTagClass(hist.status)]">
+              {{ getStatusText(hist.status) }}
+            </span>
+          </div>
+          <div class="mobile-inline-sub">
+            <span>{{ formatHistDate(hist.appointment_date) }} · {{ hist.store_name }} · {{ hist.doctor_name }}</span>
+            <ChevronRightIcon class="mobile-inline-arrow" />
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- 门诊收费结算收银弹窗 -->
@@ -1370,14 +1549,35 @@ function handleViewProfile() {
 
     <t-dialog v-model:visible="visitArchiveVisible" header="就诊档案" width="720px" :footer="null">
       <div class="visit-archive">
-        <div class="visit-archive-summary">{{ visitArchiveAppointment?.appointment_no }} · {{ formatShanghaiDateOnly(visitArchiveAppointment?.appointment_date) }} · {{ visitArchiveAppointment?.doctor_name }}</div>
+        <div class="visit-archive-hero">
+          <div class="visit-archive-hero-top">
+            <span class="visit-archive-no">{{ visitArchiveAppointment?.appointment_no || '—' }}</span>
+            <span class="visit-archive-date">{{ formatShanghaiDateOnly(visitArchiveRecords[0]?.visit_date || visitArchiveAppointment?.appointment_date) }}</span>
+          </div>
+          <div class="visit-archive-hero-meta">
+            {{ visitArchiveRecords[0]?.store_name || visitArchiveAppointment?.store_name || '默认门店' }} · {{ visitArchiveRecords[0]?.doctor_name || visitArchiveAppointment?.doctor_name || '接诊医生' }}
+          </div>
+        </div>
         <div v-if="visitArchiveLoading" class="visit-archive-state">正在加载档案…</div>
         <div v-else-if="visitArchiveError" class="visit-archive-state">{{ visitArchiveError }} <button class="btn btn-sm btn-outline" @click="openVisitArchive(visitArchiveAppointment)">重新加载</button></div>
         <div v-else-if="!visitArchiveRecords.length" class="visit-archive-state">暂无可查看的本次就诊档案</div>
-        <article v-for="record in visitArchiveRecords" v-else :key="record.id" class="visit-archive-record">
-          <div class="visit-archive-summary">{{ record.store_name }} · {{ record.doctor_name }} · {{ formatShanghaiDateOnly(record.visit_date) }}</div>
-          <section v-for="field in [{ key: 'diagnosis', label: '诊断' }, { key: 'prescription', label: '处方与治疗方案' }, { key: 'doctor_advice', label: '医嘱' }, { key: 'note', label: '备注' }]" :key="field.key">
-            <h4>{{ field.label }}</h4><p>{{ record[field.key] || '未填写' }}</p>
+        <article v-for="(record, idx) in visitArchiveRecords" v-else :key="record.id" class="visit-archive-record">
+          <div v-if="visitArchiveRecords.length > 1" class="visit-archive-submeta">
+            病历 #{{ idx + 1 }} · {{ record.store_name }} · {{ record.doctor_name }} · {{ formatShanghaiDateOnly(record.visit_date) }}
+          </div>
+          <section
+            v-for="field in [
+              { key: 'diagnosis', label: '诊断', highlight: true },
+              { key: 'prescription', label: '处方与治疗方案', highlight: true },
+              { key: 'doctor_advice', label: '医嘱', highlight: false },
+              { key: 'note', label: '备注', highlight: false }
+            ]"
+            :key="field.key"
+            class="visit-archive-section"
+            :class="{ 'is-highlight': field.highlight }"
+          >
+            <h4>{{ field.label }}</h4>
+            <p :class="{ 'is-empty': !record[field.key] }">{{ record[field.key] || '未填写' }}</p>
           </section>
         </article>
       </div>
@@ -1391,7 +1591,7 @@ function handleViewProfile() {
       :footer="null"
     >
       <div style="padding: 10px 0;">
-        <table class="data-table" style="width: 100%; border-collapse: collapse; margin-bottom: 16px;">
+        <table v-if="!isMobile" class="data-table" style="width: 100%; border-collapse: collapse; margin-bottom: 16px;">
           <thead>
             <tr style="background: #F9FAFB; border-bottom: 1px solid #E5E7EB; text-align: left; font-size: 12px; color: #4B5563;">
               <th style="padding: 10px 14px;">预约单号</th>
@@ -1419,9 +1619,41 @@ function handleViewProfile() {
             <tr v-else-if="historyPageError"><td :colspan="hasPermission('medical_record:view') ? 6 : 5">加载失败，请重新打开或切换页码重试</td></tr>
           </tbody>
         </table>
+        <MobilePullList
+          v-else
+          :has-more="historyHasMore"
+          :loading-more="historyLoadingMore"
+          :item-count="paginatedHistory.length"
+          :on-refresh="refreshMobileHistory"
+          :on-load-more="loadMoreMobileHistory"
+        >
+          <div class="mobile-inline-list">
+            <div v-if="historyLoading && paginatedHistory.length === 0" class="mobile-inline-empty">加载中...</div>
+            <div v-else-if="historyPageError && paginatedHistory.length === 0" class="mobile-inline-empty">加载失败，请重新打开或下拉重试</div>
+            <div v-else-if="paginatedHistory.length === 0" class="mobile-inline-empty">暂无历史预约记录</div>
+            <div
+              v-else
+              v-for="hist in paginatedHistory"
+              :key="hist.id"
+              class="mobile-inline-item"
+              @click="handleHistoryItemClick(hist)"
+            >
+              <div class="mobile-inline-top">
+                <span class="mobile-inline-no">{{ hist.appointment_no }}</span>
+                <span :class="['status-tag', getStatusTagClass(hist.status)]">
+                  {{ getStatusText(hist.status) }}
+                </span>
+              </div>
+              <div class="mobile-inline-sub">
+                <span>{{ formatHistDate(hist.appointment_date) }} · {{ hist.store_name }} · {{ hist.doctor_name }}</span>
+                <ChevronRightIcon class="mobile-inline-arrow" />
+              </div>
+            </div>
+          </div>
+        </MobilePullList>
         
-        <!-- 分页 -->
-        <div style="display: flex; justify-content: flex-end; margin-top: 10px; flex-wrap: wrap; max-width: 100%; overflow-x: auto;">
+        <!-- 分页（仅桌面端） -->
+        <div v-if="!isMobile" style="display: flex; justify-content: flex-end; margin-top: 10px; flex-wrap: wrap; max-width: 100%; overflow-x: auto;">
           <t-pagination
             v-model:current="historyPage"
             v-model:pageSize="historyPageSize"
@@ -1936,15 +2168,101 @@ function handleViewProfile() {
 .print-header {
   display: none;
 }
-.visit-archive { max-height: 65vh; overflow-y: auto; }
-.visit-archive-summary { color: #6b7280; font-size: 13px; margin-bottom: 16px; }
-.visit-archive-state { padding: 32px 0; text-align: center; color: #6b7280; }
-.visit-archive-record + .visit-archive-record { border-top: 1px solid #e5e7eb; padding-top: 20px; }
-.visit-archive-record h4 { margin: 16px 0 8px; font-size: 14px; }
-.visit-archive-record p { margin: 0 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.visit-archive {
+  max-height: 68vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.visit-archive-hero {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.visit-archive-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.visit-archive-no {
+  font-family: monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0F172A;
+}
+.visit-archive-date {
+  font-size: 12px;
+  font-weight: 600;
+  color: #2563EB;
+  background: #EFF6FF;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.visit-archive-hero-meta {
+  font-size: 12px;
+  color: #64748B;
+}
+.visit-archive-submeta {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 8px;
+}
+.visit-archive-state {
+  padding: 32px 0;
+  text-align: center;
+  color: #6B7280;
+}
+.visit-archive-record {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.visit-archive-record + .visit-archive-record {
+  border-top: 1px solid #E5E7EB;
+  padding-top: 14px;
+}
+.visit-archive-section {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.visit-archive-section.is-highlight {
+  background: #F0F6FF;
+  border-color: #DBEAFE;
+}
+.visit-archive-section h4 {
+  margin: 0 0 8px;
+  padding-left: 8px;
+  border-left: 3px solid #3B6BF5;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0F172A;
+  line-height: 1.3;
+}
+.visit-archive-section p {
+  margin: 0;
+  font-size: 14px;
+  color: #334155;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.visit-archive-section p.is-empty {
+  color: #94A3B8;
+}
 </style>
 
 <style>
+.print-voucher {
+  display: none;
+}
+
 @page {
   size: auto;
   margin: 0mm; /* Hides default browser header (title/date) and footer (URL/page numbers) */
@@ -2063,21 +2381,198 @@ function handleViewProfile() {
     overflow: visible !important;
     margin: 0 !important;
     padding: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+
+  .page-container > .panel,
+  .page-container > .card-grid-2 {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
   }
 
   .card-grid-2 {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 16px !important;
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .info-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .info-item {
+    padding: 10px 14px !important;
+    min-width: 0 !important;
   }
 
   .panel {
     border: 1px solid #E5E7EB !important;
+    border-radius: 12px !important;
     box-shadow: none !important;
-    margin-top: 12px !important;
     background: #FFF !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
+  }
+
+  .panel-header {
+    padding: 12px 14px !important;
+  }
+
+  .panel-body {
+    padding: 14px !important;
+  }
+
+  .history-desktop-table {
+    display: none !important;
+  }
+
+  .history-mobile-list {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .mobile-inline-item {
+    padding: 12px 14px !important;
+    border-bottom: 1px solid #F1F5F9 !important;
+  }
+
+  .mobile-inline-item:last-child {
+    border-bottom: none !important;
+  }
+
+  .mobile-inline-top {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    margin-bottom: 6px !important;
+  }
+
+  .mobile-inline-no {
+    font-family: monospace !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #111827 !important;
+  }
+
+  .mobile-inline-sub {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    font-size: 12px !important;
+    color: #64748B !important;
+  }
+
+  .mobile-inline-arrow {
+    display: none !important;
+  }
+
+  /* 预约详情页统一输出标准单据排版，隐藏网页视图卡片与交互元素 */
+  body:not(.printing-invoice) .page-container > :not(.print-voucher),
+  body:not(.printing-invoice) .print-header {
+    display: none !important;
+  }
+
+  body.printing-invoice .print-voucher {
+    display: none !important;
+  }
+
+  body:not(.printing-invoice) .print-voucher {
+    display: block !important;
+    width: 100% !important;
+    color: #111827 !important;
+    background: #FFFFFF !important;
+    font-size: 12px !important;
+    line-height: 1.5 !important;
+  }
+
+  .voucher-header {
+    text-align: center !important;
+    padding-bottom: 10px !important;
+    border-bottom: 2px solid #111827 !important;
+    margin-bottom: 10px !important;
+  }
+
+  .voucher-clinic {
+    font-size: 20px !important;
+    font-weight: 700 !important;
+    letter-spacing: 2px !important;
+    color: #000000 !important;
+  }
+
+  .voucher-title {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    color: #374151 !important;
+    margin-top: 2px !important;
+  }
+
+  .voucher-meta {
+    display: flex !important;
+    justify-content: space-between !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    font-size: 11px !important;
+    color: #374151 !important;
+    padding-bottom: 8px !important;
+    border-bottom: 1px dashed #9CA3AF !important;
+    margin-bottom: 12px !important;
+  }
+
+  .voucher-section-title {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    color: #000000 !important;
+    margin: 12px 0 6px !important;
+  }
+
+  .voucher-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    margin-bottom: 8px !important;
+    font-size: 11.5px !important;
+  }
+
+  .voucher-table th,
+  .voucher-table td {
+    border: 1px solid #4B5563 !important;
+    padding: 6px 8px !important;
+    text-align: left !important;
+    vertical-align: top !important;
+    color: #111827 !important;
+  }
+
+  .voucher-table th {
+    background: #F3F4F6 !important;
+    font-weight: 600 !important;
+    white-space: nowrap !important;
+    width: 84px !important;
+  }
+
+  .voucher-table thead th {
+    width: auto !important;
+  }
+
+  .voucher-footer {
+    margin-top: 16px !important;
+    padding-top: 10px !important;
+    border-top: 1px dashed #6B7280 !important;
+    font-size: 11px !important;
+    color: #4B5563 !important;
+  }
+
+  .voucher-tip {
+    margin-bottom: 14px !important;
+  }
+
+  .voucher-sign-row {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
   }
 
   .previous-vitals-section {
@@ -2085,13 +2580,104 @@ function handleViewProfile() {
   }
 }
 
+.history-mobile-list {
+  display: none;
+}
+
 @media (max-width: 768px) {
-  .card-grid-2,
-  .info-grid {
-    grid-template-columns: 1fr !important;
+  .history-desktop-table {
+    display: none !important;
   }
-  .info-item:nth-child(even) {
-    border-left: none;
+  .history-mobile-list {
+    display: flex !important;
+  }
+  .panel.history-inline-panel {
+    background: #FFFFFF !important;
+    border: 1px solid #F3F4F6 !important;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+  }
+  .page-container,
+  .panel,
+  .panel-body,
+  .card-grid-2 > div {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .page-container > .panel,
+  .page-container > .card-grid-2 {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+  }
+  .panel-header {
+    padding: 12px 14px;
+  }
+  .panel-body {
+    padding: 14px !important;
+  }
+  .card-grid-2 {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+  .info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .info-item {
+    padding: 10px 14px;
+    min-width: 0;
+  }
+  .info-value {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .mobile-inline-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .mobile-inline-item {
+    padding: 12px 14px;
+    border-bottom: 1px solid #F1F5F9;
+    cursor: pointer;
+    transition: background 150ms ease;
+  }
+  .mobile-inline-item:last-child {
+    border-bottom: none;
+  }
+  .mobile-inline-item:active {
+    background: #F8FAFC;
+  }
+  .mobile-inline-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .mobile-inline-no {
+    font-family: monospace;
+    font-size: 13px;
+    font-weight: 700;
+    color: #111827;
+  }
+  .mobile-inline-sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: #64748B;
+  }
+  .mobile-inline-arrow {
+    font-size: 16px;
+    color: #94A3B8;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .mobile-inline-empty {
+    padding: 20px 14px;
+    text-align: center;
+    font-size: 13px;
+    color: #9CA3AF;
   }
   .vitals-header-row {
     font-size: 12px;

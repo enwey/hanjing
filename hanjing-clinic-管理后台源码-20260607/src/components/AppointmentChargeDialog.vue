@@ -377,12 +377,31 @@ defineExpose({ open })
 .charge-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid #edf0f4; }
 @media (max-width: 768px) {
   .charge-dialog { max-height: none; overflow: visible; }
-}
-@media (max-width: 480px) {
-  .charge-method-options { grid-template-columns: 1fr; }
-  .charge-method-options label { justify-content: flex-start; }
+  .charge-breakdown { justify-content: space-between; gap: 6px 12px; }
+  .charge-heading { flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .charge-heading strong { font-size: 11px; letter-spacing: -0.01em; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .charge-heading :deep(.t-tag) { flex-shrink: 0; white-space: nowrap; }
+  .charge-operators { grid-template-columns: 84px minmax(0, 1fr); gap: 6px 8px; margin-top: 8px; padding-top: 10px; font-size: 12.5px; }
+  .charge-operators dd { text-align: right; }
+  .charge-footer {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px !important;
+    position: sticky;
+    bottom: 0;
+    background: #ffffff;
+    padding-bottom: 4px;
+    z-index: 2;
+  }
+  .charge-footer :deep(.t-button) {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 40px !important;
+    margin: 0 !important;
+  }
 }
 .charge-heading { justify-content: space-between; }
+.charge-actions:empty { display: none; }
 .charge-hint { color: #6b7280; margin: 0; font-size: 13px; }
 .charge-error { color: #be123c; margin: 0; }
 .charge-qr { width: 220px; max-width: 100%; justify-self: center; }

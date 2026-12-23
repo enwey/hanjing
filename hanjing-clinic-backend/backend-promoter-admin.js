@@ -103,6 +103,31 @@ export function registerBackendPromoterAdmin(app) {
     if(!(await readScopedPromoters(req.user,req.params.id)).length)return res.status(404).json({code:404,message:'推广员不存在或无权访问'});
     res.json({code:200,data:await promoterQr(req.params.id)});
   });
+  app.put('/api/admin/distribution/promoters/:id',authenticateToken,async(req,res)=>{
+    const [existing]=await readScopedPromoters(req.user,req.params.id);
+    if(!existing)return res.status(404).json({code:404,message:'推广员不存在或无权访问'});
+    const nickname=typeof req.body.nickname==='string'?req.body.nickname.trim():'';
+    const phoneClean=typeof req.body.phone==='string'?req.body.phone.trim():'';
+    const level=typeof req.body.level==='string'?req.body.level.trim():(existing.level||'bronze');
+    const hasAvatarField=Object.prototype.hasOwnProperty.call(req.body,'avatar_url');
+    const avatarClean=hasAvatarField?String(req.body.avatar_url||'').trim():String(existing.avatar_url||'').trim();
+    let avatarPath='';
+    try{avatarPath=avatarClean?(avatarClean.startsWith('/')?avatarClean:new URL(avatarClean).pathname):''}catch{}
+    if(!nickname||nickname.length>100||!['bronze','silver','gold','diamond'].includes(level)||(phoneClean&&!/^1[3-9]\d{9}$/.test(phoneClean))||(avatarClean&&(!/^\/uploads\/admin\/images\/promoter-avatar\/[a-zA-Z0-9_.-]+$/.test(avatarPath)||avatarClean.length>255))){
+      return res.status(400).json({code:400,message:'请填写1-100位推广员姓名与有效等级；联系电话选填，填写时需为11位有效手机号'});
+    }
+    await transaction(async conn=>{
+      await conn.execute(
+        'UPDATE distributors SET nickname=?, contact_phone=?, level=?, avatar_url=? WHERE id=?',
+        [nickname,phoneClean?encryptPII(phoneClean):null,level,avatarPath||null,req.params.id]
+      );
+      await conn.execute(
+        "INSERT INTO audit_logs(admin_id,action,target_type,target_id,details,status) VALUES(?,'update_promoter','distributor',?,?,'success')",
+        [req.user.id,String(req.params.id),JSON.stringify({nickname,level,has_phone:Boolean(phoneClean),has_avatar:Boolean(avatarPath)})]
+      );
+    });
+    res.json({code:200,message:'推广员信息已更新',data:{id:existing.id,name:nickname,phone:phoneClean,level,avatar_url:avatarPath||''}});
+  });
   app.put('/api/admin/distribution/promoters/:id/password',authenticateToken,async(req,res)=>{
     const password=req.body.password;
     if(typeof password!=='string'||password.length<8||password.length>64||!/[A-Za-z]/.test(password)||!/[0-9]/.test(password))return res.status(400).json({code:400,message:'密码需8-64位且包含字母和数字'});

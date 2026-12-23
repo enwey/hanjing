@@ -5,6 +5,7 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import request from '@/utils/request'
 import { navigateToParent } from '@/utils/routeNavigation'
+import { prepareImageForUpload } from '@/utils/imageCompress'
 import { MdEditor, MdPreview } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 
@@ -104,20 +105,19 @@ function handleImageError(event: Event) {
 }
 
 async function uploadImageFile(file: File, context = 'product-image'): Promise<string> {
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = reject
-    reader.readAsDataURL(file)
-  })
-  
+  const maxBytes = 2 * 1024 * 1024
+  const prepared = await prepareImageForUpload(file, { maxSizeBytes: maxBytes })
+  if (prepared.size > maxBytes) {
+    throw new Error('图片压缩后仍超过 2MB')
+  }
+
   const res: any = await request.post('/api/admin/uploads/images', {
-    fileName: file.name,
-    mimeType: file.type,
-    fileData: dataUrl,
+    fileName: prepared.fileName,
+    mimeType: prepared.mimeType,
+    fileData: prepared.fileData,
     context
   })
-  
+
   return res.data?.url || ''
 }
 

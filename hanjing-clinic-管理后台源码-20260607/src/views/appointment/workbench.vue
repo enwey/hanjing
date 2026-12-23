@@ -1160,7 +1160,7 @@ async function submitCreateAppt() {
                 </div>
               </div>
             </div>
-            <div style="display: flex; gap: 8px; flex-shrink: 0;">
+            <div class="patient-main-actions" style="display: flex; gap: 8px; flex-shrink: 0;">
               <t-button v-permission="'medical_record:view'" size="extra-small" theme="primary" variant="outline" @click="goToEmr(currentPatient)">
                 开始看诊
               </t-button>
@@ -1182,7 +1182,7 @@ async function submitCreateAppt() {
                 <path d="M19.2 3v4.8c0 3.6-3.6 4.8-4.8 6.4"></path>
                 <circle cx="12" cy="21" r="2"></circle>
               </svg>
-              <span>预检体征数据 (由分诊/护士录入)</span>
+              <span>预检体征数据</span>
             </div>
             
             <div v-if="currentPatient.pre_exam" class="vitals-grid">
@@ -1434,16 +1434,16 @@ async function submitCreateAppt() {
             <div class="mobile-card-list">
               <div v-for="(item, idx) in waitingQueue" :key="item.id" class="mobile-card">
                 <div class="mobile-card-head">
-                  <div style="min-width: 0; flex: 1;">
-                    <div class="mobile-card-title">{{ idx + 1 }}. {{ item.patientName }}</div>
-                    <div class="mobile-card-sub">{{ item.timeSlot }} · {{ item.type || '普通门诊' }}</div>
+                  <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+                    <span class="workbench-wait-idx">{{ idx + 1 }}</span>
+                    <div style="min-width: 0; flex: 1;">
+                      <div class="mobile-card-title">{{ item.patientName }}</div>
+                      <div class="mobile-card-sub">{{ item.timeSlot }} · {{ item.type || '普通门诊' }}{{ item.phone ? ` · ${item.phone}` : '' }}</div>
+                    </div>
                   </div>
                   <span v-if="item.status === 'pending'" class="status-tag gold">待报到签到</span>
                   <span v-else-if="item.status === 'called'" class="status-tag blue">已叫号</span>
                   <span v-else class="status-tag green">候诊中</span>
-                </div>
-                <div v-if="item.phone" class="mobile-card-body">
-                  <div class="mobile-card-row"><span>联系电话</span><span>{{ item.phone }}</span></div>
                 </div>
                 <div class="mobile-card-actions" @click.stop>
                   <button
@@ -2425,6 +2425,46 @@ textarea.form-control {
     background: #EFF4FF !important;
     color: #2563EB !important;
   }
+  .pane-header {
+    padding: 12px 14px;
+  }
+  .pane-title {
+    font-size: 14px;
+  }
+  .active-patient-card {
+    padding: 12px 14px;
+  }
+  .patient-main-info {
+    gap: 10px !important;
+    margin-bottom: 12px !important;
+  }
+  .patient-main-actions {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+    gap: 8px !important;
+  }
+  .patient-main-actions :deep(.t-button) {
+    width: 100%;
+    height: 32px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .patient-main-info :deep(.t-avatar) {
+    width: 40px !important;
+    height: 40px !important;
+    font-size: 16px !important;
+  }
+  .active-pat-name {
+    font-size: 16px;
+  }
+  .vitals-section {
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .section-sub-title {
+    margin-bottom: 8px;
+  }
   .active-patient-empty {
     padding: 12px 14px !important;
     min-height: auto !important;
@@ -2440,30 +2480,93 @@ textarea.form-control {
     color: #64748B !important;
     font-weight: 500 !important;
   }
-  .vitals-grid,
-  .workbench-history-grid,
+  .vitals-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+  .diagnostics-section {
+    margin-top: 12px !important;
+    padding-top: 12px !important;
+  }
+  .workbench-history-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-bottom: 10px !important;
+  }
   .workbench-diag-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
   }
   .workbench-diag-grid > div {
     border-right: none !important;
     padding-left: 0 !important;
     padding-right: 0 !important;
-    border-bottom: 1px solid #E5E7EB;
-    padding-bottom: 8px;
-  }
-  .workbench-diag-grid > div:last-child {
     border-bottom: none;
     padding-bottom: 0;
+  }
+  .workbench-diag-grid > div:first-child {
+    border-right: 1px solid #E5E7EB !important;
+    padding-right: 8px !important;
+  }
+  .workbench-diag-grid > div:last-child {
+    grid-column: 1 / -1;
+    border-top: 1px solid #E5E7EB;
+    padding-top: 8px;
   }
   .queue-tab-content {
     padding: 0 !important;
     overflow: visible;
   }
   .time-filter-wrapper {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     overflow-x: auto;
     scrollbar-width: none;
+  }
+  .workbench-right .mobile-card-list {
+    gap: 10px;
+  }
+  .workbench-right .mobile-card {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .workbench-right .mobile-card-head {
+    padding-bottom: 0;
+    border-bottom: none;
+    align-items: center;
+  }
+  .workbench-wait-idx {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #E5E7EB;
+    color: #9CA3AF;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .workbench-right .mobile-card-actions {
+    margin-top: 0;
+    padding-top: 10px;
+    gap: 8px;
+  }
+  .workbench-right .mobile-card-actions .btn {
+    height: 30px !important;
+    min-height: 30px !important;
+    padding: 0 12px !important;
+    font-size: 12px !important;
+    border-radius: 6px !important;
+  }
+  .workbench-right .mobile-card-empty {
+    padding: 24px 14px;
+    font-size: 13px;
+    color: #94A3B8;
+    text-align: center;
+    background: #FFFFFF;
+    border-radius: 12px;
+    border: 1px dashed #E2E8F0;
   }
   .time-filter-wrapper::-webkit-scrollbar {
     display: none;

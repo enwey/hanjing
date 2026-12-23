@@ -76,7 +76,7 @@ function cancelPayment() {
 
 function openRefund() {
   const now = new Date()
-  const localTime = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
+  const localTime = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace('T', ' ')
   Object.assign(refund, { amount: Number(props.order.pay_amount) / 100, method: props.order.pay_method, time: localTime, reference: '', evidence: '', confirmed: false })
   error.value = ''
   refundVisible.value = true
@@ -86,7 +86,7 @@ function registerRefund() {
   return perform(async () => {
     if (!refund.confirmed || (!refund.reference.trim() && !refund.evidence.trim())) throw new Error('请确认实际退款，并填写流水或凭证')
     const amount = Math.round(Number(refund.amount) * 100)
-    const date = new Date(refund.time)
+    const date = new Date(String(refund.time || '').replace(' ', 'T'))
     if (amount !== Number(props.order.pay_amount) || !Number.isFinite(date.getTime())) throw new Error('请输入全额实收金额和有效退款时间')
     const result: any = await request.post(`/api/admin/orders/${props.order.id}/offline-refund`, {
       amount, method: refund.method, refunded_at: date.toISOString(), reference: refund.reference, evidence: refund.evidence, confirmed: true
@@ -119,7 +119,7 @@ function handleWechatRefund() {
   <t-button v-if="wechatRefund" theme="default" :loading="busy" @click="handleWechatRefund">{{ order.wechat_refund_no ? '同步退款结果' : '确认原路退款' }}</t-button>
   <span v-if="error && !paymentVisible && !refundVisible" class="payment-error" role="alert">{{ error }}</span>
 
-  <t-dialog v-model:visible="paymentVisible" header="原付款单" placement="center" width="min(520px, 94vw)" :footer="false" :close-btn="!busy" :close-on-overlay-click="false" :close-on-esc-keydown="!busy">
+  <t-dialog v-model:visible="paymentVisible" attach="body" class="order-payment-dialog" header="原付款单" placement="center" width="min(520px, 94vw)" :footer="false" :close-btn="!busy" :close-on-overlay-click="false" :close-on-esc-keydown="!busy">
     <div class="payment-form">
       <div>订单号：{{ order.order_no }}</div>
       <div>应付：¥{{ (Number(order.pay_amount) / 100).toFixed(2) }}</div>
@@ -134,32 +134,41 @@ function handleWechatRefund() {
     </div>
   </t-dialog>
 
-  <t-dialog v-model:visible="refundVisible" header="登记已实际完成的线下退款" placement="center" width="min(560px, 94vw)" :footer="false" :close-btn="!busy" :close-on-overlay-click="false" :close-on-esc-keydown="!busy">
+  <t-dialog v-model:visible="refundVisible" attach="body" class="order-payment-dialog" header="登记已实际完成的线下退款" placement="center" width="min(560px, 94vw)" :footer="false" :close-btn="!busy" :close-on-overlay-click="false" :close-on-esc-keydown="!busy">
     <form class="payment-form" @submit.prevent="registerRefund">
       <label>实际退款金额（元）<input v-model.number="refund.amount" aria-label="实际退款金额" type="number" min="0.01" step="0.01" required :disabled="busy"></label>
-      <label>实际退款方式<select v-model="refund.method" aria-label="实际退款方式" :disabled="busy"><option value="cash">现金</option><option value="bank">银行转账</option></select></label>
-      <label>实际退款时间<input v-model="refund.time" aria-label="实际退款时间" type="datetime-local" step="1" required :disabled="busy"></label>
+      <label>实际退款方式<t-select v-model="refund.method" :disabled="busy" style="width: 100%;"><t-option value="cash" label="现金" /><t-option value="bank" label="银行转账" /></t-select></label>
+      <label>实际退款时间<t-date-picker v-model="refund.time" enable-time-picker format="YYYY-MM-DD HH:mm:ss" value-type="YYYY-MM-DD HH:mm:ss" placeholder="请选择实际退款时间" :disabled="busy" style="width: 100%;" /></label>
       <label>退款流水号<input v-model="refund.reference" aria-label="退款流水号" maxlength="150" :disabled="busy"></label>
       <label>凭证编号或存放位置<textarea v-model="refund.evidence" aria-label="凭证编号或存放位置" maxlength="1000" rows="3" :disabled="busy"></textarea></label>
-      <label class="payment-confirm"><input v-model="refund.confirmed" aria-label="已核实款项实际退还" type="checkbox" required :disabled="busy">已核实款项实际退还</label>
+      <label class="payment-confirm"><input v-model="refund.confirmed" aria-label="已核实款项实际退还" type="checkbox" required :disabled="busy"><span>已核实款项实际退还</span></label>
       <p v-if="error" class="payment-error" role="alert">{{ error }}</p>
       <t-button type="submit" theme="primary" :loading="busy">登记实际退款</t-button>
     </form>
   </t-dialog>
 </template>
 
-<style scoped>
-.payment-form { display: grid; gap: 14px; min-width: 0; max-height: calc(100dvh - 180px); overflow-y: auto; overflow-wrap: anywhere; padding-right: 2px; }
-.payment-form label { display: grid; gap: 6px; font-size: 14px; }
-.payment-form input, .payment-form select, .payment-form textarea { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid #d1d5db; border-radius: 4px; padding: 8px 10px; font: inherit; background: #fff; color: #111827; }
-.payment-form textarea { resize: vertical; }
-.payment-form .payment-confirm { display: flex; align-items: center; }
-.payment-confirm input { width: 18px; height: 18px; }
-.payment-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.payment-error { color: #be123c; margin: 0; overflow-wrap: anywhere; }
-.payment-qr { width: 220px; height: 220px; max-width: 100%; object-fit: contain; justify-self: center; }
+<style>
+.order-payment-dialog .payment-form { display: grid; gap: 14px; min-width: 0; max-height: calc(100dvh - 180px); overflow-y: auto; overflow-wrap: anywhere; padding-right: 2px; }
+.order-payment-dialog .payment-form label { display: grid; gap: 6px; font-size: 13.5px; font-weight: 500; color: #374151; }
+.order-payment-dialog .payment-form input:not(.t-input__inner):not([type="checkbox"]):not([type="radio"]),
+.order-payment-dialog .payment-form select,
+.order-payment-dialog .payment-form textarea { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 14px; background: #fff; color: #111827; }
+.order-payment-dialog .payment-form input:not(.t-input__inner):not([type="checkbox"]):not([type="radio"]),
+.order-payment-dialog .payment-form select { min-height: 38px; }
+.order-payment-dialog .payment-form .t-input { min-height: 38px; border-radius: 8px; border-color: #d1d5db; }
+.order-payment-dialog .payment-form textarea { resize: vertical; }
+.order-payment-dialog .payment-form .payment-confirm { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 13px; font-weight: 500; cursor: pointer; }
+.order-payment-dialog .payment-confirm input { width: 18px; height: 18px; min-height: 18px; padding: 0; flex-shrink: 0; accent-color: var(--td-brand-color, #3b6bf5); }
+.order-payment-dialog .payment-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.order-payment-dialog .payment-error { color: #be123c; margin: 0; overflow-wrap: anywhere; font-size: 13px; }
+.order-payment-dialog .payment-qr { width: 220px; height: 220px; max-width: 100%; object-fit: contain; justify-self: center; }
 @media (max-width: 768px) {
-  .payment-form { max-height: none; overflow: visible; padding-right: 0; }
-  .payment-form > .t-button { width: 100%; height: 42px; border-radius: 10px; font-weight: 600; }
+  .order-payment-dialog .payment-form { max-height: none; overflow: visible; padding-right: 0; gap: 12px; }
+  .order-payment-dialog .payment-form > .t-button { width: 100%; height: 42px; border-radius: 10px; font-weight: 600; }
 }
+</style>
+
+<style scoped>
+.payment-error { color: #be123c; margin: 0; overflow-wrap: anywhere; }
 </style>

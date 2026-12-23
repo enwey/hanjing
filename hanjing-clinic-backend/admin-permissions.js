@@ -117,7 +117,7 @@ export function requiredAdminPermissions(method, route, context = {}) {
   if (path === 'settings/wechat-pay-check') return ['settings:pay_check'];
   if (path === 'settings') return [read ? 'settings:view' : 'settings:edit'];
   if (/^database\//.test(path)) return ['database:' + (read ? 'view' : /query$/.test(path) ? 'query' : 'sync')];
-  if (path === 'uploads/images') return ['content:add','content:edit','product:add','product:edit','store:add','store:edit','doctor:add','doctor:edit','live:add','live:edit','banner:add','banner:edit','promoter:add'];
+  if (path === 'uploads/images') return ['content:add','content:edit','product:add','product:edit','store:add','store:edit','doctor:add','doctor:edit','live:add','live:edit','banner:add','banner:edit','promoter:add','promoter:edit'];
   if (path === 'uploads/files') return ['medical_record:attachment'];
   return null;
 }

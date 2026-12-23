@@ -157,25 +157,36 @@ async function submit() {
           <t-select v-model="productId" filterable placeholder="搜索并选择商品">
             <t-option v-for="product in products" :key="product.id" :value="product.id" :label="product.name" />
           </t-select>
-          <t-button variant="outline" :disabled="!productId" @click="addProduct">添加</t-button>
+          <t-button class="product-add-btn" variant="outline" :disabled="!productId" @click="addProduct">添加</t-button>
         </div>
         <div v-for="item in items" :key="item.product_id" class="product-row">
-          <span class="product-row-name">{{ item.product_name }} <small class="product-origin-price">(原价 ¥{{ (item.original_price / 100).toFixed(2) }})</small></span>
+          <div class="product-row-head">
+            <div class="product-row-title">
+              <span class="product-row-name">{{ item.product_name }}</span>
+              <small class="product-origin-price">原价 ¥{{ (item.original_price / 100).toFixed(2) }}</small>
+            </div>
+            <t-button class="product-remove-btn" variant="text" theme="danger" size="small" @click="removeProduct(item.product_id)">移除</t-button>
+          </div>
           <div class="product-row-controls">
             <label class="product-price-field">
-              <span>¥</span>
-              <input
-                :value="priceInputs[item.product_id] ?? (item.price / 100).toFixed(2)"
-                type="number"
-                min="0"
-                step="0.01"
-                aria-label="商品单价"
-                @input="onPriceInput(item.product_id, ($event.target as HTMLInputElement).value)"
-                @blur="onPriceBlur(item.product_id, item.price)"
-              >
+              <span class="field-caption">单价</span>
+              <span class="price-input-wrap">
+                <span class="price-prefix">¥</span>
+                <input
+                  :value="priceInputs[item.product_id] ?? (item.price / 100).toFixed(2)"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  aria-label="商品单价"
+                  @input="onPriceInput(item.product_id, ($event.target as HTMLInputElement).value)"
+                  @blur="onPriceBlur(item.product_id, item.price)"
+                >
+              </span>
             </label>
-            <input v-model.number="quantities[item.product_id]" type="number" min="1" step="1" aria-label="商品数量">
-            <t-button variant="text" @click="removeProduct(item.product_id)">移除</t-button>
+            <label class="product-qty-field">
+              <span class="field-caption">数量</span>
+              <input v-model.number="quantities[item.product_id]" type="number" min="1" step="1" aria-label="商品数量">
+            </label>
           </div>
         </div>
         <p v-if="!items.length" class="order-empty">请选择商品并添加到订单</p>
@@ -198,10 +209,12 @@ async function submit() {
       </fieldset>
       <div class="order-footer">
         <div class="order-total"><span>应付金额</span><strong>¥{{ (total / 100).toFixed(2) }}</strong></div>
-        <t-button v-if="!uncertain" variant="outline" :disabled="busy" @click="emit('close')">取消</t-button>
-        <t-button type="submit" theme="primary" :loading="busy" :disabled="loading || failed">
-          {{ uncertain ? '核对原订单' : '确认创建' }}
-        </t-button>
+        <div class="order-footer-actions">
+          <t-button v-if="!uncertain" variant="outline" :disabled="busy" @click="emit('close')">取消</t-button>
+          <t-button type="submit" theme="primary" :loading="busy" :disabled="loading || failed">
+            {{ uncertain ? '核对原订单' : '确认创建' }}
+          </t-button>
+        </div>
       </div>
     </form>
   </t-dialog>
@@ -224,27 +237,57 @@ async function submit() {
 :global(.order-create-modal .t-dialog__body) { padding-bottom: 0; }
 .order-total { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; color: #374151; }
 .order-total strong { color: var(--td-brand-color, #3b6bf5); font-size: 23px; font-variant-numeric: tabular-nums; }
+.order-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 @media (max-width: 768px) {
   .order-form { max-height: none; overflow: visible; }
   .order-fields { grid-template-columns: minmax(0, 1fr); }
-  .order-footer { flex-wrap: wrap; }
+  .product-add-btn { height: 40px !important; border-radius: 10px !important; padding: 0 16px !important; flex-shrink: 0; }
+  .order-footer {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 0 4px;
+    position: sticky;
+    bottom: 0;
+    background: #ffffff;
+    z-index: 2;
+  }
   .order-total { flex-basis: 100%; }
+  .order-footer-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px;
+    width: 100%;
+  }
+  .order-footer-actions :deep(.t-button) {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 40px !important;
+    margin: 0 !important;
+  }
 }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 label { gap: 6px; }
-.product-picker, .product-row, .order-footer { display: flex; align-items: center; gap: 12px; }
-.product-picker > :first-child, .product-row-name, .order-footer > strong { flex: 1; min-width: 0; }
-.product-row { padding: 8px 12px; background: #f5f7fa; border-radius: 8px; }
-.product-row-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.product-origin-price { color: #9ca3af; font-size: 12px; font-weight: 400; white-space: nowrap; }
-.product-price-field { display: flex; align-items: center; gap: 4px; font-size: 13px; color: #374151; }
-.product-price-field input { width: 88px; text-align: right; }
-.product-row-controls > input { width: 64px; text-align: center; }
-@media (max-width: 520px) {
-  .product-row { flex-wrap: wrap; }
-  .product-row-name { flex-basis: 100%; }
-  .product-row-controls { width: 100%; justify-content: flex-end; }
-}
+.product-picker, .order-footer { display: flex; align-items: center; gap: 12px; }
+.product-picker > :first-child, .order-footer > strong { flex: 1; min-width: 0; }
+.product-row { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 10px; }
+.product-row-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.product-row-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.product-row-name { font-size: 14px; font-weight: 600; color: #111827; line-height: 1.4; }
+.product-origin-price { color: #64748b; font-size: 12px; font-weight: 400; }
+.product-remove-btn { flex-shrink: 0; padding: 2px 4px !important; height: auto !important; }
+.product-row-controls { display: flex; align-items: center; gap: 12px; width: 100%; }
+.product-price-field, .product-qty-field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #475569; margin: 0; }
+.product-price-field { flex: 1; min-width: 0; }
+.product-qty-field { flex-shrink: 0; }
+.field-caption { white-space: nowrap; flex-shrink: 0; font-weight: 500; }
+.price-input-wrap { display: flex; align-items: center; flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; box-sizing: border-box; }
+.price-prefix { color: #64748b; font-size: 13px; margin-right: 4px; flex-shrink: 0; }
+.price-input-wrap input { flex: 1; min-width: 0; width: 100%; border: none; outline: none; padding: 0; font-size: 13px; color: #111827; background: transparent; text-align: right; }
+.product-qty-field input { width: 68px; height: 34px; padding: 0 8px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; text-align: center; font-size: 13px; color: #111827; box-sizing: border-box; }
 .cash-confirm { display: flex; align-items: center; }
 .order-footer { padding-top: 12px; border-top: 1px solid #edf0f4; }
 </style>

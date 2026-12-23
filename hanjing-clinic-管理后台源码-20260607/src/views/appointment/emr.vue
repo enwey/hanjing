@@ -1200,7 +1200,7 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
           
           <div class="form-body">
             <!-- Patient Archive History -->
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px dashed #E5E7EB;">
+            <div class="emr-archive-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px dashed #E5E7EB;">
               <div class="form-group">
                 <label class="form-label">既往病史 (更新至档案)</label>
                 <input 
@@ -1404,7 +1404,7 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
       :footer="null"
     >
       <div v-if="selectedHistoryRecord" class="record-detail-modal" style="padding: 10px 0; font-size: 14px; color: #374151; line-height: 1.6;">
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #E5E7EB;">
+        <div class="record-detail-meta" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #E5E7EB;">
           <div><strong>就诊时间:</strong> {{ formatDate(selectedHistoryRecord.visit_date) }}</div>
           <div><strong>就诊门店:</strong> {{ selectedHistoryRecord.store_name }}</div>
           <div><strong>接诊医生:</strong> {{ selectedHistoryRecord.doctor_name }} ({{ selectedHistoryRecord.doctor_title || '主任医师' }})</div>
@@ -2125,33 +2125,154 @@ function handlePrintMedicalRecord(receiptInfo?: any) {
 
 @media (max-width: 768px) {
   .page-container,
+  .workspace-body,
+  .column-left,
+  .column-right,
+  .panel,
+  .info-item,
+  .report-box,
+  .report-empty,
+  .form-group,
+  .history-item {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .workspace-body,
+  .column-left,
+  .column-right {
+    width: 100% !important;
+    gap: 12px !important;
+  }
+
   .panel {
-    min-width: 0;
+    width: 100% !important;
+    padding: 14px !important;
+    margin-top: 0 !important;
+    border-radius: 14px !important;
   }
 
   .panel-header {
-    padding: 12px 14px;
+    padding: 0 0 10px 0 !important;
+    margin-bottom: 12px !important;
   }
 
-  .panel-body {
-    padding: 14px !important;
+  .panel-body,
+  .treatment-form-body {
+    padding: 0 !important;
+    max-height: none !important;
+  }
+
+  .history-item:last-child {
+    margin-bottom: 0 !important;
   }
 
   .emr-layout,
   .card-grid-2,
   .patient-strip,
   .eval-grid,
-  .vitals-grid {
+  .vitals-grid,
+  .emr-archive-grid {
     grid-template-columns: 1fr !important;
     gap: 12px !important;
   }
 
-  .emr-vitals-grid {
+  .card-grid-2 > * {
+    grid-column: 1 / -1 !important;
+  }
+
+  .emr-archive-grid {
+    margin-bottom: 12px !important;
+    padding-bottom: 12px !important;
+  }
+
+  .info-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px 12px !important;
+  }
+
+  .emr-vitals-grid,
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
   }
 
   .emr-vitals-grid > div:last-child {
     grid-column: 1 / -1;
+  }
+
+  .reports-container {
+    gap: 10px !important;
+  }
+
+  .report-box {
+    padding: 12px !important;
+  }
+
+  .report-box-title {
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .report-empty {
+    padding: 12px !important;
+    line-height: 1.5;
+    word-break: break-word;
+  }
+
+  .form-body {
+    gap: 12px !important;
+  }
+
+  .form-control {
+    min-height: 38px;
+    font-size: 14px;
+    border-radius: 8px;
+  }
+
+  .text-area {
+    min-height: 84px;
+  }
+
+  .template-chips {
+    gap: 8px;
+  }
+
+  .template-chip {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+
+  .mobile-detail-actions .btn {
+    padding: 0 10px !important;
+    font-size: 13px !important;
+  }
+
+  .record-detail-meta {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+    padding: 10px 12px !important;
+    margin-bottom: 14px !important;
+    background: #F8FAFC;
+    border: 1px solid #EEF2F7 !important;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+
+  .record-detail-meta > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    text-align: right;
+  }
+
+  .record-detail-meta > div > strong {
+    color: #6B7280;
+    font-weight: 500;
+    flex-shrink: 0;
   }
 }
 </style>

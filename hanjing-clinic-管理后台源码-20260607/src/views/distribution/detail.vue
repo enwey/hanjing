@@ -5,6 +5,7 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import { navigateToParent } from '@/utils/routeNavigation'
 import request from '@/utils/request'
 import { formatShanghaiDateOnly, formatShanghaiDateTime } from '@/utils/dateTime'
+import ImageUploadField from '@/components/ImageUploadField.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -14,6 +15,7 @@ const activeTab = ref('info')
 const promoter = ref({
   id: distributorId.value,
   name: '',
+  avatar_url: '',
   level: 'silver',
   code: '',
   loginName: '',
@@ -54,6 +56,7 @@ const fetchDetail = async () => {
       promoter.value = {
         id: d.id.toString(),
         name: d.name,
+        avatar_url: d.avatar_url || '',
         level: d.level,
         code: d.code,
         loginName: d.loginName || '',
@@ -125,8 +128,59 @@ async function confirmStatus() {
   } finally { statusBusy.value = false }
 }
 
+const editVisible = ref(false)
+const editBusy = ref(false)
+const editForm = ref({ nickname: '', phone: '', level: 'bronze', avatar_url: '' })
+const editErrors = ref({ nickname: '', phone: '' })
+const LEVEL_OPTIONS = [
+  { label: '青铜推广员', value: 'bronze' },
+  { label: '银牌推广员', value: 'silver' },
+  { label: '金牌推广员', value: 'gold' },
+  { label: '钻石推广员', value: 'diamond' }
+]
+
+function validateEditForm() {
+  const next = { nickname: '', phone: '' }
+  const name = editForm.value.nickname.trim()
+  const phone = editForm.value.phone.trim()
+  if (!name) next.nickname = '请输入推广员姓名'
+  else if (name.length > 100) next.nickname = '姓名长度不能超过100个字符'
+  if (phone && !/^1[3-9]\d{9}$/.test(phone)) next.phone = '请输入有效的11位手机号'
+  editErrors.value = next
+  return !next.nickname && !next.phone
+}
+
 function handleEdit() {
-  router.push('/promoter/edit/' + distributorId.value)
+  editForm.value = {
+    nickname: promoter.value.name || '',
+    phone: promoter.value.phone || '',
+    level: promoter.value.level || 'bronze',
+    avatar_url: promoter.value.avatar_url || ''
+  }
+  editErrors.value = { nickname: '', phone: '' }
+  editVisible.value = true
+}
+
+async function confirmEdit() {
+  if (editBusy.value || !validateEditForm()) return
+  editBusy.value = true
+  try {
+    const res: any = await request.put(`/api/admin/distribution/promoters/${distributorId.value}`, {
+      nickname: editForm.value.nickname.trim(),
+      phone: editForm.value.phone.trim(),
+      level: editForm.value.level,
+      avatar_url: editForm.value.avatar_url
+    })
+    if (res.code === 200) {
+      editVisible.value = false
+      MessagePlugin.success('推广员信息已更新')
+      await fetchDetail()
+    }
+  } catch (error: any) {
+    MessagePlugin.error(error?.response?.data?.message || '保存失败')
+  } finally {
+    editBusy.value = false
+  }
 }
 
 onMounted(() => {
@@ -413,6 +467,32 @@ onMounted(() => {
       </div>
     </div>
     <t-dialog v-model:visible="statusVisible" :header="promoter.status === 'active' ? '停用推广资格' : '启用推广资格'" width="480px" :confirm-btn="{content:'确认',loading:statusBusy}" @confirm="confirmStatus"><t-form label-align="top"><t-form-item :label="promoter.status === 'active' ? '停用原因' : '说明（选填）'"><t-textarea v-model="statusReason" :maxlength="500" placeholder="此说明将通知关联的小程序账号" /></t-form-item></t-form></t-dialog>
+    <t-dialog v-model:visible="editVisible" header="编辑推广员" width="640px" :confirm-btn="{ content: '保存修改', loading: editBusy }" @confirm="confirmEdit">
+      <t-form :data="editForm" label-align="top" class="promoter-edit-form">
+        <t-form-item label="头像（选填）" class="promoter-form-full">
+          <ImageUploadField
+            v-model="editForm.avatar_url"
+            label="头像"
+            context="promoter-avatar"
+            :max-size-mb="2"
+            ratio-label="1:1"
+            :ratio="1"
+            :min-width="240"
+            :min-height="240"
+            preview-ratio="1 / 1"
+          />
+        </t-form-item>
+        <t-form-item label="推广员姓名" required :status="editErrors.nickname ? 'error' : undefined" :help="editErrors.nickname">
+          <t-input v-model="editForm.nickname" :maxlength="100" placeholder="请输入推广员姓名" @input="editErrors.nickname = ''" />
+        </t-form-item>
+        <t-form-item label="联系电话" :status="editErrors.phone ? 'error' : undefined" :help="editErrors.phone">
+          <t-input v-model="editForm.phone" :maxlength="11" placeholder="选填，11位手机号" @input="editErrors.phone = ''" />
+        </t-form-item>
+        <t-form-item label="推广员等级" class="promoter-form-full">
+          <t-select v-model="editForm.level" :options="LEVEL_OPTIONS" placeholder="请选择推广员等级" />
+        </t-form-item>
+      </t-form>
+    </t-dialog>
   </div>
 </template>
 
@@ -755,7 +835,22 @@ onMounted(() => {
 .page-container {
   min-width: 0;
 }
+.promoter-edit-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.promoter-edit-form :deep(.t-form__item) {
+  margin-bottom: 0;
+  min-width: 0;
+}
+.promoter-edit-form :deep(.promoter-form-full) {
+  grid-column: 1 / -1;
+}
 @media (max-width: 768px) {
+  .promoter-edit-form {
+    gap: 10px 12px;
+  }
   .tabs {
     overflow-x: auto;
     scrollbar-width: none;

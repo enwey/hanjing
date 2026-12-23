@@ -946,15 +946,29 @@ const filteredTodayAppointments = computed(() => {
           </div>
         </div>
 
-        <!-- Right: Store Selector -->
-        <div class="selector-right" style="flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
-          <span class="selector-lbl" style="display: inline-flex; align-items: center; gap: 4px;">
-            接诊门店：
-          </span>
-          <select v-model="selectedStore" class="selector-dropdown">
-            <option value="all">全部门店</option>
-            <option v-for="s in storeOptions" :key="s" :value="s">{{ s }}</option>
-          </select>
+        <!-- Right: Search & Store Selector -->
+        <div class="selector-right" style="flex-shrink: 0; display: flex; align-items: center; gap: 12px;">
+          <t-input
+            v-model="searchKeyword"
+            name="queue-search-keyword"
+            placeholder="搜索医生/门店/患者"
+            autocomplete="off"
+            clearable
+            style="width: 220px;"
+          >
+            <template #prefix-icon>
+              <AppIcon name="search" />
+            </template>
+          </t-input>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="selector-lbl" style="display: inline-flex; align-items: center; gap: 4px;">
+              接诊门店：
+            </span>
+            <select v-model="selectedStore" class="selector-dropdown">
+              <option value="all">全部门店</option>
+              <option v-for="s in storeOptions" :key="s" :value="s">{{ s }}</option>
+            </select>
+          </div>
         </div>
       </div>
       <div v-else class="filter-bar">
@@ -1114,7 +1128,7 @@ const filteredTodayAppointments = computed(() => {
 
         <!-- Waiting List -->
         <div class="waiting-section">
-          <div class="section-title">⏳ 候诊队列 ({{ q.waitingList.length }}人)</div>
+          <div class="section-title"><AppIcon name="clock" /> 候诊队列 ({{ q.waitingList.length }}人)</div>
           <div class="waiting-list">
             <div v-for="(item, idx) in q.waitingList" :key="item.id" class="waiting-item">
               <div class="wait-left">
@@ -1651,6 +1665,12 @@ const filteredTodayAppointments = computed(() => {
   color: #374151;
 }
 
+.selector-right :deep(.t-input) {
+  height: 32px;
+  border-radius: 8px;
+  border-color: #D1D5DB;
+}
+
 .selector-dropdown {
   height: 32px;
   padding: 0 12px;
@@ -1730,9 +1750,86 @@ const filteredTodayAppointments = computed(() => {
   .queue-filter-panel .mobile-search-filter-row {
     width: 100% !important;
   }
+  .queue-filter-panel .filter-bar {
+    padding: 0 !important;
+  }
   .queue-grid {
     grid-template-columns: 1fr !important;
     gap: 12px;
+  }
+  .doctor-card {
+    border-radius: 14px;
+  }
+  .doctor-header {
+    padding: 12px 14px;
+  }
+  .doc-name {
+    font-size: 15px;
+  }
+  .current-section {
+    padding: 12px 14px;
+  }
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .current-patient-card {
+    padding: 10px 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pat-name {
+    font-size: 14px;
+  }
+  .no-patient {
+    padding: 10px 12px;
+    border-radius: 8px;
+  }
+  .waiting-section {
+    padding: 12px 14px;
+  }
+  .waiting-list {
+    gap: 8px;
+    max-height: none;
+  }
+  .waiting-item {
+    padding: 10px 12px;
+    border-radius: 8px;
+    gap: 10px;
+  }
+  .wait-left {
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+  }
+  .wait-idx {
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .wait-name {
+    font-size: 14px;
+    line-height: 1.3;
+  }
+  .wait-time {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .wait-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .wait-right :deep(.t-button),
+  .action-row :deep(.t-button) {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .no-waiting {
+    padding: 12px 0;
   }
 }
 </style>
