@@ -1210,7 +1210,7 @@ function handleViewProfile() {
         <div class="panel-title"><AppIcon name="history" />  历史预约（{{ historyTotal ?? '--' }}条）</div>
         <button class="btn btn-sm btn-outline" @click="openHistoryDialog">查看全部</button>
       </div>
-      <table class="data-table history-desktop-table">
+      <table v-if="!isMobile" class="data-table history-desktop-table">
         <thead>
           <tr>
             <th>预约单号</th>
@@ -1240,7 +1240,7 @@ function handleViewProfile() {
           </tr>
         </tbody>
       </table>
-      <div class="mobile-inline-list history-mobile-list">
+      <div v-else class="mobile-inline-list history-mobile-list">
         <div v-if="historyError" class="mobile-inline-empty">历史预约加载失败</div>
         <div v-else-if="patientHistory.length === 0" class="mobile-inline-empty">暂无历史预约记录</div>
         <div
