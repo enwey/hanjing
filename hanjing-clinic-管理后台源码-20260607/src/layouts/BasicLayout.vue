@@ -389,6 +389,14 @@ async function selectChatUser(userId: number) {
   if (user) user.unread = 0
 }
 
+function handleMobileChatBack() {
+  if (isMobile.value && selectedUserId.value) {
+    selectedUserId.value = null
+    return
+  }
+  isChatVisible.value = false
+}
+
 function consultationImageUrl(message: string) {
   if (!/^\[image\]\/uploads\/medical-attachments\//.test(message)) return ''
   const apiOrigin = import.meta.env.PROD ? '' : (import.meta.env.VITE_API_BASE_URL || '')
@@ -1021,15 +1029,33 @@ onUnmounted(() => {
          ========================================== -->
     <t-drawer
       v-model:visible="isChatVisible"
-      header="在线咨询（实时聊天）"
-      size="960px"
+      :size="isMobile ? '100%' : '960px'"
+      :close-btn="!isMobile"
       :footer="false"
       :body-style="{ padding: 0, overflow: 'hidden' }"
       destroy-on-close
     >
+      <template #header>
+        <div class="chat-drawer-header">
+          <button
+            v-if="isMobile"
+            type="button"
+            class="chat-mobile-back-btn"
+            @click="handleMobileChatBack"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+            <span>返回</span>
+          </button>
+          <span class="chat-drawer-title">
+            {{ isMobile && selectedUserId ? (chatUsers.find(u => u.id === selectedUserId)?.name || '在线咨询') : '在线咨询（实时聊天）' }}
+          </span>
+        </div>
+      </template>
       <div class="chat-container">
         <!-- Sidebar -->
-        <div class="chat-sidebar">
+        <div v-show="!isMobile || !selectedUserId" class="chat-sidebar">
           <div class="chat-search-bar">
             <div class="chat-search-input-wrapper">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="chat-search-icon">
@@ -1132,7 +1158,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Empty State -->
-        <div v-else class="chat-empty-state">
+        <div v-else-if="!isMobile" class="chat-empty-state">
           <div class="chat-empty-icon-wrapper">
             <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
@@ -2563,21 +2589,92 @@ onUnmounted(() => {
 }
 
 @media (max-width: 768px) {
+  .chat-drawer-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .chat-mobile-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 30px;
+    padding: 0 10px 0 6px;
+    border: 1px solid #E2E8F0;
+    border-radius: 999px;
+    background: #F8FAFC;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .chat-drawer-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #0F172A;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .chat-container {
     flex-direction: column;
+    height: 100%;
   }
 
   .chat-sidebar {
     width: 100%;
-    max-height: 185px;
+    height: 100%;
+    max-height: none;
+    flex: 1;
     border-right: none;
-    border-bottom: 1px solid #E2E8F0;
+    border-bottom: none;
+  }
+
+  .chat-search-input-wrapper {
+    height: 36px;
+    border-radius: 999px;
   }
 
   .chat-main {
+    width: 100%;
+    height: 100%;
     min-width: 0;
     min-height: 0;
     flex: 1;
+  }
+
+  .chat-header {
+    padding: 10px 14px;
+  }
+
+  .chat-messages {
+    padding: 12px;
+  }
+
+  .chat-input-area {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+
+  .chat-quick-replies {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+
+  .chat-quick-replies::-webkit-scrollbar {
+    display: none;
+  }
+
+  .quick-reply-label,
+  .quick-reply-tag {
+    flex-shrink: 0;
   }
 
   .global-search-results {

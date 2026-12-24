@@ -32,7 +32,12 @@ const backendReferralRetentionDays = ref<number | null>(7)
 const enableDistribution = ref(false)
 const autoApproveWithdraw = ref(false)
 
-// 3. 支付配置
+// 3. 企业微信提醒设置
+const wecomAppointmentNotifyEnabled = ref(false)
+const wecomAppointmentWebhookUrl = ref('')
+const testingWecom = ref(false)
+
+// 4. 支付配置
 const wechatPayAppId = ref('')
 const wechatPayMchId = ref('')
 const wechatPaySerialNo = ref('')
@@ -53,10 +58,10 @@ async function loadSettings() {
     if (res && res.code === 200 && res.data) {
       const data = res.data
       secretConfigured.value = res.configured || {}
-      bookingAdvanceDays.value = data.booking_advance_days ?? null
+      bookingAdvanceDays.value = (data.booking_advance_days != null && data.booking_advance_days !== '') ? Number(data.booking_advance_days) : 7
       bookingHours.value = String(data.booking_hours ?? '').trim() || defaultBookingHours
-      bookingInterval.value = data.booking_interval ?? null
-      bookingCancelLimit.value = data.booking_cancel_limit ?? ''
+      bookingInterval.value = (data.booking_interval != null && data.booking_interval !== '') ? Number(data.booking_interval) : 30
+      bookingCancelLimit.value = String(data.booking_cancel_limit ?? '').trim() || '就诊前2小时'
       requireDeposit.value = data.require_deposit ?? false
       depositAmount.value = data.deposit_amount == null ? null : (data.deposit_amount / 100)
 
@@ -66,6 +71,9 @@ async function loadSettings() {
       backendReferralRetentionDays.value = data.backend_referral_retention_days ?? 7
       enableDistribution.value = data.enable_distribution ?? false
       autoApproveWithdraw.value = false
+
+      wecomAppointmentNotifyEnabled.value = data.wecom_appointment_notify_enabled ?? false
+      wecomAppointmentWebhookUrl.value = data.wecom_appointment_webhook_url ?? ''
 
       wechatPayAppId.value = data.wechat_pay_app_id ?? ''
       wechatPayMchId.value = data.wechat_pay_mch_id ?? ''
@@ -96,6 +104,10 @@ async function handleSaveAll() {
     MessagePlugin.warning('后台推广码保留期限需为 0-3650 之间的整数天（0 表示永久）')
     return
   }
+  if (wecomAppointmentNotifyEnabled.value && !wecomAppointmentWebhookUrl.value.trim() && !secretConfigured.value.wecom_appointment_webhook_url) {
+    MessagePlugin.warning('开启企业微信提醒前，请先填写群机器人 Webhook 地址')
+    return
+  }
   saving.value = true
   try {
     const payload = {
@@ -112,6 +124,9 @@ async function handleSaveAll() {
       backend_referral_retention_days: backendReferralRetentionDays.value,
       enable_distribution: enableDistribution.value,
       auto_approve_withdraw: autoApproveWithdraw.value,
+
+      wecom_appointment_notify_enabled: wecomAppointmentNotifyEnabled.value,
+      wecom_appointment_webhook_url: wecomAppointmentWebhookUrl.value.trim(),
 
       wechat_pay_app_id: wechatPayAppId.value,
       wechat_pay_mch_id: wechatPayMchId.value,
@@ -139,6 +154,28 @@ async function handleSaveAll() {
 
 function handleReset() {
   loadSettings()
+}
+
+async function handleTestWecom() {
+  if (testingWecom.value) return
+  if (!wecomAppointmentWebhookUrl.value.trim() && !secretConfigured.value.wecom_appointment_webhook_url) {
+    MessagePlugin.warning('请先填写或保存企业微信群机器人 Webhook 地址')
+    return
+  }
+  testingWecom.value = true
+  try {
+    const res: any = await request.post('/api/admin/settings/wecom-test', {
+      webhook_url: wecomAppointmentWebhookUrl.value.trim() || undefined
+    })
+    if (res && res.code === 200) {
+      MessagePlugin.success(res.message || '测试消息已发送至企业微信群')
+    }
+  } catch (err: any) {
+    console.error('企业微信测试发送失败', err)
+    MessagePlugin.error(err?.response?.data?.message || err?.message || '企业微信测试发送失败')
+  } finally {
+    testingWecom.value = false
+  }
 }
 
 
@@ -240,7 +277,7 @@ function handleReset() {
                 <input type="number" class="form-control-inner form-control-inner-suffix" v-model.number="backendReferralRetentionDays" min="0" max="3650" step="1">
                 <span class="input-suffix">天</span>
               </div>
-              <small style="color: #6B7280; font-size: 12px;">扫码后有效保留天数，0 表示永久有效，默认 7 天</small>
+              <small style="color: #6B7280; font-size: 12px;">0 表示永久有效，默认 7 天</small>
             </div>
             <div class="form-group full">
               <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -264,11 +301,83 @@ function handleReset() {
         </div>
       </div>
 
+      <!-- Panel 3: 企业微信预约提醒 -->
+      <div class="panel wecom-panel" style="margin: 0;">
+        <div class="panel-header">
+          <div class="panel-title"><AppIcon name="bell" />  企业微信预约提醒</div>
+          <span v-if="secretConfigured.wecom_appointment_webhook_url" class="wecom-badge">已配置 Webhook</span>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="form-group full">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+                <div>
+                  <label class="form-label" style="margin-bottom: 2px;">开启预约支付后企业微信提醒</label>
+                  <small style="color: #6B7280; font-size: 12px;">小程序线上支付、免支付预约及后台/收银台确认收款后自动推送至企业微信群</small>
+                </div>
+                <label class="switch" style="flex-shrink: 0;">
+                  <input type="checkbox" v-model="wecomAppointmentNotifyEnabled">
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+            <div class="form-group full">
+              <label class="form-label">群机器人 Webhook 地址</label>
+              <div class="wecom-webhook-row">
+                <input
+                  type="text"
+                  class="form-control"
+                  v-model="wecomAppointmentWebhookUrl"
+                  :placeholder="secretConfigured.wecom_appointment_webhook_url ? '已配置 Webhook（留空保持不变，如需更换请粘贴新地址）' : 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...'"
+                >
+                <button
+                  type="button"
+                  class="btn btn-outline wecom-test-btn"
+                  @click="handleTestWecom"
+                  :disabled="testingWecom"
+                >
+                  {{ testingWecom ? '发送中...' : '测试发送' }}
+                </button>
+              </div>
+              <small style="color: #6B7280; font-size: 12px;">在企业微信群中添加「群机器人」并复制 Webhook 地址；未配置时可由服务端环境变量兜底</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
     </div>
   </div>
 </template>
 
 <style scoped>
+.wecom-panel {
+  grid-column: 1 / -1;
+}
+.wecom-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #15803D;
+  background: #DCFCE7;
+}
+.wecom-webhook-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.wecom-webhook-row .form-control {
+  flex: 1;
+  min-width: 0;
+}
+.wecom-test-btn {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 18px;
+  white-space: nowrap;
+}
 .card-grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -299,13 +408,22 @@ function handleReset() {
 /* === 表单样式 === */
 .form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px 16px;
 }
 .form-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+.form-group :deep(.t-select__wrap),
+.form-group :deep(.t-input__wrap),
+.form-group :deep(.t-input),
+.form-group :deep(.t-input__inner) {
+  width: 100%;
+  min-width: 0;
 }
 .form-group.full {
   grid-column: span 2;
@@ -318,6 +436,7 @@ function handleReset() {
 }
 .form-control {
   width: 100%;
+  min-width: 0;
   padding: 8px 12px;
   border: 1px solid #D1D5DB;
   border-radius: 8px;
@@ -409,15 +528,29 @@ select.form-control {
     padding: 14px !important;
   }
   .form-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px 10px !important;
+  }
+  .form-group.full {
+    grid-column: span 2;
   }
   .form-control,
   .form-control-inner {
     font-size: 14px;
+    min-width: 0;
+  }
+  .form-control-inner {
+    width: 0;
   }
   .template-grid {
     grid-template-columns: 1fr;
+  }
+  .wecom-webhook-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .wecom-test-btn {
+    width: 100%;
   }
 }
 
@@ -457,6 +590,8 @@ select.form-control {
 }
 .form-control-inner {
   flex: 1;
+  width: 0;
+  min-width: 0;
   border: none;
   outline: none;
   background: transparent;

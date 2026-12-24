@@ -1,4 +1,5 @@
 import { businessError } from './distribution-ledger.js';
+import { triggerWecomAppointmentPaidNotification } from './wecom-notifier.js';
 
 export const RESCHEDULABLE_STATUSES = new Set(['pending_payment', 'pending', 'confirmed']);
 export const TERMINAL_STATUSES = new Set(['completed', 'arrived', 'settled', 'cancelled', 'no_show', 'refunding', 'refunded']);
@@ -40,7 +41,10 @@ export async function assertAppointmentFeesPaid(conn, appointment) {
 export async function settlePaidAppointmentOrder(conn, order, appointment) {
   if (!appointment || appointment.status !== 'pending_payment' || !order.pay_at || !PAID_STATUSES.has(order.status)
     || !orderCoversAppointmentFees(order, appointment)) return;
-  await conn.execute("UPDATE appointments SET status='pending',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_payment'", [appointment.id]);
+  const [updated] = await conn.execute("UPDATE appointments SET status='pending',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_payment'", [appointment.id]);
+  if (updated.affectedRows === 1) {
+    triggerWecomAppointmentPaidNotification(appointment.id, { paymentLabel: '已确认收款' });
+  }
 }
 
 export async function assertConsultationAllowed(conn, appointment, medicalRecord = {}, allowAmendment = false) {

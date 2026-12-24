@@ -1,4 +1,5 @@
 import { notifyBusiness } from './notification-center.js';
+import { triggerWecomAppointmentPaidNotification } from './wecom-notifier.js';
 import crypto from 'node:crypto';
 import { businessError } from './distribution-ledger.js';
 import { appointmentFeeSnapshot, orderCoversAppointmentFees } from './appointment-workflow.js';
@@ -97,6 +98,9 @@ export async function settleCharge(conn, appointment, charge, payment = null, pa
   } else {
     await conn.execute("UPDATE appointments SET status='pending',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_payment'", [appointment.id]);
     if (appointment.user_id) await syncUserMembership(appointment.user_id, conn, 'appointment_charge');
+    triggerWecomAppointmentPaidNotification(appointment.id, {
+      paymentLabel: online(charge) ? '线上支付成功' : '已确认收款'
+    });
   }
   await notifyBusiness(conn, 'appointment', appointment.id, conflict ? 'payment_conflict' : 'paid', {onceKey:String(charge.id)});
   await recordChargeAudit(conn, audit, 'collect_appointment_charge', appointment.id,

@@ -4,6 +4,7 @@ import {
 import { resolveImPatient, validateImText } from '../im-access.js';
 import { recordCommunityLike } from '../community-notifications.js';
 import { writeNotification, notifyBusiness, runAndNotify, installNotificationRoutes } from '../notification-center.js';
+import { triggerWecomAppointmentPaidNotification } from '../wecom-notifier.js';
 import { toAbsoluteAssetUrl } from '../public-urls.js';
 import { createInviteQrCache } from '../distribution-invite-qr.js';
 import { publicAvatar } from '../brand-avatar.js';
@@ -1186,6 +1187,7 @@ export async function finalizePaidAppointment(conn, appt, userId, paymentPayload
   // Appointment fees belong to the appointment, not a seeded product ID.
   await writeNotification(conn, {userId:resolvedUserId, title:"预约支付成功", content:`您已成功支付预约费用 ¥${(totalPayAmount / 100).toFixed(2)} 元。预约号: ${appt.appointment_no}。`, type:"appointment", businessType:"appointment", businessId:appt.id});
   await syncUserMembership(resolvedUserId, conn);
+  triggerWecomAppointmentPaidNotification(appt.id, { paymentLabel: '线上支付成功' });
   return true;
 }
 
@@ -5111,6 +5113,10 @@ app.post('/api/v1/appointments', authenticateWxToken, async (req, res) => {
       await notifyBusiness(conn, 'appointment', newId, 'created');
       return { id: newId };
     });
+
+    if (initialStatus === 'pending' && !result.existing) {
+      triggerWecomAppointmentPaidNotification(result.id, { paymentLabel: '免支付预约成功' });
+    }
 
     const o = {
       id: result.id,

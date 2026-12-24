@@ -4,6 +4,7 @@ import { publishPatientMessage } from '../im-socket.js';
 import { resolveImPatient } from '../im-access.js';
 import { notifyAppointmentStatus, notifyConsultationCompleted, notifyScheduleImpact, notifyAvailabilityImpact, notifyFittingDateChange, notifyFollowupCompleted } from '../clinical-notifications.js';
 import { writeNotification, notifyBusiness, runAndNotify } from '../notification-center.js';
+import { getWecomAppointmentConfig, postWecomWebhook, triggerWecomAppointmentPaidNotification, validateWecomWebhookUrl } from '../wecom-notifier.js';
 import { getPublicOrigin as buildRequestOrigin } from '../public-urls.js';
 import { completeFittingTreatment } from '../fulfillment-treatment.js';
 import { readDistributionTrends } from '../distribution-trends.js';
@@ -163,7 +164,7 @@ const formatDateOnly = (value) => {
   return formatShanghaiDate(date);
 };
 
-const isSecretSetting = key => /secret|password|private_key|api_v[23]_key|access_token|refresh_token/i.test(key);
+const isSecretSetting = key => /secret|password|private_key|api_v[23]_key|access_token|refresh_token|webhook_url/i.test(key);
 
 function ensureOperationPermission(req, res) {
   if (!hasAdminPermission(req.user, requiredAdminPermissions(req.method, req.route?.path, req.permissionContext || req))) {
@@ -2005,6 +2006,10 @@ app.post('/api/admin/appointments', authenticateToken, async (req, res) => {
       await notifyBusiness(conn, 'appointment', inserted.insertId, 'created');
       return { id: inserted.insertId };
     });
+
+    if (initialStatus === 'pending') {
+      triggerWecomAppointmentPaidNotification(result.id, { paymentLabel: '免支付预约成功' });
+    }
 
     // Log admin action
     await logAdminAction(req.user.id, 'create_appointment', 'appointment', result.id, {
@@ -8967,6 +8972,14 @@ app.post('/api/admin/settings', authenticateToken, async (req, res) => {
             throw err;
           }
           strVal = String(days);
+        } else if (key === 'wecom_appointment_notify_enabled') {
+          strVal = (val === true || val === 'true') ? 'true' : 'false';
+        } else if (key === 'wecom_appointment_webhook_url') {
+          const check = validateWecomWebhookUrl(val);
+          if (!check.valid) {
+            throw Object.assign(new Error(check.message), { statusCode: 400 });
+          }
+          strVal = check.url;
         }
         await conn.execute(
           'INSERT INTO system_settings (key_name, key_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE key_value = ?',
@@ -8980,6 +8993,44 @@ app.post('/api/admin/settings', authenticateToken, async (req, res) => {
     console.error('Update Settings Error:', error);
     await logAdminAction(req.user.id, 'update_settings', 'system', null, { keys: Object.keys(req.body || {}) }, req.ip || null, 'fail', error.message || '保存设置失败');
     res.status(error.statusCode || 500).json({ code: error.statusCode || 500, message: error.message || '保存设置失败' });
+  }
+});
+
+app.post('/api/admin/settings/wecom-test', authenticateToken, async (req, res) => {
+  if (!ensureOperationPermission(req, res)) return;
+  try {
+    const inputUrl = String(req.body?.webhook_url || '').trim();
+    const { webhookUrl: savedUrl } = await getWecomAppointmentConfig();
+    const targetUrl = inputUrl || savedUrl;
+    const check = validateWecomWebhookUrl(targetUrl);
+    if (!check.valid) {
+      return res.status(400).json({ code: 400, message: check.message });
+    }
+    const nowText = new Intl.DateTimeFormat('zh-CN', {
+      timeZone: 'Asia/Shanghai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    }).format(new Date());
+    await postWecomWebhook(check.url, {
+      msgtype: 'markdown',
+      markdown: {
+        content: [
+          '**企业微信预约提醒测试消息**',
+          `> 状态：<font color="info">连接正常</font>`,
+          `> 触发说明：当预约完成支付或确认收款后，将自动推送预约详情至此群`,
+          `> 发送时间：${nowText}`
+        ].join('\n')
+      }
+    });
+    res.json({ code: 200, message: '测试消息已发送至企业微信群' });
+  } catch (error) {
+    console.error('WeCom test webhook error:', error);
+    res.status(502).json({ code: 502, message: error.message || '企业微信测试发送失败' });
   }
 });
 
