@@ -2036,4 +2036,21 @@ div::-webkit-scrollbar-thumb:hover {
     width: 100% !important;
     min-width: 0 !important;
   }
+
+  /* Prevent iOS Safari / mobile WebView auto-zoom on input focus and double-tap zoom */
+  html,
+  body {
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select,
+  .t-input__inner,
+  .t-textarea__inner,
+  .form-control,
+  .form-control-inner {
+    font-size: 16px !important;
+  }
 }

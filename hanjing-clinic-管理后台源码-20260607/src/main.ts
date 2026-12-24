@@ -67,6 +67,28 @@ if (typeof document !== 'undefined') {
     },
     true
   )
+
+  // Block iOS Safari two-finger pinch-zoom and rapid double-tap zoom
+  const preventZoomGesture = (event: Event) => {
+    event.preventDefault()
+  }
+  document.addEventListener('gesturestart', preventZoomGesture, { passive: false })
+  document.addEventListener('gesturechange', preventZoomGesture, { passive: false })
+  document.addEventListener('gestureend', preventZoomGesture, { passive: false })
+  document.addEventListener(
+    'touchstart',
+    (event: TouchEvent) => {
+      if (event.touches.length > 1) event.preventDefault()
+    },
+    { passive: false }
+  )
+  document.addEventListener(
+    'touchmove',
+    (event: TouchEvent) => {
+      if (event.touches.length > 1) event.preventDefault()
+    },
+    { passive: false }
+  )
 }
 
 app.mount('#app')
