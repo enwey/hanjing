@@ -9,10 +9,41 @@ import MobilePullList from '@/components/MobilePullList.vue'
 const { isMobile } = useIsMobile()
 const loading=ref(false),tickets=ref<any[]>([]),cases=ref<any[]>([]),admins=ref<any[]>([]),visible=ref(false)
 const form=ref<any>({fulfillment_case_id:'',issue_type:'',description:'',assigned_technician_id:''})
-const caseSearch=ref(''),casePage=ref(1),caseTotal=ref(0)
-async function loadCases(){try{const r:any=await request.get('/api/admin/after-sales/options/cases',{params:{page:casePage.value,pageSize:20,search:caseSearch.value.trim()||undefined}});cases.value=r.data||[];caseTotal.value=Number(r.pagination?.total||0)}catch{cases.value=[];caseTotal.value=0;MessagePlugin.error('加载履约单失败')}}
-function searchCases(){casePage.value=1;form.value.fulfillment_case_id='';loadCases()}
-function changeCasePage(info:any){casePage.value=info.current;form.value.fulfillment_case_id='';loadCases()}
+const issueTypeOptions = ['微调复查', '佩戴不适', '设备异常', '配件更换', '其他']
+const caseSearch=ref(''),casePage=ref(1),caseTotal=ref(0),casesLoading=ref(false)
+let caseSearchTimer: ReturnType<typeof setTimeout> | null = null
+async function loadCases(append = false){
+  casesLoading.value = true
+  try{
+    const r:any=await request.get('/api/admin/after-sales/options/cases',{params:{page:casePage.value,pageSize:20,search:caseSearch.value.trim()||undefined}})
+    const list = r.data || []
+    if (append) {
+      const existingIds = new Set(cases.value.map((x:any) => Number(x.id)))
+      cases.value = [...cases.value, ...list.filter((x:any) => !existingIds.has(Number(x.id)))]
+    } else {
+      cases.value = list
+    }
+    caseTotal.value=Number(r.pagination?.total||0)
+  }catch{
+    if (!append) { cases.value=[]; caseTotal.value=0 }
+    MessagePlugin.error('加载履约单失败')
+  }finally{
+    casesLoading.value = false
+  }
+}
+function onCaseSearch(keyword: string){
+  caseSearch.value = keyword || ''
+  if (caseSearchTimer) clearTimeout(caseSearchTimer)
+  caseSearchTimer = setTimeout(() => {
+    casePage.value = 1
+    loadCases(false)
+  }, 250)
+}
+function loadMoreCases(){
+  if (casesLoading.value || cases.value.length >= caseTotal.value) return
+  casePage.value += 1
+  loadCases(true)
+}
 const labels:Record<string,string>={pending:'待处理',assigned:'已分配',processing:'处理中',resolved:'已解决',closed:'已关闭'}
 const staffName=(x:any)=>x.real_name||x.name||x.username
 const caseLabel=(x:any)=>`#${x.id} · ${x.patient_name||'患者'} · ${x.order_no||'订单'}`
@@ -175,42 +206,41 @@ onMounted(load)
   <t-dialog v-model:visible="visible" header="新建售后工单" :on-confirm="create">
     <div class="form form-grid">
       <div class="form-field full">
-        <span class="field-label">搜索履约单</span>
-        <div class="case-search-row">
-          <input v-model="caseSearch" placeholder="患者、档案号、订单号" @keyup.enter="searchCases">
-          <button type="button" class="btn btn-primary case-search-btn" @click="searchCases">搜索</button>
-        </div>
-        <t-pagination
-          v-if="caseTotal > 0"
-          class="case-pagination"
-          :current="casePage"
-          :page-size="20"
-          :total="caseTotal"
-          :show-page-size="false"
-          size="small"
-          @change="changeCasePage"
-        />
-      </div>
-      <div class="form-field">
-        <span class="field-label">履约单</span>
-        <t-select v-model="form.fulfillment_case_id" placeholder="请选择">
-          <t-option label="请选择" value="" />
+        <span class="field-label">履约单 <span class="required">*</span></span>
+        <t-select
+          v-model="form.fulfillment_case_id"
+          filterable
+          clearable
+          :loading="casesLoading"
+          :filter="() => true"
+          placeholder="搜索或选择履约单（患者、档案号、订单号）"
+          @search="onCaseSearch"
+        >
           <t-option v-for="item in cases" :key="item.id" :label="caseLabel(item)" :value="String(item.id)" />
+          <template v-if="cases.length < caseTotal" #panelBottomContent>
+            <div class="case-dropdown-footer">
+              <span>已加载 {{ cases.length }} / {{ caseTotal }} 条</span>
+              <button type="button" class="case-load-more-btn" :disabled="casesLoading" @click.stop="loadMoreCases">
+                {{ casesLoading ? '加载中...' : '加载更多' }}
+              </button>
+            </div>
+          </template>
         </t-select>
       </div>
       <div class="form-field">
         <span class="field-label">处理技师</span>
-        <t-select v-model="form.assigned_technician_id" placeholder="暂不分配">
-          <t-option label="暂不分配" value="" />
+        <t-select v-model="form.assigned_technician_id" placeholder="暂不分配" clearable>
           <t-option v-for="item in admins" :key="item.id" :label="staffName(item)" :value="String(item.id)" />
         </t-select>
       </div>
-      <div class="form-field full">
-        <span class="field-label">问题类型</span>
-        <input v-model="form.issue_type" placeholder="如：设备异常、佩戴不适">
+      <div class="form-field">
+        <span class="field-label">问题类型 <span class="required">*</span></span>
+        <t-select v-model="form.issue_type" placeholder="请选择问题类型" clearable>
+          <t-option v-for="opt in issueTypeOptions" :key="opt" :label="opt" :value="opt" />
+        </t-select>
       </div>
       <div class="form-field full">
-        <span class="field-label">问题说明</span>
+        <span class="field-label">问题说明 <span class="required">*</span></span>
         <textarea v-model="form.description" rows="4" placeholder="请描述具体售后问题" />
       </div>
     </div>
@@ -283,20 +313,19 @@ onMounted(load)
 .form label { display: flex; flex-direction: column; gap: 6px; color: #374151; font-size: 13px; font-weight: 600; min-width: 0; }
 .form .field-label { color: #374151; font-size: 13px; font-weight: 600; }
 .form .full { grid-column: 1 / -1; }
-.case-search-row { display: flex; align-items: center; gap: 8px; }
-.case-search-row input { flex: 1; min-width: 0; }
-.case-search-btn { height: 36px; padding: 0 14px; flex-shrink: 0; white-space: nowrap; border-radius: 8px; }
-.case-pagination { margin-top: 6px; }
-.form input, .form select, .form textarea { width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; font: inherit; font-weight: 400; color: #1F2937; background: #fff; outline: none; }
-.form input, .form select { height: 36px; }
-.form input:focus, .form select:focus, .form textarea:focus { border-color: var(--primary-500); box-shadow: 0 0 0 2px rgba(59,107,245,.1); }
+.case-dropdown-footer { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-top: 1px solid #F1F5F9; font-size: 12px; color: #64748B; }
+.case-load-more-btn { border: none; background: transparent; color: var(--primary-500); font-size: 12px; font-weight: 600; cursor: pointer; padding: 2px 6px; }
+.case-load-more-btn:disabled { color: #94A3B8; cursor: not-allowed; }
+.form input:not(.t-input__inner), .form select, .form textarea:not(.t-textarea__inner) { width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; font: inherit; font-weight: 400; color: #1F2937; background: #fff; outline: none; }
+.form input:not(.t-input__inner), .form select { height: 36px; }
+.form input:not(.t-input__inner):focus, .form select:focus, .form textarea:not(.t-textarea__inner):focus { border-color: var(--primary-500); box-shadow: 0 0 0 2px rgba(59,107,245,.1); }
 @media (max-width: 768px) {
   .panel { background: transparent !important; border: none !important; box-shadow: none !important; }
   .list-toolbar { min-height: auto; flex-direction: row !important; justify-content: space-between !important; align-items: center !important; padding: 4px 2px 8px !important; }
   .panel-body { padding: 0 !important; overflow-x: hidden; }
   .mobile-card-list { padding: 0; }
   .mobile-card-empty { background: #FFFFFF; border: 1px solid #EEF2F7; border-radius: 12px; padding: 48px 16px; text-align: center; color: #94A3B8; font-size: 13.5px; }
-  .form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 4px 0; }
+  .form { grid-template-columns: 1fr; gap: 12px; padding: 4px 0; }
   #after-sales-action { max-height: none; overflow: visible; padding: 0; }
 }
 </style>

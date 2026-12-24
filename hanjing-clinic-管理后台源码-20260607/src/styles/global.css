@@ -1510,7 +1510,7 @@ div::-webkit-scrollbar-thumb:hover {
   .form-control,
   .filter-input,
   .filter-select,
-  .form input:not([type="checkbox"]):not([type="radio"]),
+  .form input:not([type="checkbox"]):not([type="radio"]):not(.t-input__inner),
   .form select {
     min-height: 40px !important;
     border-radius: 10px !important;
@@ -1532,7 +1532,7 @@ div::-webkit-scrollbar-thumb:hover {
     background-size: 14px 14px !important;
   }
 
-  .form textarea,
+  .form textarea:not(.t-textarea__inner),
   textarea.form-control {
     min-height: 84px !important;
     border-radius: 10px !important;
