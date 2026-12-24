@@ -34,7 +34,10 @@ function unwrapList(response) {
 Page({
   data: {
     loading: true,
+    loadingMore: false,
     hasLoaded: false,
+    hasMore: false,
+    page: 1,
     loadError: '',
     records: [],
     summary: {
@@ -48,23 +51,34 @@ Page({
     await this.loadPage({ silent: this.data.hasLoaded });
   },
 
+  onReachBottom() {
+    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) return;
+    this.loadPage({ silent: true, append: true });
+  },
+
   onUnload() {
     this._unloaded = true;
   },
 
   async loadPage(options = {}) {
     const generation = sessionStore.getLoginGeneration();
-    if (this.recordsGeneration !== generation) this.setData({ records: [] });
+    if (this.recordsGeneration !== generation) this.setData({ records: [], page: 1, hasMore: false });
     this.recordsGeneration = generation;
     const isCurrent = () => !this._unloaded && generation === sessionStore.getLoginGeneration();
     const silent = !!options.silent;
-    if (!silent) {
+    const append = !!options.append;
+    const nextPage = append ? (this.data.page + 1) : 1;
+    const PAGE_SIZE = 20;
+
+    if (append) {
+      this.setData({ loadingMore: true });
+    } else if (!silent) {
       this.setData({ loading: true, loadError: '' });
     }
     try {
-      const response = await api.getWithdrawRecords();
+      const response = await api.getWithdrawRecords({ page: nextPage, pageSize: PAGE_SIZE });
       if (!isCurrent()) return;
-      const records = unwrapList(response).map((record) => {
+      const incoming = unwrapList(response).map((record) => {
         const accountInfo = record.accountInfo || {};
         const accountLabel = accountInfo.label || (
           accountInfo.method === 'bank'
@@ -84,6 +98,16 @@ Page({
           createdDate: formatChinaDate(record.createdAt || ''),
         };
       });
+      const payload = response && response.data ? response.data : {};
+      const existing = append ? this.data.records : [];
+      const existingIds = new Set(existing.map((item) => item.id));
+      const records = append
+        ? existing.concat(incoming.filter((item) => !existingIds.has(item.id)))
+        : incoming;
+      const total = Number(payload.total || 0);
+      const hasMore = typeof payload.hasMore === 'boolean'
+        ? payload.hasMore
+        : (total > 0 ? records.length < total : incoming.length >= PAGE_SIZE);
       const completed = records.filter((record) => ['paid', 'completed', 'transferred', 'success'].includes(record.status));
       const totalAmount = completed.reduce((sum, record) => sum + record.actualAmountValue, 0);
       const completedCount = completed.length;
@@ -91,6 +115,9 @@ Page({
       this.setData({
         hasLoaded: true,
         loading: false,
+        loadingMore: false,
+        hasMore,
+        page: nextPage,
         records,
         summary: {
           totalAmountLabel: '¥' + (totalAmount / 100).toFixed(2),
@@ -100,14 +127,16 @@ Page({
       });
     } catch (error) {
       if (!isCurrent()) return;
-      if (!this.data.hasLoaded) {
+      if (!append && !this.data.hasLoaded) {
         this.setData({
           loading: false,
+          loadingMore: false,
+          hasMore: false,
           loadError: (error && error.message) || '加载提现记录失败',
         });
         return;
       }
-      this.setData({ loading: false });
+      this.setData({ loading: false, loadingMore: false });
       wx.showToast({ title: (error && error.message) || '加载提现记录失败', icon: 'none' });
     }
   },

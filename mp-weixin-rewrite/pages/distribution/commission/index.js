@@ -57,7 +57,10 @@ function normalizeCommission(commission) {
 Page({
   data: {
     loading: true,
+    loadingMore: false,
     hasLoaded: false,
+    hasMore: false,
+    page: 1,
     loadError: '',
     selectedTab: 'all',
     tabList: TAB_LIST,
@@ -77,6 +80,11 @@ Page({
     await this.loadPage({ silent: this.data.hasLoaded });
   },
 
+  onReachBottom() {
+    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) return;
+    this.loadPage({ silent: true, append: true });
+  },
+
   onUnload() {
     this._loadRequestId = (this._loadRequestId || 0) + 1;
   },
@@ -84,38 +92,67 @@ Page({
   async loadPage(options = {}) {
     const requestId = this._loadRequestId = (this._loadRequestId || 0) + 1;
     const silent = !!options.silent;
-    if (!silent) {
-      this.setData({ loading: true, loadError: '' });
+    const append = !!options.append;
+    const activeTab = options.tab !== undefined ? options.tab : this.data.selectedTab;
+    const nextPage = append ? (this.data.page + 1) : 1;
+    const PAGE_SIZE = 20;
+
+    if (append) {
+      this.setData({ loadingMore: true });
+    } else if (!silent) {
+      this.setData({ loading: true, loadError: '', selectedTab: activeTab });
     }
     try {
+      const query = { page: nextPage, pageSize: PAGE_SIZE };
+      if (activeTab && activeTab !== 'all') {
+        query.status = activeTab;
+      }
       const [statsResponse, commissionsResponse] = await Promise.all([
-        api.getDistributionCommissionStats(),
-        api.getDistributionCommissions(),
+        !append ? api.getDistributionCommissionStats() : Promise.resolve(null),
+        api.getDistributionCommissions(query),
       ]);
       if (requestId !== this._loadRequestId) return;
-      const stats = unwrapObject(statsResponse);
-      const commissions = unwrapList(commissionsResponse).map(normalizeCommission);
-      this.setData({
+      const incoming = unwrapList(commissionsResponse).map(normalizeCommission);
+      const payload = commissionsResponse && commissionsResponse.data ? commissionsResponse.data : {};
+      const existing = append ? this.data.commissions : [];
+      const existingIds = new Set(existing.map((item) => item.id));
+      const commissions = append
+        ? existing.concat(incoming.filter((item) => !existingIds.has(item.id)))
+        : incoming;
+      const total = Number(payload.total || 0);
+      const hasMore = typeof payload.hasMore === 'boolean'
+        ? payload.hasMore
+        : (total > 0 ? commissions.length < total : incoming.length >= PAGE_SIZE);
+      const nextState = {
         hasLoaded: true,
         loading: false,
-        totalCommissionLabel: formatAmountYuan(stats.totalCommission || 0),
-        frozenCommissionLabel: formatAmountYuan(stats.frozenCommission || 0),
-        availableCommissionLabel: formatAmountYuan(stats.availableCommission || 0),
+        loadingMore: false,
+        hasMore,
+        page: nextPage,
         commissions,
-      });
-      this.refreshVisibleCommissions(this.data.selectedTab, commissions);
+      };
+      if (statsResponse) {
+        const stats = unwrapObject(statsResponse);
+        nextState.totalCommissionLabel = formatAmountYuan(stats.totalCommission || 0);
+        nextState.frozenCommissionLabel = formatAmountYuan(stats.frozenCommission || 0);
+        nextState.availableCommissionLabel = formatAmountYuan(stats.availableCommission || 0);
+      }
+      this.setData(nextState);
+      this.refreshVisibleCommissions(activeTab, commissions);
     } catch (error) {
       if (requestId !== this._loadRequestId) return;
-      if (!this.data.hasLoaded) {
+      if (!append && !this.data.hasLoaded) {
         this.setData({
           loading: false,
+          loadingMore: false,
+          hasMore: false,
           loadError: (error && error.message) || '加载佣金明细失败',
           commissions: [],
           visibleCommissions: [],
         });
         return;
       }
-      this.setData({ loading: false });
+      this.setData({ loading: false, loadingMore: false });
       wx.showToast({ title: (error && error.message) || '加载佣金明细失败', icon: 'none' });
     }
   },
@@ -141,6 +178,8 @@ Page({
 
   handleTabTap(event) {
     const tabKey = String(event.currentTarget.dataset.tabKey || 'all');
-    this.refreshVisibleCommissions(tabKey);
+    if (tabKey === this.data.selectedTab && this.data.hasLoaded) return;
+    this.setData({ selectedTab: tabKey });
+    this.loadPage({ silent: false, append: false, tab: tabKey });
   },
 });

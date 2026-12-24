@@ -18,8 +18,8 @@ async function submitCommunityContent(options) {
 function getMyCommunityActivity(type, page) {
   return request({ url: '/community/my-activity', method: 'GET', data: { type, page }, failMessage: '加载社区记录失败' });
 }
-function getCommunityPosts() {
-  return request({ url: '/community/posts', method: 'GET', failMessage: '加载社区帖子失败' });
+function getCommunityPosts(query) {
+  return request({ url: '/community/posts', method: 'GET', data: query, failMessage: '加载社区帖子失败' });
 }
 
 function getCommunityPostDetail(postId) {

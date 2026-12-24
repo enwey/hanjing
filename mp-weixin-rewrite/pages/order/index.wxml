@@ -30,7 +30,7 @@
         </view>
 
         <view wx:for="{{item.items}}" wx:key="productId" class="order-item">
-          <image wx:if="{{item.productImage}}" src="{{item.productImage}}" mode="aspectFill" class="order-item__cover-image" />
+          <image wx:if="{{item.productImage}}" src="{{item.productImage}}" mode="aspectFill" lazy-load="{{true}}" webp="{{true}}" class="order-item__cover-image" />
           <view wx:else class="order-item__placeholder"></view>
           <view class="order-item__body">
             <text class="order-item__name">{{item.productName}}</text>
@@ -48,6 +48,12 @@
 
     <view wx:else class="state-card">
       <text class="state-text">暂无订单</text>
+    </view>
+
+    <view wx:if="{{visibleOrders.length}}" class="list-footer">
+      <text wx:if="{{loadingMore}}" class="list-footer__text">正在加载更多...</text>
+      <text wx:elif="{{hasMore}}" class="list-footer__text">上拉加载更多</text>
+      <text wx:else class="list-footer__text">已显示全部订单</text>
     </view>
 
     <view class="safe-bottom"></view>

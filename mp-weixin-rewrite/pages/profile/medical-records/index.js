@@ -25,7 +25,10 @@ function formatDateTimeText(value) {
 Page({
   data: {
     loading: true,
+    loadingMore: false,
     hasLoaded: false,
+    hasMore: false,
+    page: 1,
     members: [],
     memberOptions: [],
     memberIndex: 0,
@@ -54,29 +57,52 @@ Page({
     }
   },
 
+  onReachBottom() {
+    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) return;
+    this.loadPage({ silent: true, append: true });
+  },
+
   async loadPage(options = {}) {
     const silent = !!options.silent;
-    if (!silent) {
+    const append = !!options.append;
+    const nextPage = append ? (this.data.page + 1) : 1;
+    const PAGE_SIZE = 20;
+
+    if (append) {
+      this.setData({ loadingMore: true });
+    } else if (!silent) {
       this.setData({ loading: true });
     }
     try {
-      const memberRes = await api.getFamilyMembers();
-      const members = (memberRes.data && memberRes.data.list) || memberRes.list || [];
-      let selectedPatientId = this.getStoragePatientId();
-      if (!selectedPatientId || !members.some((item) => String(item.id) === String(selectedPatientId))) {
-        const selfMember = members.find((item) => item.relation === "self") || members[0] || null;
-        selectedPatientId = selfMember ? String(selfMember.id) : "";
-        this.setStoragePatientId(selectedPatientId);
+      let members = this.data.members;
+      let memberOptions = this.data.memberOptions;
+      let memberIndex = this.data.memberIndex;
+      let selectedPatientId = this.data.selectedPatientId;
+
+      if (!append) {
+        const memberRes = await api.getFamilyMembers();
+        members = (memberRes.data && memberRes.data.list) || memberRes.list || [];
+        selectedPatientId = this.getStoragePatientId();
+        if (!selectedPatientId || !members.some((item) => String(item.id) === String(selectedPatientId))) {
+          const selfMember = members.find((item) => item.relation === "self") || members[0] || null;
+          selectedPatientId = selfMember ? String(selfMember.id) : "";
+          this.setStoragePatientId(selectedPatientId);
+        }
+        memberOptions = members.map((item) => {
+          const label = MEMBER_LABEL_MAP[item.relation] || "成员";
+          const displayName = item.displayName || item.name || "";
+          return displayName ? `${displayName}（${label}）` : label;
+        });
+        memberIndex = Math.max(0, members.findIndex((item) => String(item.id) === String(selectedPatientId)));
       }
-      const memberOptions = members.map((item) => {
-        const label = MEMBER_LABEL_MAP[item.relation] || "成员";
-        const displayName = item.displayName || item.name || "";
-        return displayName ? `${displayName}（${label}）` : label;
-      });
-      const memberIndex = Math.max(0, members.findIndex((item) => String(item.id) === String(selectedPatientId)));
-      const recordRes = await api.getMedicalRecords(selectedPatientId ? { patientId: selectedPatientId } : {});
+
+      const query = { page: nextPage, pageSize: PAGE_SIZE };
+      if (selectedPatientId) {
+        query.patientId = selectedPatientId;
+      }
+      const recordRes = await api.getMedicalRecords(query);
       const rawRecords = (recordRes.data && recordRes.data.list) || recordRes.list || [];
-      const records = rawRecords.map((item) => {
+      const incoming = rawRecords.map((item) => {
         const typeMeta = RECORD_TYPE_MAP[item.type] || RECORD_TYPE_MAP.first;
         return {
           id: String(item.id),
@@ -93,6 +119,17 @@ Page({
           typeBg: `${typeMeta.color}18`,
         };
       });
+      const existing = append ? this.data.records : [];
+      const existingIds = new Set(existing.map((item) => item.id));
+      const records = append
+        ? existing.concat(incoming.filter((item) => !existingIds.has(item.id)))
+        : incoming;
+      const payload = (recordRes && recordRes.data) || {};
+      const total = Number(payload.total || 0);
+      const hasMore = typeof payload.hasMore === 'boolean'
+        ? payload.hasMore
+        : (total > 0 ? records.length < total : incoming.length >= PAGE_SIZE);
+
       this.setData({
         hasLoaded: true,
         members,
@@ -100,15 +137,18 @@ Page({
         memberIndex,
         selectedPatientId,
         records,
+        page: nextPage,
+        hasMore,
         loading: false,
-      }, () => this.focusNotificationRecord());
+        loadingMore: false,
+      }, () => { if (!append) this.focusNotificationRecord(); });
     } catch (err) {
       console.error("加载病历档案失败", err);
       wx.showToast({ title: err.message || "加载病历档案失败", icon: "none" });
-      if (!this.data.hasLoaded) {
-        this.setData({ records: [], loading: false });
+      if (!append && !this.data.hasLoaded) {
+        this.setData({ records: [], loading: false, loadingMore: false, hasMore: false });
       } else {
-        this.setData({ loading: false });
+        this.setData({ loading: false, loadingMore: false });
       }
     }
   },

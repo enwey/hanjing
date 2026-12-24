@@ -14,6 +14,8 @@ const MEMBER_DISCOUNT_RATE_MAP = {
   diamond: 0.85,
 };
 
+const PAGE_SIZE = 16;
+
 const DEFAULT_CATEGORY_TABS = [
   { key: 'all', label: '全部' },
   { key: 'device', label: '医疗器械' },
@@ -119,7 +121,10 @@ Page({
 
   data: {
     loading: true,
+    loadingMore: false,
     hasLoaded: false,
+    hasMore: false,
+    page: 1,
     selectedCategory: 'all',
     categories: DEFAULT_CATEGORY_TABS,
     products: [],
@@ -142,60 +147,99 @@ Page({
   async loadProducts(options = {}) {
     const requestId = this._loadRequestId = (this._loadRequestId || 0) + 1;
     const silent = !!options.silent;
-    if (!silent) {
-      this.setData({ loading: true });
+    const append = !!options.append;
+    const activeCategory = options.category !== undefined ? options.category : this.data.selectedCategory;
+    const nextPage = append ? (this.data.page + 1) : 1;
+
+    if (append) {
+      this.setData({ loadingMore: true });
+    } else if (!silent) {
+      this.setData({ loading: true, selectedCategory: activeCategory });
+    } else if (options.category !== undefined) {
+      this.setData({ selectedCategory: activeCategory });
     }
+
     try {
       const hasToken = sessionStore.isLoggedIn();
-      const categoryRequest = api.getProductCategories().then(
-        response => ({ response }),
-        error => ({ error }),
-      );
+      const categoryRequest = !append
+        ? api.getProductCategories().then(
+          response => ({ response }),
+          error => ({ error }),
+        )
+        : Promise.resolve(null);
+      const query = { page: nextPage, pageSize: PAGE_SIZE, lite: 1 };
+      if (activeCategory && activeCategory !== 'all') {
+        query.category = activeCategory;
+      }
       const [productResponse, memberInfoResponse] = await Promise.all([
-        api.getProducts(),
-        hasToken ? api.getMemberInfo().catch(() => null) : Promise.resolve(null),
+        api.getProducts(query),
+        (!append && hasToken) ? api.getMemberInfo().catch(() => null) : Promise.resolve(null),
       ]);
       if (requestId !== this._loadRequestId) return;
-      const memberLevel = memberInfoResponse && memberInfoResponse.code === 0 && memberInfoResponse.data
-        ? (memberInfoResponse.data.currentLevel || memberInfoResponse.data.memberLevel || 'normal')
-        : 'normal';
-      const products = unwrapList(productResponse).map((item) => applyMemberPricing(normalizeProduct(item), memberLevel));
-      this.imageLoadFailedMap = {};
-      this.setData({ products, hasLoaded: true, memberLevel });
-      this.refreshVisibleProducts(this.data.selectedCategory, products);
 
-      const { response: categoryResponse, error: categoryError } = await categoryRequest;
-      if (requestId !== this._loadRequestId) return;
-      const categoryList = unwrapList(categoryResponse)
-        .map((item) => ({
-          key: normalizeCategory(item.code || item.key),
-          label: item.name || item.label || '',
-        }))
-        .filter((item) => item.key && item.key !== 'all' && item.label);
-      const categories = categoryList.length ? [DEFAULT_CATEGORY_TABS[0], ...categoryList] : DEFAULT_CATEGORY_TABS;
-      const selectedCategory = categories.some((item) => item.key === this.data.selectedCategory)
-        ? this.data.selectedCategory : 'all';
-      if (selectedCategory !== this.data.selectedCategory) {
-        this.setData({ categories });
-        this.refreshVisibleProducts(selectedCategory, products);
-      } else {
-        this.setData({ categories });
+      const memberLevel = (!append && memberInfoResponse && memberInfoResponse.code === 0 && memberInfoResponse.data)
+        ? (memberInfoResponse.data.currentLevel || memberInfoResponse.data.memberLevel || 'normal')
+        : this.data.memberLevel;
+      const incoming = unwrapList(productResponse).map((item) => applyMemberPricing(normalizeProduct(item), memberLevel));
+      const payload = productResponse && productResponse.data ? productResponse.data : {};
+      const existingProducts = append ? this.data.products : [];
+      const existingIds = new Set(existingProducts.map((item) => item.id));
+      const mergedProducts = append
+        ? existingProducts.concat(incoming.filter((item) => !existingIds.has(item.id)))
+        : incoming;
+      const total = Number(payload.total || 0);
+      const hasMore = typeof payload.hasMore === 'boolean'
+        ? payload.hasMore
+        : (total > 0 ? mergedProducts.length < total : incoming.length >= PAGE_SIZE);
+
+      if (!append) {
+        this.imageLoadFailedMap = {};
       }
-      if (categoryError && !canUseDefaultCategories(categoryError)) {
-        wx.showToast({ title: categoryError.message || '商品分类加载失败', icon: 'none' });
+      this.setData({
+        products: mergedProducts,
+        hasLoaded: true,
+        memberLevel,
+        page: nextPage,
+        hasMore,
+        loadingMore: false,
+      });
+      this.refreshVisibleProducts(activeCategory, mergedProducts);
+
+      if (!append) {
+        const categoryResult = await categoryRequest;
+        if (requestId !== this._loadRequestId || !categoryResult) return;
+        const { response: categoryResponse, error: categoryError } = categoryResult;
+        const categoryList = unwrapList(categoryResponse)
+          .map((item) => ({
+            key: normalizeCategory(item.code || item.key),
+            label: item.name || item.label || '',
+          }))
+          .filter((item) => item.key && item.key !== 'all' && item.label);
+        const categories = categoryList.length ? [DEFAULT_CATEGORY_TABS[0], ...categoryList] : DEFAULT_CATEGORY_TABS;
+        const resolvedCategory = categories.some((item) => item.key === activeCategory)
+          ? activeCategory : 'all';
+        this.setData({ categories });
+        if (resolvedCategory !== activeCategory) {
+          await this.loadProducts({ silent: false, append: false, category: resolvedCategory });
+        }
+        if (categoryError && !canUseDefaultCategories(categoryError)) {
+          wx.showToast({ title: categoryError.message || '商品分类加载失败', icon: 'none' });
+        }
       }
     } catch (error) {
       if (requestId !== this._loadRequestId) return;
-      if (!this.data.hasLoaded) {
+      if (!append && !this.data.hasLoaded) {
         this.setData({
           loading: false,
+          loadingMore: false,
+          hasMore: false,
           products: [],
           visibleProducts: [],
           leftColumnProducts: [],
           rightColumnProducts: [],
         });
       } else {
-        this.setData({ loading: false });
+        this.setData({ loading: false, loadingMore: false });
       }
       wx.showToast({ title: (error && error.message) || '商品加载失败', icon: 'none' });
     }
@@ -247,7 +291,15 @@ Page({
 
   handleCategoryTap(event) {
     const categoryKey = String(event.currentTarget.dataset.categoryKey || 'all');
-    this.refreshVisibleProducts(categoryKey);
+    if (categoryKey === this.data.selectedCategory && this.data.hasLoaded) return;
+    this.loadProducts({ silent: false, append: false, category: categoryKey });
+  },
+
+  handleLoadMore() {
+    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) {
+      return;
+    }
+    this.loadProducts({ silent: true, append: true });
   },
 
   openDetail(event) {

@@ -45,7 +45,10 @@ function normalizeDistributionOrder(order) {
 Page({
   data: {
     loading: true,
+    loadingMore: false,
     hasLoaded: false,
+    hasMore: false,
+    page: 1,
     loadError: '',
     selectedStatus: 'all',
     statusTabs: Object.keys(STATUS_LABEL_MAP).map((key) => ({ key, label: STATUS_LABEL_MAP[key] })),
@@ -73,6 +76,11 @@ Page({
     await this.loadPage({ silent: this.data.hasLoaded });
   },
 
+  onReachBottom() {
+    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) return;
+    this.loadPage({ silent: true, append: true });
+  },
+
   onHide() {
     this._loadRequestId = (this._loadRequestId || 0) + 1;
   },
@@ -84,27 +92,50 @@ Page({
   async loadPage(options = {}) {
     const requestId = this._loadRequestId = (this._loadRequestId || 0) + 1;
     const silent = !!options.silent;
-    if (!silent) {
-      this.setData({ loading: true, loadError: '' });
+    const append = !!options.append;
+    const activeStatus = options.status !== undefined ? options.status : this.data.selectedStatus;
+    const nextPage = append ? (this.data.page + 1) : 1;
+    const PAGE_SIZE = 20;
+
+    if (append) {
+      this.setData({ loadingMore: true });
+    } else if (!silent) {
+      this.setData({ loading: true, loadError: '', selectedStatus: activeStatus });
     }
     try {
-      const response = await api.getDistributionOrders();
+      const query = { page: nextPage, pageSize: PAGE_SIZE };
+      if (activeStatus && activeStatus !== 'all') {
+        query.status = activeStatus;
+      }
+      const response = await api.getDistributionOrders(query);
       if (requestId !== this._loadRequestId) return;
-      const orders = unwrapList(response).map(normalizeDistributionOrder);
-      this.setData({ hasLoaded: true, loading: false, orders });
-      this.refreshVisibleOrders(this.data.selectedStatus, orders);
+      const incoming = unwrapList(response).map(normalizeDistributionOrder);
+      const payload = response && response.data ? response.data : {};
+      const existing = append ? this.data.orders : [];
+      const existingIds = new Set(existing.map((item) => item.id));
+      const orders = append
+        ? existing.concat(incoming.filter((item) => !existingIds.has(item.id)))
+        : incoming;
+      const total = Number(payload.total || 0);
+      const hasMore = typeof payload.hasMore === 'boolean'
+        ? payload.hasMore
+        : (total > 0 ? orders.length < total : incoming.length >= PAGE_SIZE);
+      this.setData({ hasLoaded: true, loading: false, loadingMore: false, hasMore, page: nextPage, orders });
+      this.refreshVisibleOrders(activeStatus, orders);
     } catch (error) {
       if (requestId !== this._loadRequestId) return;
-      if (!this.data.hasLoaded) {
+      if (!append && !this.data.hasLoaded) {
         this.setData({
           loading: false,
+          loadingMore: false,
+          hasMore: false,
           loadError: (error && error.message) || '加载推广订单失败',
           orders: [],
           visibleOrders: [],
         });
         return;
       }
-      this.setData({ loading: false });
+      this.setData({ loading: false, loadingMore: false });
       wx.showToast({ title: (error && error.message) || '加载推广订单失败', icon: 'none' });
     }
   },
@@ -130,6 +161,8 @@ Page({
 
   handleTabTap(event) {
     const statusKey = String(event.currentTarget.dataset.statusKey || 'all');
-    this.refreshVisibleOrders(statusKey);
+    if (statusKey === this.data.selectedStatus && this.data.hasLoaded) return;
+    this.setData({ selectedStatus: statusKey });
+    this.loadPage({ silent: false, append: false, status: statusKey });
   },
 });

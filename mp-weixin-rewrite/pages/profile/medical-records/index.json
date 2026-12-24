@@ -1,5 +1,6 @@
 {
   "navigationBarTitleText": "病历档案",
+  "onReachBottomDistance": 120,
   "usingComponents": {
     "hj-navbar": "../../../components/base/hj-navbar"
   }

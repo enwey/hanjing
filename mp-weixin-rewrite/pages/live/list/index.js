@@ -4,7 +4,10 @@ const { formatChinaMonthDayTime } = require('../../../common/utils/date-time');
 Page({
   data: {
     loading: false,
+    loadingMore: false,
     hasLoaded: false,
+    hasMore: false,
+    page: 1,
     loadError: '',
     activeTab: 'all',
     rooms: [],
@@ -15,15 +18,26 @@ Page({
     await this.fetchRooms({ silent: this.data.hasLoaded });
   },
 
+  onReachBottom() {
+    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) return;
+    this.fetchRooms({ silent: true, append: true });
+  },
+
   async fetchRooms(options = {}) {
     const silent = !!options.silent;
-    if (!silent) {
+    const append = !!options.append;
+    const nextPage = append ? (this.data.page + 1) : 1;
+    const PAGE_SIZE = 15;
+
+    if (append) {
+      this.setData({ loadingMore: true });
+    } else if (!silent) {
       this.setData({ loading: true, loadError: '' });
     }
     try {
-      const response = await api.getLiveRooms();
+      const response = await api.getLiveRooms({ page: nextPage, pageSize: PAGE_SIZE });
       const payload = (response && response.data) || response || {};
-      const rooms = (payload.list || payload.items || payload || []).map((item) => ({
+      const incoming = (payload.list || payload.items || payload || []).map((item) => ({
         id: String(item.id || ''),
         title: item.title || '',
         cover: item.cover || '',
@@ -38,18 +52,29 @@ Page({
         displayRoomId: item.wechatRoomId || '',
         showViewerCount: item.status !== 'upcoming',
       }));
-      this.setData({ hasLoaded: true, rooms, loading: false }, () => this.applyFilter());
+      const existing = append ? this.data.rooms : [];
+      const existingIds = new Set(existing.map((item) => item.id));
+      const rooms = append
+        ? existing.concat(incoming.filter((item) => !existingIds.has(item.id)))
+        : incoming;
+      const total = Number(payload.total || 0);
+      const hasMore = typeof payload.hasMore === 'boolean'
+        ? payload.hasMore
+        : (total > 0 ? rooms.length < total : incoming.length >= PAGE_SIZE);
+      this.setData({ hasLoaded: true, rooms, page: nextPage, hasMore, loading: false, loadingMore: false }, () => this.applyFilter());
     } catch (error) {
-      if (!this.data.hasLoaded) {
+      if (!append && !this.data.hasLoaded) {
         this.setData({
           loading: false,
+          loadingMore: false,
+          hasMore: false,
           loadError: (error && error.message) || '加载直播失败',
           rooms: [],
           filteredRooms: [],
         });
         return;
       }
-      this.setData({ loading: false });
+      this.setData({ loading: false, loadingMore: false });
       wx.showToast({ title: (error && error.message) || '加载直播失败', icon: 'none' });
     }
   },

@@ -135,6 +135,7 @@ async function handleFileChangeWithSpecToggle(event: Event) {
     try {
       prepared = await prepareImageForUpload(file, {
         maxSizeBytes: maxBytes,
+        maxDimension: props.context === 'product-image' ? 1200 : 1600,
         minWidth: props.validateSpecs ? props.minWidth : 0,
         minHeight: props.validateSpecs ? props.minHeight : 0,
         allowedMimeTypes: props.accept

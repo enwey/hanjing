@@ -27,5 +27,10 @@
     <view wx:else class="empty-state">
       <text class="empty-text">该门店暂无医生排班</text>
     </view>
+    <view wx:if="{{doctors.length}}" style="text-align:center;padding:24rpx 0;color:#9ca3af;font-size:24rpx;">
+      <text wx:if="{{loadingMore}}">正在加载更多...</text>
+      <text wx:elif="{{hasMore}}">上拉加载更多</text>
+      <text wx:else>已显示全部医生</text>
+    </view>
   </view>
 </view>

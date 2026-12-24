@@ -162,6 +162,16 @@
   color: #ef4444;
 }
 
+.list-footer {
+  padding: 24rpx 0 8rpx;
+  text-align: center;
+}
+
+.list-footer__text {
+  font-size: 24rpx;
+  color: #9ca3af;
+}
+
 .safe-bottom {
   height: calc(env(safe-area-inset-bottom, 34px) + 40rpx);
 }

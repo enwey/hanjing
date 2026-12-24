@@ -48,6 +48,11 @@
       <view wx:if="{{!records.length}}" class="empty-state">
         <text class="empty-text">当前就诊人暂无病历档案</text>
       </view>
+      <view wx:elif="{{records.length}}" style="text-align:center;padding:24rpx 0;color:#9ca3af;font-size:24rpx;">
+        <text wx:if="{{loadingMore}}">正在加载更多...</text>
+        <text wx:elif="{{hasMore}}">上拉加载更多</text>
+        <text wx:else>已显示全部病历</text>
+      </view>
     </block>
 
     <view class="safe-bottom"></view>

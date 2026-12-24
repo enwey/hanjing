@@ -27,7 +27,10 @@ function unwrapList(response) {
 Page({
   data: {
     loading: true,
+    loadingMore: false,
     hasLoaded: false,
+    hasMore: false,
+    page: 1,
     loadError: '',
     teamCount: 0,
     level2Count: 0,
@@ -40,6 +43,11 @@ Page({
     await this.loadPage({ silent: this.data.hasLoaded });
   },
 
+  onReachBottom() {
+    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) return;
+    this.loadPage({ silent: true, append: true });
+  },
+
   onUnload() {
     this._loadRequestId = (this._loadRequestId || 0) + 1;
   },
@@ -47,16 +55,22 @@ Page({
   async loadPage(options = {}) {
     const requestId = this._loadRequestId = (this._loadRequestId || 0) + 1;
     const silent = !!options.silent;
-    if (!silent) {
+    const append = !!options.append;
+    const nextPage = append ? (this.data.page + 1) : 1;
+    const PAGE_SIZE = 20;
+
+    if (append) {
+      this.setData({ loadingMore: true });
+    } else if (!silent) {
       this.setData({ loading: true, loadError: '' });
     }
     try {
       const [membersResponse, infoResponse] = await Promise.all([
-        api.getTeamMembers(),
-        api.getDistributorInfo(),
+        api.getTeamMembers({ page: nextPage, pageSize: PAGE_SIZE }),
+        !append ? api.getDistributorInfo() : Promise.resolve(null),
       ]);
       if (requestId !== this._loadRequestId) return;
-      const members = unwrapList(membersResponse).map((member) => {
+      const incoming = unwrapList(membersResponse).map((member) => {
         const relationLevel = Number(member.relationLevel || 0);
         const levelLabel = LEVEL_LABEL_MAP[member.level] || '';
         return {
@@ -77,45 +91,61 @@ Page({
           statusClass: member.statusClass || '',
         };
       });
-      const info = (infoResponse && infoResponse.data) || infoResponse || {};
-      const totalSalesAmount = info.totalSales !== undefined && info.totalSales !== null
-        ? Number(info.totalSales || 0)
-        : members.reduce((sum, item) => sum + Number(item.totalSalesAmount || 0), 0);
+      const payload = membersResponse && membersResponse.data ? membersResponse.data : {};
+      const existing = append ? this.data.members : [];
+      const existingIds = new Set(existing.map((item) => item.id));
+      const members = append
+        ? existing.concat(incoming.filter((item) => !existingIds.has(item.id)))
+        : incoming;
+      const total = Number(payload.total || 0);
+      const hasMore = typeof payload.hasMore === 'boolean'
+        ? payload.hasMore
+        : (total > 0 ? members.length < total : incoming.length >= PAGE_SIZE);
 
-      const rawSuperior = (membersResponse && membersResponse.data && membersResponse.data.superior) || null;
-      const superior = rawSuperior
-        ? {
-            id: String(rawSuperior.id || 'superior'),
-            nickname: rawSuperior.nickname || '推荐人',
-            avatar: normalizeImageUrl(rawSuperior.avatar || rawSuperior.avatarUrl || rawSuperior.avatar_url),
-            avatarLoaded: false,
-            roleLabel: rawSuperior.roleLabel || '我的上级',
-            levelLabel: LEVEL_LABEL_MAP[rawSuperior.level] || '',
-            levelClass: rawSuperior.level || '',
-            joinedAtText: rawSuperior.joinedAt ? formatChinaDate(rawSuperior.joinedAt) : '',
-          }
-        : null;
-
-      this.setData({
+      const nextState = {
         hasLoaded: true,
         loading: false,
-        teamCount: Number(info.teamCount || 0),
-        level2Count: Number(info.teamLevel2Count || 0),
-        totalSalesLabel: formatSalesAmountLabel(totalSalesAmount),
-        superior,
+        loadingMore: false,
+        hasMore,
+        page: nextPage,
         members,
-      });
+      };
+      if (!append) {
+        const info = (infoResponse && infoResponse.data) || infoResponse || {};
+        const totalSalesAmount = info.totalSales !== undefined && info.totalSales !== null
+          ? Number(info.totalSales || 0)
+          : members.reduce((sum, item) => sum + Number(item.totalSalesAmount || 0), 0);
+        const rawSuperior = (membersResponse && membersResponse.data && membersResponse.data.superior) || null;
+        nextState.teamCount = Number(info.teamCount || 0);
+        nextState.level2Count = Number(info.teamLevel2Count || 0);
+        nextState.totalSalesLabel = formatSalesAmountLabel(totalSalesAmount);
+        nextState.superior = rawSuperior
+          ? {
+              id: String(rawSuperior.id || 'superior'),
+              nickname: rawSuperior.nickname || '推荐人',
+              avatar: normalizeImageUrl(rawSuperior.avatar || rawSuperior.avatarUrl || rawSuperior.avatar_url),
+              avatarLoaded: false,
+              roleLabel: rawSuperior.roleLabel || '我的上级',
+              levelLabel: LEVEL_LABEL_MAP[rawSuperior.level] || '',
+              levelClass: rawSuperior.level || '',
+              joinedAtText: rawSuperior.joinedAt ? formatChinaDate(rawSuperior.joinedAt) : '',
+            }
+          : null;
+      }
+      this.setData(nextState);
     } catch (error) {
       if (requestId !== this._loadRequestId) return;
-      if (!this.data.hasLoaded) {
+      if (!append && !this.data.hasLoaded) {
         this.setData({
           loading: false,
+          loadingMore: false,
+          hasMore: false,
           loadError: (error && error.message) || '加载团队成员失败',
           members: [],
         });
         return;
       }
-      this.setData({ loading: false });
+      this.setData({ loading: false, loadingMore: false });
       wx.showToast({ title: (error && error.message) || '加载团队成员失败', icon: 'none' });
     }
   },

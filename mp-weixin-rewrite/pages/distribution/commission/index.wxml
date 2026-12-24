@@ -40,7 +40,7 @@
       <view class="commission-list">
         <view wx:for="{{visibleCommissions}}" wx:key="id" class="commission-card">
           <view class="commission-card__cover">
-            <image wx:if="{{item.productImage}}" src="{{item.productImage}}" mode="aspectFill" class="commission-card__cover-image" />
+            <image wx:if="{{item.productImage}}" src="{{item.productImage}}" mode="aspectFill" lazy-load="{{true}}" webp="{{true}}" class="commission-card__cover-image" />
             <view wx:else class="commission-card__placeholder"></view>
           </view>
           <view class="commission-card__body">
@@ -53,6 +53,11 @@
             <text class="commission-card__status commission-card__status--{{item.status}}">{{item.statusLabel}}</text>
           </view>
         </view>
+      </view>
+      <view wx:if="{{visibleCommissions.length}}" class="list-footer" style="text-align:center;padding:24rpx 0;color:#9ca3af;font-size:24rpx;">
+        <text wx:if="{{loadingMore}}">正在加载更多...</text>
+        <text wx:elif="{{hasMore}}">上拉加载更多</text>
+        <text wx:else>已显示全部佣金记录</text>
       </view>
     </view>
     <view class="distribution-empty" wx:else>

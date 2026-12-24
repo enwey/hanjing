@@ -2911,8 +2911,42 @@ app.get('/api/v1/community/my-activity', authenticateWxToken, async (req, res) =
 app.get('/api/v1/community/posts', async (req, res) => {
   try {
     const currentUser = getOptionalWxUser(req);
+    const { page, pageSize, tab, lite } = req.query;
+    const isLite = lite === '1' || lite === 'true';
+    const hasPagination = page !== undefined || pageSize !== undefined;
+    const activeTab = String(tab || '').trim().toLowerCase();
+
+    let whereSql = `WHERE p.status = 'approved'`;
+    if (activeTab === 'expert') {
+      whereSql += ` AND EXISTS(SELECT 1 FROM doctors d WHERE d.id = p.related_doctor_id)`;
+    }
+
+    const orderSql = activeTab === 'latest' || activeTab === 'expert'
+      ? `ORDER BY p.is_top DESC, COALESCE(p.publish_at, p.created_at) DESC`
+      : `ORDER BY p.is_top DESC, (p.likes_count + COALESCE(comment_stats.approved_comments_count, 0) * 4 + p.favorites_count * 5 + p.shares_count * 6) DESC, COALESCE(p.publish_at, p.created_at) DESC`;
+
+    const selectColumns = isLite
+      ? `p.id, p.user_id, p.user_role, p.related_doctor_id, p.title, p.summary,
+         LEFT(COALESCE(p.content, ''), 600) AS content, p.cover_url, p.tags,
+         p.likes_count, p.views_count, p.favorites_count, p.shares_count,
+         p.is_top, p.publish_at, p.created_at`
+      : `p.*`;
+
+    let total = 0;
+    let resolvedPage = 1;
+    let resolvedPageSize = 0;
+    let limitSql = '';
+    if (hasPagination) {
+      resolvedPage = Math.max(1, Number.parseInt(String(page || '1'), 10) || 1);
+      resolvedPageSize = Math.min(50, Math.max(1, Number.parseInt(String(pageSize || '12'), 10) || 12));
+      const countRow = await get(`SELECT COUNT(*) AS total FROM community_posts p ${whereSql}`);
+      total = Number(countRow?.total || 0);
+      const offset = (resolvedPage - 1) * resolvedPageSize;
+      limitSql = `LIMIT ${resolvedPageSize} OFFSET ${offset}`;
+    }
+
     const list = await query(
-      `SELECT p.*, u.community_nickname as author_name,
+      `SELECT ${selectColumns}, u.community_nickname as author_name,
               COALESCE(comment_stats.approved_comments_count, 0) AS approved_comments_count,
               COALESCE(p.publish_at, p.created_at) AS published_at,
               EXISTS(
@@ -2927,8 +2961,9 @@ app.get('/api/v1/community/posts', async (req, res) => {
          WHERE status = 'approved'
          GROUP BY post_id
        ) comment_stats ON comment_stats.post_id = p.id
-       WHERE p.status = 'approved'
-       ORDER BY p.is_top DESC, COALESCE(p.publish_at, p.created_at) DESC`
+       ${whereSql}
+       ${orderSql}
+       ${limitSql}`
     );
 
     let likedPostIds = new Set();
@@ -2969,6 +3004,20 @@ app.get('/api/v1/community/posts', async (req, res) => {
       createdAt: p.published_at,
       isLiked: likedPostIds.has(Number(p.id))
     }));
+
+    if (hasPagination) {
+      return res.json({
+        code: 0,
+        message: 'success',
+        data: {
+          list: formatted,
+          total,
+          page: resolvedPage,
+          pageSize: resolvedPageSize,
+          hasMore: (resolvedPage - 1) * resolvedPageSize + formatted.length < total
+        }
+      });
+    }
 
     res.json({
       code: 0,
@@ -3749,10 +3798,7 @@ app.get('/api/v1/user/family-members', authenticateWxToken, async (req, res) => 
     res.json({
       code: 0,
       message: 'success',
-      data: {
-        list: formatted,
-        total: formatted.length
-      }
+      data: formatted
     });
   } catch (error) {
     res.status(500).json({ code: 500, message: '获取家庭成员失败' });
@@ -4279,7 +4325,7 @@ app.get('/api/v1/stores', async (req, res) => {
 
 // 9. Doctors (GET)
 app.get('/api/v1/doctors', async (req, res) => {
-  const { storeId, latitude, longitude, recommended } = req.query;
+  const { storeId, latitude, longitude, recommended, page, pageSize } = req.query;
   const onlyRecommended = recommended === '1' || recommended === 'true';
   try {
     let list;
@@ -4623,6 +4669,24 @@ app.get('/api/v1/doctors', async (req, res) => {
         consultCount,
         consultFee: d.consult_fee,
         storeIds
+      });
+    }
+    if (page !== undefined || pageSize !== undefined) {
+      const resolvedPage = Math.max(1, Number.parseInt(String(page || '1'), 10) || 1);
+      const resolvedPageSize = Math.min(50, Math.max(1, Number.parseInt(String(pageSize || '20'), 10) || 20));
+      const total = formatted.length;
+      const offset = (resolvedPage - 1) * resolvedPageSize;
+      const sliced = formatted.slice(offset, offset + resolvedPageSize);
+      return res.json({
+        code: 0,
+        message: 'success',
+        data: {
+          list: sliced,
+          total,
+          page: resolvedPage,
+          pageSize: resolvedPageSize,
+          hasMore: offset + sliced.length < total
+        }
       });
     }
     res.json({ code: 0, message: 'success', data: formatted });
@@ -5978,37 +6042,71 @@ app.get('/api/v1/product-categories', async (req, res) => {
 });
 
 app.get('/api/v1/products', async (req, res) => {
-  const { category } = req.query;
+  const { category, page, pageSize, lite } = req.query;
   try {
     const params = [];
-    let sql = `SELECT * FROM products WHERE status = 'on' AND deleted_at IS NULL`;
+    let whereSql = `WHERE status = 'on' AND deleted_at IS NULL`;
     const normalizedCategory = String(category || '').trim().toLowerCase() === 'product'
       ? 'accessory'
       : String(category || '').trim().toLowerCase();
     if (normalizedCategory && normalizedCategory !== 'all') {
-      sql += ` AND category = ?`;
+      whereSql += ` AND category = ?`;
       params.push(normalizedCategory);
     }
-    sql += ` ORDER BY id DESC`;
+    const isLite = lite === '1' || lite === 'true';
+    const hasPagination = page !== undefined || pageSize !== undefined;
+    const selectColumns = isLite
+      ? 'id, name, category, image_url, price, original_price, stock, sales_count'
+      : '*';
+
+    let sql = `SELECT ${selectColumns} FROM products ${whereSql} ORDER BY id DESC`;
+    let total = 0;
+    let resolvedPage = 1;
+    let resolvedPageSize = 0;
+
+    if (hasPagination) {
+      resolvedPage = Math.max(1, Number.parseInt(String(page || '1'), 10) || 1);
+      resolvedPageSize = Math.min(50, Math.max(1, Number.parseInt(String(pageSize || '20'), 10) || 20));
+      const countRow = await get(`SELECT COUNT(*) AS total FROM products ${whereSql}`, params);
+      total = Number(countRow?.total || 0);
+      const offset = (resolvedPage - 1) * resolvedPageSize;
+      sql += ` LIMIT ${resolvedPageSize} OFFSET ${offset}`;
+    }
+
     const list = await query(sql, params);
-    const formatted = list.map(p => ({
-      id: p.id,
-      name: p.name,
-      category: p.category,
-      imageUrl: p.image_url,
-      galleryUrls: typeof p.gallery_urls === 'string' ? JSON.parse(p.gallery_urls) : p.gallery_urls,
-      price: p.price,
-      originalPrice: p.original_price,
-      description: p.description,
-      stock: p.stock,
-      salesCount: p.sales_count
-    }));
+    const formatted = list.map(p => {
+      const base = {
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        imageUrl: p.image_url,
+        price: p.price,
+        originalPrice: p.original_price,
+        stock: p.stock,
+        salesCount: p.sales_count
+      };
+      if (!isLite) {
+        base.galleryUrls = typeof p.gallery_urls === 'string' ? JSON.parse(p.gallery_urls) : p.gallery_urls;
+        base.description = p.description;
+      }
+      return base;
+    });
+
+    if (!hasPagination) {
+      total = formatted.length;
+    }
+
     res.json({
       code: 0,
       message: 'success',
       data: {
         list: formatted,
-        total: formatted.length
+        total,
+        ...(hasPagination ? {
+          page: resolvedPage,
+          pageSize: resolvedPageSize,
+          hasMore: (resolvedPage - 1) * resolvedPageSize + formatted.length < total
+        } : {})
       }
     });
   } catch (error) {
@@ -6191,6 +6289,22 @@ app.get('/api/v1/user/medical-records', authenticateWxToken, async (req, res) =>
       return res.json({ code: 0, message: 'success', data: { list: [], total: 0 } });
     }
     const placeholders = buildSqlPlaceholders(scopedPatientIds);
+    const { page, pageSize } = req.query;
+    const hasPagination = page !== undefined || pageSize !== undefined;
+    let total = 0;
+    let resolvedPage = 1;
+    let resolvedPageSize = 0;
+    let limitSql = '';
+    if (hasPagination) {
+      resolvedPage = Math.max(1, Number.parseInt(String(page || '1'), 10) || 1);
+      resolvedPageSize = Math.min(50, Math.max(1, Number.parseInt(String(pageSize || '20'), 10) || 20));
+      const countRow = await get(
+        `SELECT COUNT(*) AS total FROM medical_records mr WHERE mr.patient_id IN (${placeholders})`,
+        scopedPatientIds
+      );
+      total = Number(countRow?.total || 0);
+      limitSql = `LIMIT ${resolvedPageSize} OFFSET ${(resolvedPage - 1) * resolvedPageSize}`;
+    }
     const list = await query(
       `SELECT mr.*, p.name as patient_name, p.relation as patient_relation, u.nickname as account_nickname, d.name as doctor_name, s.name as store_name
        FROM medical_records mr
@@ -6199,7 +6313,8 @@ app.get('/api/v1/user/medical-records', authenticateWxToken, async (req, res) =>
        JOIN doctors d ON mr.doctor_id = d.id
        JOIN stores s ON mr.store_id = s.id
        WHERE mr.patient_id IN (${placeholders})
-       ORDER BY mr.visit_date DESC`,
+       ORDER BY mr.visit_date DESC
+       ${limitSql}`,
       scopedPatientIds
     );
 
@@ -6226,7 +6341,12 @@ app.get('/api/v1/user/medical-records', authenticateWxToken, async (req, res) =>
       message: 'success',
       data: {
         list: formatted,
-        total: formatted.length
+        total: hasPagination ? total : formatted.length,
+        ...(hasPagination ? {
+          page: resolvedPage,
+          pageSize: resolvedPageSize,
+          hasMore: (resolvedPage - 1) * resolvedPageSize + formatted.length < total
+        } : {})
       }
     });
   } catch (error) {
@@ -7142,16 +7262,28 @@ app.post('/api/v1/treatment/wearing', authenticateWxToken, async (req, res) => {
 
 // 21.5 WeChat Client Order List (GET)
 app.get('/api/v1/orders', authenticateWxToken, async (req, res) => {
-  const { status } = req.query;
+  const { status, page, pageSize } = req.query;
   try {
     await closeExpiredPendingOrders(req.user.id);
-    let sql = `SELECT * FROM orders WHERE user_id = ?`;
+    let whereSql = `WHERE user_id = ?`;
     const params = [req.user.id];
     if (status && status !== 'all') {
-      sql += ` AND status = ?`;
+      whereSql += ` AND status = ?`;
       params.push(status);
     }
-    sql += ` ORDER BY created_at DESC`;
+    const hasPagination = page !== undefined || pageSize !== undefined;
+    let sql = `SELECT * FROM orders ${whereSql} ORDER BY created_at DESC`;
+    let total = 0;
+    let resolvedPage = 1;
+    let resolvedPageSize = 0;
+    if (hasPagination) {
+      resolvedPage = Math.max(1, Number.parseInt(String(page || '1'), 10) || 1);
+      resolvedPageSize = Math.min(50, Math.max(1, Number.parseInt(String(pageSize || '15'), 10) || 15));
+      const countRow = await get(`SELECT COUNT(*) AS total FROM orders ${whereSql}`, params);
+      total = Number(countRow?.total || 0);
+      const offset = (resolvedPage - 1) * resolvedPageSize;
+      sql += ` LIMIT ${resolvedPageSize} OFFSET ${offset}`;
+    }
     const list = await query(sql, params);
 
     const orderIds = list.map(o => o.id);
@@ -7197,6 +7329,20 @@ app.get('/api/v1/orders', authenticateWxToken, async (req, res) => {
         }))
       };
     });
+
+    if (hasPagination) {
+      return res.json({
+        code: 0,
+        message: 'success',
+        data: {
+          list: formattedList,
+          total,
+          page: resolvedPage,
+          pageSize: resolvedPageSize,
+          hasMore: (resolvedPage - 1) * resolvedPageSize + formattedList.length < total
+        }
+      });
+    }
 
     res.json({ code: 0, message: 'success', data: formattedList });
   } catch (error) {
@@ -8211,13 +8357,31 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
       });
     }
 
+    const { page, pageSize } = req.query;
+    const hasPagination = page !== undefined || pageSize !== undefined;
+    const total = list.length;
+    let outputList = list;
+    let resolvedPage = 1;
+    let resolvedPageSize = total;
+    if (hasPagination) {
+      resolvedPage = Math.max(1, Number.parseInt(String(page || '1'), 10) || 1);
+      resolvedPageSize = Math.min(50, Math.max(1, Number.parseInt(String(pageSize || '20'), 10) || 20));
+      const offset = (resolvedPage - 1) * resolvedPageSize;
+      outputList = list.slice(offset, offset + resolvedPageSize);
+    }
+
     res.json({
       code: 0,
       message: 'success',
       data: {
-        list,
-        total: list.length,
-        superior
+        list: outputList,
+        total,
+        superior,
+        ...(hasPagination ? {
+          page: resolvedPage,
+          pageSize: resolvedPageSize,
+          hasMore: (resolvedPage - 1) * resolvedPageSize + outputList.length < total
+        } : {})
       }
     });
   } catch (error) {
@@ -8226,12 +8390,35 @@ app.get('/api/v1/distribution/team', authenticateWxToken, async (req, res) => {
   }
 });
 
-app.get('/api/v1/distribution/commissions', authenticateWxToken, async (req, res) => {
+async function fetchDistributionLedgerRows(req, res, failMessage) {
   try {
     await settleEligibleDistributionCommissions(req.user.id);
     const dist = await get(`SELECT id FROM distributors WHERE user_id = ?`, [req.user.id]);
     if (!dist) {
-      return res.json({ code: 0, data: { list: [] } });
+      return res.json({ code: 0, data: { list: [], total: 0, hasMore: false } });
+    }
+    const { status, page, pageSize } = req.query;
+    const params = [dist.id];
+    let whereSql = `WHERE do.distributor_id = ?`;
+    if (status && status !== 'all') {
+      whereSql += ` AND do.status = ?`;
+      params.push(String(status));
+    }
+    const hasPagination = page !== undefined || pageSize !== undefined;
+    let total = 0;
+    let resolvedPage = 1;
+    let resolvedPageSize = 0;
+    let limitSql = '';
+    if (hasPagination) {
+      resolvedPage = Math.max(1, Number.parseInt(String(page || '1'), 10) || 1);
+      resolvedPageSize = Math.min(50, Math.max(1, Number.parseInt(String(pageSize || '20'), 10) || 20));
+      const countRow = await get(
+        `SELECT COUNT(*) AS total FROM distribution_orders do ${whereSql}`,
+        params
+      );
+      total = Number(countRow?.total || 0);
+      const offset = (resolvedPage - 1) * resolvedPageSize;
+      limitSql = `LIMIT ${resolvedPageSize} OFFSET ${offset}`;
     }
     const list = await query(
       `SELECT
@@ -8250,89 +8437,51 @@ app.get('/api/v1/distribution/commissions', authenticateWxToken, async (req, res
        FROM distribution_orders do
        JOIN orders o ON do.order_id = o.id
        LEFT JOIN order_items oi ON oi.order_id = o.id
-       WHERE do.distributor_id = ?
+       ${whereSql}
        GROUP BY do.id
-       ORDER BY do.created_at DESC`,
-      [dist.id]
+       ORDER BY do.created_at DESC
+       ${limitSql}`,
+      params
     );
+    const formatted = list.map(item => ({
+      id: item.id.toString(),
+      orderId: item.order_id.toString(),
+      orderNo: item.order_no,
+      buyerName: item.buyer_name,
+      productName: item.product_name || '',
+      productImage: item.product_image || '',
+      orderAmount: item.order_amount,
+      commission: item.commission_amount,
+      commissionLevel: item.commission_level,
+      status: item.status,
+      createdAt: item.created_at,
+      settledAt: item.settled_at
+    }));
     res.json({
       code: 0,
       data: {
-        list: list.map(item => ({
-          id: item.id.toString(),
-          orderId: item.order_id.toString(),
-          orderNo: item.order_no,
-          buyerName: item.buyer_name,
-          productName: item.product_name || '',
-          productImage: item.product_image || '',
-          orderAmount: item.order_amount,
-          commission: item.commission_amount,
-          commissionLevel: item.commission_level,
-          status: item.status,
-          createdAt: item.created_at,
-          settledAt: item.settled_at
-        }))
+        list: formatted,
+        ...(hasPagination ? {
+          total,
+          page: resolvedPage,
+          pageSize: resolvedPageSize,
+          hasMore: (resolvedPage - 1) * resolvedPageSize + formatted.length < total
+        } : {})
       }
     });
   } catch (error) {
-    console.error('Get distribution commissions error:', error);
-    res.status(500).json({ code: 500, message: '获取佣金明细失败' });
+    console.error(`${failMessage}:`, error);
+    res.status(500).json({ code: 500, message: failMessage });
   }
-});
+}
 
-app.get('/api/v1/distribution/orders', authenticateWxToken, async (req, res) => {
-  try {
-    await settleEligibleDistributionCommissions(req.user.id);
-    const dist = await get(`SELECT id FROM distributors WHERE user_id = ?`, [req.user.id]);
-    if (!dist) {
-      return res.json({ code: 0, data: { list: [] } });
-    }
-    const list = await query(
-      `SELECT
-         do.id,
-         do.order_id,
-         do.buyer_name,
-         do.order_amount,
-         do.commission_amount,
-         do.commission_level,
-         do.status,
-         do.created_at,
-         do.settled_at,
-         MAX(o.order_no) as order_no,
-         MAX(oi.product_name) as product_name,
-         MAX(oi.product_image) as product_image
-       FROM distribution_orders do
-       JOIN orders o ON do.order_id = o.id
-       LEFT JOIN order_items oi ON oi.order_id = o.id
-       WHERE do.distributor_id = ?
-       GROUP BY do.id
-       ORDER BY do.created_at DESC`,
-      [dist.id]
-    );
-    res.json({
-      code: 0,
-      data: {
-        list: list.map(item => ({
-          id: item.id.toString(),
-          orderId: item.order_id.toString(),
-          orderNo: item.order_no,
-          buyerName: item.buyer_name,
-          productName: item.product_name || '',
-          productImage: item.product_image || '',
-          orderAmount: item.order_amount,
-          commission: item.commission_amount,
-          commissionLevel: item.commission_level,
-          status: item.status,
-          createdAt: item.created_at,
-          settledAt: item.settled_at
-        }))
-      }
-    });
-  } catch (error) {
-    console.error('Get distribution orders error:', error);
-    res.status(500).json({ code: 500, message: '获取推广订单失败' });
-  }
-});
+app.get('/api/v1/distribution/commissions', authenticateWxToken, (req, res) =>
+  fetchDistributionLedgerRows(req, res, '获取佣金明细失败')
+);
+
+app.get('/api/v1/distribution/orders', authenticateWxToken, (req, res) =>
+  fetchDistributionLedgerRows(req, res, '获取推广订单失败')
+);
 
 app.get('/api/v1/distribution/products', async (req, res) => {
   try {
@@ -8545,35 +8694,42 @@ app.post('/api/v1/distribution/withdraw', authenticateWxToken, async (req, res) 
   }
 });
 
-app.get('/api/v1/distribution/withdraws', authenticateWxToken, async (req, res) => {
+async function handleDistributionWithdrawRecords(req, res) {
   try {
+    const allRecords = await getDistributionWithdrawRecordList(req.user.id);
+    const { page, pageSize } = req.query;
+    const hasPagination = page !== undefined || pageSize !== undefined;
+    const total = allRecords.length;
+    let list = allRecords;
+    let resolvedPage = 1;
+    let resolvedPageSize = total;
+    if (hasPagination) {
+      resolvedPage = Math.max(1, Number.parseInt(String(page || '1'), 10) || 1);
+      resolvedPageSize = Math.min(50, Math.max(1, Number.parseInt(String(pageSize || '20'), 10) || 20));
+      const offset = (resolvedPage - 1) * resolvedPageSize;
+      list = allRecords.slice(offset, offset + resolvedPageSize);
+    }
     res.json({
       code: 0,
       message: 'success',
       data: {
-        list: await getDistributionWithdrawRecordList(req.user.id)
-      }
-    });
-  } catch (error) {
-    console.error('Get distribution withdraws error:', error);
-    res.status(500).json({ code: 500, message: '获取提现记录失败' });
-  }
-});
-
-app.get('/api/v1/distribution/withdraw-records', authenticateWxToken, async (req, res) => {
-  try {
-    res.json({
-      code: 0,
-      message: 'success',
-      data: {
-        list: await getDistributionWithdrawRecordList(req.user.id)
+        list,
+        ...(hasPagination ? {
+          total,
+          page: resolvedPage,
+          pageSize: resolvedPageSize,
+          hasMore: (resolvedPage - 1) * resolvedPageSize + list.length < total
+        } : {})
       }
     });
   } catch (error) {
     console.error('Get distribution withdraw records error:', error);
     res.status(500).json({ code: 500, message: '获取提现记录失败' });
   }
-});
+}
+
+app.get('/api/v1/distribution/withdraws', authenticateWxToken, handleDistributionWithdrawRecords);
+app.get('/api/v1/distribution/withdraw-records', authenticateWxToken, handleDistributionWithdrawRecords);
 
 // 22. WeChat Home Stats (GET)
 app.get('/api/v1/home/stats', async (req, res) => {
@@ -8767,7 +8923,20 @@ app.post('/api/v1/treatment/feedback', authenticateWxToken, async (req, res) => 
 // 6) 获取科普直播列表
 app.get('/api/v1/live/rooms', async (req, res) => {
   try {
-    const rooms = await query(`SELECT * FROM live_rooms ORDER BY start_time DESC`);
+    const { page, pageSize } = req.query;
+    const hasPagination = page !== undefined || pageSize !== undefined;
+    let total = 0;
+    let resolvedPage = 1;
+    let resolvedPageSize = 0;
+    let limitSql = '';
+    if (hasPagination) {
+      resolvedPage = Math.max(1, Number.parseInt(String(page || '1'), 10) || 1);
+      resolvedPageSize = Math.min(50, Math.max(1, Number.parseInt(String(pageSize || '15'), 10) || 15));
+      const countRow = await get(`SELECT COUNT(*) AS total FROM live_rooms`);
+      total = Number(countRow?.total || 0);
+      limitSql = `LIMIT ${resolvedPageSize} OFFSET ${(resolvedPage - 1) * resolvedPageSize}`;
+    }
+    const rooms = await query(`SELECT * FROM live_rooms ORDER BY start_time DESC ${limitSql}`);
     const mapped = rooms.map(r => {
       let pIds = [];
       try {
@@ -8798,7 +8967,17 @@ app.get('/api/v1/live/rooms', async (req, res) => {
         tags: tags
       };
     });
-    res.json({ code: 0, message: 'success', list: mapped, total: mapped.length });
+    res.json({
+      code: 0,
+      message: 'success',
+      list: mapped,
+      total: hasPagination ? total : mapped.length,
+      ...(hasPagination ? {
+        page: resolvedPage,
+        pageSize: resolvedPageSize,
+        hasMore: (resolvedPage - 1) * resolvedPageSize + mapped.length < total
+      } : {})
+    });
   } catch (error) {
     console.error('Get live rooms error:', error);
     res.status(500).json({ code: 500, message: '获取直播列表失败' });

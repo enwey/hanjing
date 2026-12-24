@@ -1,3 +1,4 @@
 {
-  "navigationBarTitleText": "直播中心"
+  "navigationBarTitleText": "直播中心",
+  "onReachBottomDistance": 120
 }

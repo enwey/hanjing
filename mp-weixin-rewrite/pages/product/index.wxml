@@ -14,7 +14,13 @@
     </view>
   </view>
 
-  <scroll-view class="product-scroll" scroll-y="{{true}}" show-scrollbar="{{false}}">
+  <scroll-view
+    class="product-scroll"
+    scroll-y="{{true}}"
+    show-scrollbar="{{false}}"
+    lower-threshold="120"
+    bindscrolltolower="handleLoadMore"
+  >
     <view class="page-content">
       <view class="category-tabs-placeholder"></view>
 
@@ -107,6 +113,12 @@
 
       <view wx:else class="state-card">
         <text class="state-text">暂无商品</text>
+      </view>
+
+      <view wx:if="{{visibleProducts.length}}" class="list-footer">
+        <text wx:if="{{loadingMore}}" class="list-footer__text">正在加载更多...</text>
+        <text wx:elif="{{hasMore}}" class="list-footer__text">上拉加载更多</text>
+        <text wx:else class="list-footer__text">已显示全部商品</text>
       </view>
 
       <view class="safe-bottom"></view>

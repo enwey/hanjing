@@ -43,16 +43,16 @@ function getDistributionOrders(query) {
   return request({ url: '/distribution/orders', method: 'GET', data: query, failMessage: '加载分销订单失败' });
 }
 
-function getDistributionCommissions() {
-  return request({ url: '/distribution/commissions', method: 'GET', failMessage: '加载佣金记录失败' });
+function getDistributionCommissions(query) {
+  return request({ url: '/distribution/commissions', method: 'GET', data: query, failMessage: '加载佣金记录失败' });
 }
 
 function getDistributionCommissionStats() {
   return request({ url: '/distribution/commission-stats', method: 'GET', failMessage: '加载佣金统计失败' });
 }
 
-function getTeamMembers() {
-  return request({ url: '/distribution/team', method: 'GET', failMessage: '加载团队成员失败' });
+function getTeamMembers(query) {
+  return request({ url: '/distribution/team', method: 'GET', data: query, failMessage: '加载团队成员失败' });
 }
 
 function getWechatWithdrawAuthorization(prepare = false) {
@@ -79,8 +79,8 @@ function deleteWithdrawBankCard(id) {
   return request({ url: '/distribution/withdraw-bank-cards/' + encodeURIComponent(id), method: 'DELETE', failMessage: '删除银行卡失败' });
 }
 
-function getWithdrawRecords() {
-  return request({ url: '/distribution/withdraws', method: 'GET', failMessage: '加载提现记录失败' });
+function getWithdrawRecords(query) {
+  return request({ url: '/distribution/withdraws', method: 'GET', data: query, failMessage: '加载提现记录失败' });
 }
 
 module.exports = {

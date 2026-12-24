@@ -76,7 +76,10 @@ Page({
 
   data: {
     loading: true,
+    loadingMore: false,
     hasLoaded: false,
+    hasMore: false,
+    page: 1,
     selectedStatus: 'all',
     orderTabs: ORDER_TABS,
     orders: [],
@@ -102,10 +105,16 @@ Page({
     await this.loadOrders({ silent: this.data.hasLoaded });
   },
 
+  onReachBottom() {
+    this.syncOrderListSession();
+    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) return;
+    this.loadOrders({ silent: true, append: true });
+  },
+
   syncOrderListSession() {
     const generation = sessionStore.getLoginGeneration();
     if (this.orderListGeneration !== undefined && this.orderListGeneration !== generation) {
-      this.setData({ loading: false, hasLoaded: false, orders: [], visibleOrders: [] });
+      this.setData({ loading: false, loadingMore: false, hasLoaded: false, hasMore: false, page: 1, orders: [], visibleOrders: [] });
     }
     this.orderListGeneration = generation;
     return generation;
@@ -116,28 +125,51 @@ Page({
     const generation = this.syncOrderListSession();
     const isCurrent = () => requestId === this._loadRequestId && generation === this.syncOrderListSession();
     const silent = !!options.silent;
-    if (!silent) {
-      this.setData({ loading: true });
+    const append = !!options.append;
+    const activeStatus = options.status !== undefined ? options.status : this.data.selectedStatus;
+    const nextPage = append ? (this.data.page + 1) : 1;
+    const PAGE_SIZE = 15;
+
+    if (append) {
+      this.setData({ loadingMore: true });
+    } else if (!silent) {
+      this.setData({ loading: true, selectedStatus: activeStatus });
     }
     try {
-      const response = await api.getOrders();
+      const query = { page: nextPage, pageSize: PAGE_SIZE };
+      if (activeStatus && activeStatus !== 'all') {
+        query.status = activeStatus;
+      }
+      const response = await api.getOrders(query);
       if (!isCurrent()) return;
-      const orders = unwrapList(response).map(normalizeOrder);
-      this.setData({ hasLoaded: true, orders });
-      this.refreshVisibleOrders(this.data.selectedStatus, orders);
+      const incoming = unwrapList(response).map(normalizeOrder);
+      const payload = response && response.data ? response.data : {};
+      const existing = append ? this.data.orders : [];
+      const existingIds = new Set(existing.map((item) => item.id));
+      const orders = append
+        ? existing.concat(incoming.filter((item) => !existingIds.has(item.id)))
+        : incoming;
+      const total = Number(payload.total || 0);
+      const hasMore = typeof payload.hasMore === 'boolean'
+        ? payload.hasMore
+        : (total > 0 ? orders.length < total : incoming.length >= PAGE_SIZE);
+      this.setData({ hasLoaded: true, orders, page: nextPage, hasMore, loadingMore: false });
+      this.refreshVisibleOrders(activeStatus, orders);
     } catch (error) {
       if (!isCurrent()) return;
       console.error(error);
       const unauthorized = error && [401, 403].includes(Number(error.statusCode || (error.data && error.data.code)));
-      if (!this.data.hasLoaded || unauthorized) {
+      if ((!append && !this.data.hasLoaded) || unauthorized) {
         this.setData({
           hasLoaded: false,
           loading: false,
+          loadingMore: false,
+          hasMore: false,
           orders: [],
           visibleOrders: [],
         });
       } else {
-        this.setData({ loading: false });
+        this.setData({ loading: false, loadingMore: false });
       }
       wx.showToast({ title: (error && error.message) || '加载订单失败', icon: 'none' });
     }
@@ -168,7 +200,9 @@ Page({
   handleTabTap(event) {
     this.syncOrderListSession();
     const statusKey = String(event.currentTarget.dataset.statusKey || 'all');
-    this.refreshVisibleOrders(statusKey);
+    if (statusKey === this.data.selectedStatus && this.data.hasLoaded) return;
+    this.setData({ selectedStatus: statusKey });
+    this.loadOrders({ silent: false, append: false, status: statusKey });
   },
 
   openDetail(event) {

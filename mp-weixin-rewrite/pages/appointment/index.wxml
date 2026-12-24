@@ -7,7 +7,7 @@
     </view>
   </view>
 
-  <scroll-view class="community-scroll" scroll-y="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+  <scroll-view class="community-scroll" scroll-y="{{true}}" show-scrollbar="{{false}}" lower-threshold="120" bindscrolltolower="handleLoadMore">
     <view class="community-content">
       <view class="community-tabs-placeholder"></view>
 
@@ -57,6 +57,11 @@
         </view>
         <view wx:if="{{!visiblePosts.length && !loading}}" class="empty-tip">
           <text>暂无帖子，来发第一帖吧！</text>
+        </view>
+        <view wx:if="{{visiblePosts.length}}" class="list-footer">
+          <text wx:if="{{loadingMore}}">正在加载更多...</text>
+          <text wx:elif="{{hasMore}}">上拉加载更多</text>
+          <text wx:else>已显示全部帖子</text>
         </view>
       </view>
     </view>

@@ -133,10 +133,15 @@ function normalizePost(post) {
   };
 }
 
+const PAGE_SIZE = 12;
+
 Page({
   data: {
     loading: true,
+    loadingMore: false,
     hasLoaded: false,
+    hasMore: false,
+    page: 1,
     loadError: '',
     activeTab: 'hot',
     tabs: TAB_LIST.map((tab) => Object.assign({}, tab, {
@@ -151,30 +156,66 @@ Page({
     await this.loadPosts({ silent: this.data.hasLoaded });
   },
 
+  onReachBottom() {
+    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) return;
+    this.loadPosts({ silent: true, append: true });
+  },
+
   async loadPosts(options = {}) {
     const requestId = this._loadRequestId = (this._loadRequestId || 0) + 1;
     const silent = !!options.silent;
-    if (!silent) {
-      this.setData({ loading: true, loadError: '' });
+    const append = !!options.append;
+    const activeTab = options.tab || this.data.activeTab || 'hot';
+    const nextPage = append ? (this.data.page + 1) : 1;
+
+    if (append) {
+      this.setData({ loadingMore: true });
+    } else if (!silent) {
+      this.setData({ loading: true, loadError: '', activeTab });
     }
     try {
-      const response = await api.getCommunityPosts();
+      const response = await api.getCommunityPosts({
+        page: nextPage,
+        pageSize: PAGE_SIZE,
+        tab: activeTab,
+        lite: 1,
+      });
       if (requestId !== this._loadRequestId) return;
-      const posts = unwrapList(response).map(normalizePost);
-      this.setData({ hasLoaded: true, loading: false, loadError: '', posts });
-      this.refreshVisiblePosts(this.data.activeTab, posts);
+      const incoming = unwrapList(response).map(normalizePost);
+      const payload = response && response.data ? response.data : {};
+      const existing = append ? this.data.posts : [];
+      const existingIds = new Set(existing.map((item) => item.id));
+      const posts = append
+        ? existing.concat(incoming.filter((item) => !existingIds.has(item.id)))
+        : incoming;
+      const total = Number(payload.total || 0);
+      const hasMore = typeof payload.hasMore === 'boolean'
+        ? payload.hasMore
+        : (total > 0 ? posts.length < total : incoming.length >= PAGE_SIZE);
+      this.setData({
+        hasLoaded: true,
+        loading: false,
+        loadingMore: false,
+        hasMore,
+        page: nextPage,
+        loadError: '',
+        posts,
+      });
+      this.refreshVisiblePosts(activeTab, posts);
     } catch (error) {
       if (requestId !== this._loadRequestId) return;
-      if (!this.data.hasLoaded) {
+      if (!append && !this.data.hasLoaded) {
         this.setData({
           loading: false,
+          loadingMore: false,
+          hasMore: false,
           loadError: (error && error.message) || '加载社区帖子失败',
           posts: [],
           visiblePosts: [],
         });
         return;
       }
-      this.setData({ loading: false });
+      this.setData({ loading: false, loadingMore: false });
       wx.showToast({ title: (error && error.message) || '加载社区帖子失败', icon: 'none' });
     }
   },
@@ -219,7 +260,15 @@ Page({
 
   handleTabTap(event) {
     const tabKey = event.currentTarget.dataset.tabKey || 'hot';
-    this.refreshVisiblePosts(tabKey);
+    if (tabKey === this.data.activeTab && this.data.hasLoaded) return;
+    this.setData({
+      activeTab: tabKey,
+      tabs: TAB_LIST.map((tab) => Object.assign({}, tab, {
+        active: tab.key === tabKey,
+        activeClass: tab.key === tabKey ? 'community-tab--active' : '',
+      })),
+    });
+    this.loadPosts({ silent: false, append: false, tab: tabKey });
   },
 
   handleAvatarLoad(event) {

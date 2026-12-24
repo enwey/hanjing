@@ -1,7 +1,7 @@
 const { request } = require('../request');
 
-function getLiveRooms() {
-  return request({ url: '/live/rooms', method: 'GET', failMessage: '加载直播列表失败' });
+function getLiveRooms(query) {
+  return request({ url: '/live/rooms', method: 'GET', data: query, failMessage: '加载直播列表失败' });
 }
 
 function getLiveRoomDetail(roomId) {

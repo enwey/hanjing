@@ -71,6 +71,11 @@
           </view>
         </view>
       </view>
+      <view wx:if="{{members.length}}" style="text-align:center;padding:24rpx 0;color:#9ca3af;font-size:24rpx;">
+        <text wx:if="{{loadingMore}}">正在加载更多...</text>
+        <text wx:elif="{{hasMore}}">上拉加载更多</text>
+        <text wx:else>已显示全部成员</text>
+      </view>
     </view>
   </block>
 </view>

@@ -47,6 +47,10 @@ function normalizeDoctor(doctor) {
 
 Page({
   data: {
+    loading: false,
+    loadingMore: false,
+    hasMore: false,
+    page: 1,
     storeId: '',
     storeName: '',
     doctors: [],
@@ -65,39 +69,72 @@ Page({
     if (!this.hasLoaded) {
       return;
     }
-    await this.loadPage();
+    await this.loadPage({ silent: true });
   },
 
-  async loadPage() {
+  onReachBottom() {
+    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) return;
+    this.loadPage({ silent: true, append: true });
+  },
+
+  async loadPage(options = {}) {
     const request = this.doctorRequest = {};
-    this.setData({ loading: true, loadError: '' });
+    const append = !!options.append;
+    const silent = !!options.silent;
+    if (append) {
+      this.setData({ loadingMore: true });
+    } else if (!silent) {
+      this.setData({ loading: true, loadError: '' });
+    }
     try {
-      await this.loadDoctors(request);
+      await this.loadDoctors(request, append);
     } catch (error) {
       if (this.doctorRequest !== request) return;
-      this.setData({ doctors: [], loadError: '医生列表加载失败，请稍后重试' });
+      if (!append) {
+        this.setData({ doctors: [], hasMore: false, loadError: '医生列表加载失败，请稍后重试' });
+      }
     } finally {
-      if (this.doctorRequest === request) this.setData({ loading: false });
+      if (this.doctorRequest === request) this.setData({ loading: false, loadingMore: false });
     }
   },
 
-  async loadDoctors(request) {
+  async loadDoctors(request, append = false) {
     const storeId = readString((this.options && this.options.storeId) || '');
+    const nextPage = append ? (this.data.page + 1) : 1;
+    const PAGE_SIZE = 20;
+    const query = { page: nextPage, pageSize: PAGE_SIZE };
+    if (storeId) query.storeId = storeId;
+
     const [doctorsResponse, storesResponse] = await Promise.all([
-      api.getDoctors(storeId ? { storeId } : undefined),
-      api.getStores().catch(() => []),
+      api.getDoctors(query),
+      !append ? api.getStores().catch(() => []) : Promise.resolve([]),
     ]);
 
-    const doctors = unwrapList(doctorsResponse).map(normalizeDoctor);
-    const stores = unwrapList(storesResponse);
-    const currentStore = stores.find((store) => readString(store.id) === storeId) || null;
+    const incoming = unwrapList(doctorsResponse).map(normalizeDoctor);
+    const payload = (doctorsResponse && doctorsResponse.data) || {};
+    const existing = append ? this.data.doctors : [];
+    const existingIds = new Set(existing.map((item) => item.id));
+    const doctors = append
+      ? existing.concat(incoming.filter((item) => !existingIds.has(item.id)))
+      : incoming;
+    const total = Number(payload.total || 0);
+    const hasMore = typeof payload.hasMore === 'boolean'
+      ? payload.hasMore
+      : (total > 0 ? doctors.length < total : incoming.length >= PAGE_SIZE);
 
     if (this.doctorRequest !== request) return;
-    this.setData({
-      storeId,
-      storeName: currentStore ? currentStore.name || currentStore.storeName || '' : '',
+    const nextState = {
       doctors,
-    });
+      page: nextPage,
+      hasMore,
+    };
+    if (!append) {
+      const stores = unwrapList(storesResponse);
+      const currentStore = stores.find((store) => readString(store.id) === storeId) || null;
+      nextState.storeId = storeId;
+      nextState.storeName = currentStore ? currentStore.name || currentStore.storeName || '' : '';
+    }
+    this.setData(nextState);
     this.hasLoaded = true;
   },
 

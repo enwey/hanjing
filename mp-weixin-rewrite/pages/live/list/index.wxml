@@ -32,5 +32,10 @@
       </view>
     </view>
     <hj-empty wx:if="{{!loading && !loadError && !filteredRooms.length}}" text="暂无直播" />
+    <view wx:if="{{filteredRooms.length}}" style="text-align:center;padding:24rpx 0;color:#9ca3af;font-size:24rpx;">
+      <text wx:if="{{loadingMore}}">正在加载更多...</text>
+      <text wx:elif="{{hasMore}}">上拉加载更多</text>
+      <text wx:else>已显示全部直播</text>
+    </view>
   </view>
 </view>
