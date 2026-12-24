@@ -6,6 +6,9 @@ import { navigateToParent } from '@/utils/routeNavigation'
 import request from '@/utils/request'
 import { formatShanghaiDateOnly, formatShanghaiDateTime } from '@/utils/dateTime'
 import ImageUploadField from '@/components/ImageUploadField.vue'
+import { useIsMobile } from '@/composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
 
 const route = useRoute()
 const router = useRouter()
@@ -342,10 +345,10 @@ onMounted(() => {
 
       <!-- Tab 2: Team (Dedicated Tree View) -->
       <div v-if="activeTab === 'team'">
-        <div class="panel" style="margin: 0;">
+        <div class="panel mobile-list-panel" style="margin: 0;">
           <div class="panel-header"><div class="panel-title"><AppIcon name="team" />  团队下线明细</div></div>
           <div class="panel-body" style="padding: 0;">
-            <table class="data-table">
+            <table v-if="!isMobile" class="data-table">
               <thead>
                 <tr>
                   <th>姓名</th>
@@ -387,14 +390,50 @@ onMounted(() => {
                 </tr>
               </tbody>
             </table>
+            <div v-else class="mobile-inline-list">
+              <div v-for="(item, idx) in teamData.level1" :key="'ml1-'+idx" class="mobile-inline-item">
+                <div class="mobile-inline-row">
+                  <div class="mobile-inline-title-group">
+                    <span class="mobile-inline-title">{{ item.name }}</span>
+                    <span class="tree-badge purple" v-if="item.level === 'diamond'">钻石</span>
+                    <span class="tree-badge gold" v-else-if="item.level === 'gold'">金牌</span>
+                    <span class="tree-badge silver" v-else-if="item.level === 'silver'">银牌</span>
+                    <span class="tree-badge bronze" v-else-if="item.level === 'bronze'">青铜</span>
+                  </div>
+                  <span class="tag tag-blue">一级下线</span>
+                </div>
+                <div class="mobile-inline-row mobile-inline-sub">
+                  <span>{{ item.phone || '未绑定' }}</span>
+                  <span>{{ item.joinDate ? formatShanghaiDateOnly(item.joinDate) : '—' }}</span>
+                </div>
+              </div>
+              <div v-for="(item, idx) in teamData.level2" :key="'ml2-'+idx" class="mobile-inline-item">
+                <div class="mobile-inline-row">
+                  <div class="mobile-inline-title-group">
+                    <span class="mobile-inline-title">{{ item.name }}</span>
+                    <span class="tree-badge purple" v-if="item.level === 'diamond'">钻石</span>
+                    <span class="tree-badge gold" v-else-if="item.level === 'gold'">金牌</span>
+                    <span class="tree-badge silver" v-else-if="item.level === 'silver'">银牌</span>
+                    <span class="tree-badge bronze" v-else-if="item.level === 'bronze'">青铜</span>
+                  </div>
+                  <span class="tag tag-green">二级下线</span>
+                </div>
+                <div class="mobile-inline-row mobile-inline-sub">
+                  <span>{{ item.phone || '未绑定' }}</span>
+                  <span>{{ item.joinDate ? formatShanghaiDateOnly(item.joinDate) : '—' }}</span>
+                </div>
+              </div>
+              <div v-if="teamData.level1.length === 0 && teamData.level2.length === 0" class="mobile-inline-empty">暂无团队下级关系数据</div>
+            </div>
           </div>
         </div>
       </div>
 
       <!-- Tab 3: Orders -->
       <div v-if="activeTab === 'orders'">
-        <div class="panel" style="margin: 0;">
-          <table class="data-table">
+        <div class="panel mobile-list-panel" style="margin: 0;">
+          <div v-if="isMobile" class="panel-header"><div class="panel-title">推广订单</div></div>
+          <table v-if="!isMobile" class="data-table">
             <thead>
               <tr>
                 <th>订单单号</th>
@@ -422,13 +461,30 @@ onMounted(() => {
               </tr>
             </tbody>
           </table>
+          <div v-else class="mobile-inline-list">
+            <div v-for="(comm, idx) in commissionsList" :key="idx" class="mobile-inline-item">
+              <div class="mobile-inline-row">
+                <span class="mobile-inline-code">{{ comm.order_no }}</span>
+                <span class="status-tag green" v-if="comm.status === 'settled'">已结算</span>
+                <span class="status-tag gold" v-else-if="comm.status === 'pending'">账期锁定</span>
+                <span class="status-tag red" v-else-if="comm.status === 'refunded'">已退回/失效</span>
+                <span class="status-tag gray" v-else>{{ comm.status }}</span>
+              </div>
+              <div class="mobile-inline-row mobile-inline-sub">
+                <span class="mobile-inline-desc">{{ comm.product_names || '推广商品' }} · {{ formatShanghaiDateOnly(comm.created_at) }}</span>
+                <strong style="color: var(--primary-500); flex-shrink: 0;">¥{{ (comm.order_amount / 100).toFixed(2) }}</strong>
+              </div>
+            </div>
+            <div v-if="commissionsList.length === 0" class="mobile-inline-empty">暂无推广关联的订单</div>
+          </div>
         </div>
       </div>
 
       <!-- Tab 4: Commission Flow -->
       <div v-if="activeTab === 'flow'">
-        <div class="panel" style="margin: 0;">
-          <table class="data-table">
+        <div class="panel mobile-list-panel" style="margin: 0;">
+          <div v-if="isMobile" class="panel-header"><div class="panel-title">佣金流水</div></div>
+          <table v-if="!isMobile" class="data-table">
             <thead>
               <tr>
                 <th>结算入账时间</th>
@@ -463,6 +519,27 @@ onMounted(() => {
               </tr>
             </tbody>
           </table>
+          <div v-else class="mobile-inline-list">
+            <div v-for="(comm, idx) in commissionsList" :key="idx" class="mobile-inline-item">
+              <div class="mobile-inline-row">
+                <div>
+                  <span class="tag tag-green" v-if="comm.commission_level === 1">一级推广佣金</span>
+                  <span class="tag tag-blue" v-else-if="comm.commission_level === 2">二级推广佣金</span>
+                  <span class="tag tag-green" v-else-if="comm.commission_kind === 'referral_new'">无上级推荐 X</span>
+                  <span class="tag tag-blue" v-else-if="comm.commission_kind === 'referral_existing'">有上级推荐 Y</span>
+                  <span class="tag tag-gray" v-else>其他佣金</span>
+                </div>
+                <span class="status-tag green" v-if="comm.status === 'settled'">已结算</span>
+                <span class="status-tag gold" v-else-if="comm.status === 'pending'">冻结中</span>
+                <span class="status-tag red" v-else-if="comm.status === 'refunded'">已扣回</span>
+              </div>
+              <div class="mobile-inline-row mobile-inline-sub">
+                <span class="mobile-inline-desc">下级用户 {{ comm.buyer_name || comm.patient_name }} 消费 · {{ formatShanghaiDateTime(comm.created_at) }}</span>
+                <strong style="color: #D4930A; flex-shrink: 0;">+¥{{ (comm.commission_amount / 100).toFixed(2) }}</strong>
+              </div>
+            </div>
+            <div v-if="commissionsList.length === 0" class="mobile-inline-empty">暂无佣金入账流水记录</div>
+          </div>
         </div>
       </div>
     </div>
@@ -852,18 +929,96 @@ onMounted(() => {
     gap: 10px 12px;
   }
   .tabs {
+    background: #FFFFFF;
+    border-radius: 999px;
+    border-bottom: none;
+    padding: 4px;
+    gap: 4px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     overflow-x: auto;
-    scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+    flex-wrap: nowrap !important;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
   .tabs::-webkit-scrollbar {
     display: none;
   }
   .tab {
-    flex: 0 0 auto;
-    padding: 10px 14px;
-    font-size: 13px;
+    flex-shrink: 0;
     white-space: nowrap;
+    padding: 7px 14px;
+    border-bottom: none;
+    margin-bottom: 0;
+    border-radius: 999px;
+    font-size: 13px;
+  }
+  .tab.active {
+    background: #EFF4FF;
+    color: #2563EB;
+    font-weight: 600;
+  }
+  .mobile-list-panel {
+    padding: 14px;
+  }
+  .mobile-list-panel .panel-header {
+    padding: 0 0 10px;
+    border-bottom: 1px solid #F1F5F9;
+  }
+  .mobile-inline-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .mobile-inline-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 0;
+    border-bottom: 1px solid #EEF2F7;
+  }
+  .mobile-inline-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+  .mobile-inline-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mobile-inline-title-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .mobile-inline-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #0F172A;
+  }
+  .mobile-inline-code {
+    font-family: monospace;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--primary-500);
+  }
+  .mobile-inline-sub {
+    font-size: 12.5px;
+    color: #64748B;
+  }
+  .mobile-inline-desc {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mobile-inline-empty {
+    text-align: center;
+    padding: 28px 12px;
+    color: #94A3B8;
+    font-size: 13px;
   }
   .tab-content-wrap {
     margin-top: 0 !important;

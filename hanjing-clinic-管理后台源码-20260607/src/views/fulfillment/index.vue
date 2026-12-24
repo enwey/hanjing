@@ -224,8 +224,8 @@ onMounted(load)
     </div>
   </div>
  <MoldDialog ref="moldDialog" @saved="load" />
- <t-dialog v-model:visible="actionVisible" :header="actionTitle" :confirm-loading="savingAction" :on-confirm="saveAction"><div class="form form-grid"><label v-if="actionType==='assign'">负责技师<select v-model="form.technician_id"><option value="">请选择</option><option v-for="item in admins" :key="item.id" :value="String(item.id)">{{staffName(item)}}</option></select></label><template v-if="actionType==='fitting'">
-  <label class="full">绑定物理阻鼾器设备<select v-model="form.device_product_id"><option value="">请选择交付订单中的设备</option><option v-for="item in fittingProducts" :key="item.product_id" :value="String(item.product_id)">{{item.product_name}}</option></select></label>
+ <t-dialog v-model:visible="actionVisible" :header="actionTitle" :confirm-loading="savingAction" :on-confirm="saveAction"><div class="form form-grid"><label v-if="actionType==='assign'">负责技师<t-select v-model="form.technician_id" placeholder="请选择"><t-option label="请选择" value="" /><t-option v-for="item in admins" :key="item.id" :label="staffName(item)" :value="String(item.id)" /></t-select></label><template v-if="actionType==='fitting'">
+  <label class="full">绑定物理阻鼾器设备<t-select v-model="form.device_product_id" placeholder="请选择交付订单中的设备"><t-option label="请选择交付订单中的设备" value="" /><t-option v-for="item in fittingProducts" :key="item.product_id" :label="item.product_name" :value="String(item.product_id)" /></t-select></label>
   <label>初始下颌前移量（mm）<input v-model.number="form.initial_advancement" type="number" min="0" max="15" step="0.5"></label>
   <label>治疗启动日期<input v-model="form.start_date" type="date"></label>
   <label>下次微调复查日期 *<input v-model="form.next_adjust_date" type="date" :min="form.start_date"></label>

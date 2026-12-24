@@ -153,9 +153,7 @@ function handleReset() {
         <div class="page-title">系统设置</div>
         <div class="page-title-sub">配置系统参数与业务规则</div>
       </div>
-      <div style="display: flex; gap: 10px; align-items: center;">
-
-
+      <div class="mobile-detail-actions" style="display: flex; gap: 10px; align-items: center;">
         <button class="btn btn-outline" @click="handleReset" :disabled="saving" style="padding: 0 24px; height: 36px;">重新加载</button>
         <button v-permission="'settings:edit'" class="btn btn-primary" @click="handleSaveAll" :disabled="!settingsLoaded || saving" style="padding: 0 32px; height: 36px;">保存设置</button>
       </div>
@@ -184,11 +182,9 @@ function handleReset() {
             </div>
             <div class="form-group">
               <label class="form-label">取消预约截止</label>
-              <select class="form-control" v-model="bookingCancelLimit">
-                <option v-for="opt in cancelLimitOptions" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </option>
-              </select>
+              <t-select v-model="bookingCancelLimit" placeholder="请选择">
+                <t-option v-for="opt in cancelLimitOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+              </t-select>
             </div>
             <div class="form-group full">
               <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -393,6 +389,33 @@ select.form-control {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 @media (max-width: 768px) {
+  .page-container,
+  .card-grid-2,
+  .panel,
+  .form-group,
+  .input-group,
+  .form-control,
+  .form-control-inner {
+    min-width: 0;
+  }
+  .card-grid-2 {
+    gap: 12px;
+    margin-bottom: 0;
+  }
+  .panel-header {
+    padding: 12px 14px;
+  }
+  .panel-body {
+    padding: 14px !important;
+  }
+  .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+  }
+  .form-control,
+  .form-control-inner {
+    font-size: 14px;
+  }
   .template-grid {
     grid-template-columns: 1fr;
   }

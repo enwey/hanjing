@@ -274,16 +274,12 @@ onMounted(fetchProducts)
 
 <template>
   <div class="page-container">
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'product:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="添加商品"
       @click="handleAdd"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">商品管理</div>

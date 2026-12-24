@@ -136,7 +136,7 @@ onMounted(load)
 
 <template>
   <div class="page-container notification-page">
-    <header class="page-title-row">
+    <header v-if="!isMobile" class="page-title-row">
       <h1 class="page-title">微信通知</h1>
       <t-tooltip content="刷新配置"><t-button variant="outline" shape="square" :loading="loading" aria-label="刷新配置" @click="load"><AppIcon name="refresh" /></t-button></t-tooltip>
     </header>
@@ -149,7 +149,7 @@ onMounted(load)
             <t-option v-for="value in groups" :key="value" :value="value" :label="value" />
           </t-select>
           </div>
-          <div class="total-text">
+          <div v-if="!isMobile" class="total-text">
             <span>通知场景 <strong>{{ items.length }}</strong></span>
             <span>已有发送入口 <strong>{{ connectedCount }}</strong></span>
             <span>已启用 <strong>{{ enabledCount }}</strong></span>
@@ -211,9 +211,9 @@ onMounted(load)
           <t-select v-model="logEvent" clearable placeholder="全部通知" class="business-filter" @change="() => { page = 1; loadLogs(false) }">
             <t-option v-for="item in items" :key="item.event" :value="item.event" :label="item.title" />
           </t-select>
-          <t-tooltip content="刷新记录"><t-button variant="outline" shape="square" :loading="logLoading" aria-label="刷新记录" @click="() => { page = 1; loadLogs(false) }"><AppIcon name="refresh" /></t-button></t-tooltip>
+          <t-tooltip v-if="!isMobile" content="刷新记录"><t-button variant="outline" shape="square" :loading="logLoading" aria-label="刷新记录" @click="() => { page = 1; loadLogs(false) }"><AppIcon name="refresh" /></t-button></t-tooltip>
           </div>
-          <div class="total-text">共 {{ total }} 条记录</div>
+          <div v-if="!isMobile" class="total-text">共 {{ total }} 条记录</div>
         </div>
         <div v-if="logError" class="state-message error" role="alert">{{ logError }}</div>
         <div class="panel-body table-wrap" :aria-busy="logLoading">
@@ -274,7 +274,10 @@ onMounted(load)
           </t-select>
           <t-tooltip content="删除字段"><t-button shape="square" variant="text" :disabled="saving || fieldRows.length <= 1" aria-label="删除字段" @click="fieldRows.splice(index, 1)"><AppIcon name="close" /></t-button></t-tooltip>
         </div>
-        <t-button variant="outline" :disabled="saving || fieldRows.length >= 10" @click="fieldRows.push({ target: '', source: Object.keys(editing.fields)[0] })"><AppIcon name="plus" /> 添加字段</t-button>
+        <t-button variant="outline" :disabled="saving || fieldRows.length >= 10" @click="fieldRows.push({ target: '', source: Object.keys(editing.fields)[0] })">
+          <template #icon><AppIcon name="plus" /></template>
+          添加字段
+        </t-button>
       </form>
       <template #footer><div class="dialog-actions"><t-button variant="outline" :disabled="saving" @click="editing = null">取消</t-button><t-button type="submit" form="notification-config-form" :loading="saving">保存</t-button></div></template>
     </t-dialog>
@@ -312,9 +315,83 @@ h3 { font-size: 14px; font-weight: 600; margin: 24px 0 16px; color: #1F2937; }
 .dialog-actions { justify-content: flex-end; }
 @media (max-width: 640px) { .total-text { gap: 8px 16px; } .form-row { grid-template-columns: 80px minmax(0, 1fr); } }
 @media (max-width: 768px) {
-  .notification-panel :deep(.t-tabs__nav-container) { padding: 0 12px; background: #fff; border-radius: 12px; margin-bottom: 12px; }
-  .notification-panel :deep(.t-tabs__content) { min-width: 0; }
-  .filter-left { width: 100%; min-width: 0; }
-  .business-filter { flex: 1; min-width: 0; width: auto; }
+  .notification-panel {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .notification-panel :deep(.t-tabs) {
+    background: transparent;
+  }
+  .notification-panel :deep(.t-tabs__nav-container) {
+    padding: 4px;
+    background: #FFFFFF;
+    border-radius: 999px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    margin-bottom: 12px;
+  }
+  .notification-panel :deep(.t-tabs__nav-wrap) {
+    width: 100%;
+  }
+  .notification-panel :deep(.t-tabs__nav-item) {
+    flex: 1;
+    justify-content: center;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 13.5px;
+  }
+  .notification-panel :deep(.t-tabs__nav-item.t-is-active) {
+    background: #EFF4FF;
+    color: #2563EB;
+    font-weight: 600;
+  }
+  .notification-panel :deep(.t-tabs__bar) {
+    display: none;
+  }
+  .notification-panel :deep(.t-tabs__content) {
+    min-width: 0;
+  }
+  .notification-panel .filter-bar {
+    padding: 0 0 12px !important;
+    border-bottom: none !important;
+    background: transparent !important;
+  }
+  .filter-left {
+    width: 100%;
+    min-width: 0;
+  }
+  .business-filter {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+  }
+  .notification-panel .table-wrap {
+    padding: 0 !important;
+  }
+  .form-row {
+    margin: 12px 0;
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 10px;
+  }
+  h3 {
+    margin: 16px 0 10px;
+  }
+  .field-row,
+  .field-heading {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 28px;
+    gap: 8px;
+    margin-bottom: 10px;
+    align-items: center;
+  }
+  .dialog-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .dialog-actions :deep(.t-button) {
+    width: 100%;
+    margin: 0 !important;
+  }
 }
 </style>

@@ -624,7 +624,7 @@ watch(operationColumnWidth, () => {
 <template>
   <div class="page-container">
     <!-- Header -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">提现审核</div>
         <div class="page-title-sub">审核推广员提现申请</div>
@@ -651,7 +651,7 @@ watch(operationColumnWidth, () => {
     <div class="stat-grid-3">
       <div class="stat-card">
         <div class="stat-card-header">
-          <div class="stat-card-icon blue">⏳</div>
+          <div class="stat-card-icon blue" style="color: #3B6BF5;"><AppIcon name="clock" /></div>
         </div>
         <div class="stat-card-value" style="color: #3B6BF5;">
           {{ pendingCount }}
@@ -681,6 +681,23 @@ watch(operationColumnWidth, () => {
         </div>
         <div class="stat-card-label">今日发放金额</div>
       </div>
+    </div>
+
+    <div v-if="isMobile" class="mobile-withdraw-actions">
+      <button v-permission="'withdraw:audit'" class="btn btn-primary" @click="openManualWithdraw">
+        手动提现
+      </button>
+      <button
+        v-permission="'withdraw:audit'"
+        class="btn btn-success"
+        :disabled="selectedRowKeys.length === 0"
+        @click="handleBatchApprove"
+      >
+        <AppIcon name="check-circle" /> 批量通过<span v-if="selectedRowKeys.length">({{ selectedRowKeys.length }})</span>
+      </button>
+      <button v-permission="'withdraw:export'" class="btn btn-outline" @click="handleExport">
+        <AppIcon name="download" /> 导出
+      </button>
     </div>
 
     <!-- Data Panel -->
@@ -870,7 +887,7 @@ watch(operationColumnWidth, () => {
       </div>
 
       <!-- Pagination Footer -->
-      <div class="pagination-footer">
+      <div v-if="!isMobile" class="pagination-footer">
         <t-pagination
           v-model:current="currentPage"
           v-model:pageSize="pageSize"
@@ -1395,6 +1412,64 @@ watch(operationColumnWidth, () => {
   margin-top: 4px;
 }
 @media (max-width: 768px) {
+  .stat-grid-3 {
+    gap: 8px;
+    margin-bottom: 0;
+  }
+  .stat-card {
+    padding: 12px 10px;
+  }
+  .stat-card-header {
+    margin-bottom: 8px;
+  }
+  .stat-card-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    font-size: 16px;
+  }
+  .stat-card-value {
+    font-size: 18px;
+    line-height: 1.2;
+  }
+  .stat-card-label {
+    font-size: 11.5px;
+    margin-top: 4px;
+  }
+  .mobile-withdraw-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mobile-withdraw-actions .btn {
+    width: 100%;
+    height: 36px;
+    padding: 0 8px;
+    font-size: 12.5px;
+    justify-content: center;
+    white-space: nowrap;
+    border-radius: 10px;
+  }
+  .mobile-withdraw-actions .btn:disabled {
+    background: #E2E8F0 !important;
+    color: #94A3B8 !important;
+    border-color: #E2E8F0 !important;
+    opacity: 1 !important;
+  }
+  .panel {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .mobile-card-empty {
+    background: #FFFFFF;
+    border: 1px solid #EEF2F7;
+    border-radius: 12px;
+    padding: 48px 16px;
+    text-align: center;
+    color: #94A3B8;
+    font-size: 13.5px;
+  }
   .manual-toolbar {
     display: flex;
     flex-direction: column;

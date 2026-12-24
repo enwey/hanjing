@@ -234,16 +234,12 @@ watch(operationColumnWidth, () => {
 
 <template>
   <div class="page-container">
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'banner:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="添加轮播图"
       @click="handleAdd"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
 
     <!-- Page Title Row -->
     <div v-if="!isMobile" class="page-title-row">

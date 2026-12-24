@@ -306,16 +306,12 @@ watch(operationColumnWidth, () => {
 
 <template>
   <div class="page-container">
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'member:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="添加管理员"
       @click="handleAdd"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
 
     <!-- Page Title Row -->
     <div v-if="!isMobile" class="page-title-row">
@@ -540,9 +536,13 @@ watch(operationColumnWidth, () => {
         </div>
         <div class="form-group dialog-col-full">
           <label class="form-label">角色权限组</label>
-          <select class="form-control" v-model="formData.roleId" :disabled="isEdit && !hasPermission('member:assign')">
-            <option v-for="role in roles" :key="role.id" :value="role.id">{{ role.name }}</option>
-          </select>
+          <t-select
+            v-model="formData.roleId"
+            :disabled="isEdit && !hasPermission('member:assign')"
+            placeholder="请选择角色权限组"
+          >
+            <t-option v-for="role in roles" :key="role.id" :label="role.name" :value="role.id" />
+          </t-select>
         </div>
 
         <div class="form-group dialog-col-full">
@@ -561,17 +561,20 @@ watch(operationColumnWidth, () => {
         </div>
         <div class="form-group dialog-col-full">
           <label class="form-label">绑定医生档案</label>
-          <select class="form-control" v-model="formData.doctorId" :disabled="isEdit && !hasPermission('member:edit')">
-            <option value="">不绑定医生</option>
-            <option
+          <t-select
+            v-model="formData.doctorId"
+            :disabled="isEdit && !hasPermission('member:edit')"
+            placeholder="不绑定医生"
+          >
+            <t-option label="不绑定医生" value="" />
+            <t-option
               v-for="doctor in doctors"
               :key="doctor.id"
               :value="doctor.id"
+              :label="`${doctor.name}${doctor.title ? `（${doctor.title}）` : ''}${doctor.adminUserId && doctor.adminUserId !== formData.id ? ' - 已绑定账号' : ''}`"
               :disabled="!!doctor.adminUserId && doctor.adminUserId !== formData.id"
-            >
-              {{ doctor.name }}{{ doctor.title ? `（${doctor.title}）` : '' }}{{ doctor.adminUserId && doctor.adminUserId !== formData.id ? ' - 已绑定账号' : '' }}
-            </option>
-          </select>
+            />
+          </t-select>
           <div style="font-size: 12px; color: #9CA3AF;">绑定后该账号登录后台会按医生本人范围查看预约、患者、病历和排班。</div>
         </div>
       </div>

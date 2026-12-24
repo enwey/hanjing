@@ -370,16 +370,12 @@ onMounted(async () => {
 
 <template>
   <div class="page-container">
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'live:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="添加直播"
       @click="handleAdd"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">直播管理</div>
@@ -616,9 +612,9 @@ onMounted(async () => {
         </div>
         <div class="form-group" v-if="isEdit">
           <label class="form-label">直播状态</label>
-          <select v-model="formData.status" class="form-control">
-            <option v-for="option in statusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-          </select>
+          <t-select v-model="formData.status">
+            <t-option v-for="option in statusOptions" :key="option.value" :label="option.label" :value="option.value" />
+          </t-select>
         </div>
         <div class="form-group" v-if="isEdit">
           <label class="form-label">关联推广商品</label>

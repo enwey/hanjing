@@ -83,11 +83,26 @@ const actionOptions = [
   { label: '更新门店', value: 'update_store' },
   { label: '订单发货', value: 'ship_order' },
   { label: '患者建档', value: 'create_patient' },
+  { label: '查看完整手机号', value: 'decrypt_phone' },
+  { label: '分配跟进人', value: 'assign_patient_follower' },
   { label: '跟进记录', value: 'create_crm_record' }
 ]
 
 const actionLabels: Record<string, string> = {
   login: '系统登录',
+  decrypt_phone: '查看完整手机号',
+  assign_patient_follower: '分配跟进人',
+  update_patient_medical_history: '更新患者病史',
+  waive_appointment_refund: '免除预约退款',
+  confirm_appointment_refund: '确认预约退款',
+  update_after_sales_ticket: '更新售后工单',
+  sync_refund: '同步退款状态',
+  delete_product: '删除商品',
+  view_withdraw_account: '查看提现账户',
+  record_withdraw_payment: '登记提现打款',
+  manual_batch_withdraw: '官方手动提现',
+  update_comment: '更新评论状态',
+  delete_comment: '删除评论',
   create_role: '新增角色',
   update_role: '修改角色',
   create_banner: '新增轮播图',
@@ -153,7 +168,32 @@ const moduleLabels: Record<string, string> = {
   patient: '患者管理',
   follow_up_task: '患者管理',
   device_adjustment: '患者管理',
+  after_sales_ticket: '售后工单',
+  post_comment: '内容评论',
   product: '分销管理'
+}
+
+const detailKeyLabels: Record<string, string> = {
+  name: '姓名',
+  reason: '原因',
+  username: '账号',
+  phone: '手机号',
+  source: '来源',
+  stage: '阶段',
+  status: '状态',
+  remark: '备注',
+  orderNo: '订单号',
+  carrier: '物流公司',
+  trackingNo: '运单号',
+  reference: '流水号',
+  title: '标题',
+  count: '数量',
+  contentSnippet: '内容摘要',
+  nextDate: '改约日期',
+  nextTime: '改约时段',
+  specialty: '科室',
+  targetPrefix: '目标月份',
+  copied: '复制条数'
 }
 
 function formatTime(value: string) {
@@ -186,7 +226,9 @@ async function fetchLogs(append = false) {
         try {
           const parsed = JSON.parse(row.details)
           if (parsed && typeof parsed === 'object') {
-            detailsText = Object.entries(parsed).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ')
+            detailsText = Object.entries(parsed)
+              .map(([k, v]) => `${detailKeyLabels[k] || k}：${typeof v === 'object' ? JSON.stringify(v) : v}`)
+              .join('，')
           }
         } catch (e) {}
         detailParts.push(`详情：${detailsText}`)
@@ -302,17 +344,43 @@ onMounted(() => fetchLogs(false))
         v-model:visible="mobileFiltersOpen"
         placement="bottom"
         size="auto"
-        header="筛选条件"
+        :header="false"
         :footer="false"
+        class="mobile-sheet-drawer"
       >
         <div class="mobile-filter-sheet">
-          <div class="mobile-sheet-field">
-            <div class="mobile-sheet-label">操作模块</div>
-            <t-select v-model="filterModule" :options="moduleOptions" placeholder="全部模块" clearable />
+          <div class="mobile-sheet-handle"></div>
+          <div class="mobile-sheet-header">
+            <span>筛选日志</span>
+            <button type="button" class="mobile-sheet-close" aria-label="关闭" @click="mobileFiltersOpen = false">×</button>
           </div>
-          <div class="mobile-sheet-field">
-            <div class="mobile-sheet-label">操作行为</div>
-            <t-select v-model="filterAction" :options="actionOptions" placeholder="全部行为" clearable />
+          <div class="mobile-sheet-body">
+            <div>
+              <div class="mobile-sheet-section-title">操作模块</div>
+              <div class="mobile-sheet-chips">
+                <button
+                  v-for="opt in moduleOptions"
+                  :key="opt.value || 'all'"
+                  type="button"
+                  class="mobile-sheet-chip"
+                  :class="{ active: filterModule === opt.value }"
+                  @click="filterModule = opt.value"
+                >{{ opt.label }}</button>
+              </div>
+            </div>
+            <div>
+              <div class="mobile-sheet-section-title">操作行为</div>
+              <div class="mobile-sheet-chips">
+                <button
+                  v-for="opt in actionOptions"
+                  :key="opt.value || 'all'"
+                  type="button"
+                  class="mobile-sheet-chip"
+                  :class="{ active: filterAction === opt.value }"
+                  @click="filterAction = opt.value"
+                >{{ opt.label }}</button>
+              </div>
+            </div>
           </div>
           <div class="mobile-sheet-footer">
             <button type="button" class="mobile-sheet-btn reset" @click="resetMobileFilters">重置</button>

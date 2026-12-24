@@ -443,7 +443,7 @@ div::-webkit-scrollbar-thumb:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: 0;
 }
 
 .mobile-card {
@@ -1189,7 +1189,18 @@ div::-webkit-scrollbar-thumb:hover {
     justify-content: center;
     box-shadow: 0 6px 18px rgba(37, 99, 235, 0.36);
     z-index: 90;
-    cursor: pointer;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .mobile-fab.is-snapping {
+    transition: left 180ms ease, top 180ms ease;
+  }
+
+  .mobile-fab.is-dragging {
+    cursor: grabbing;
+    transform: scale(1.06);
   }
 
   .mobile-fab:active {
@@ -1395,8 +1406,12 @@ div::-webkit-scrollbar-thumb:hover {
     padding: 24px 0 !important;
   }
 
+  .panel:has(.mobile-card-list) > .panel-body {
+    padding: 0 !important;
+  }
+
   .mobile-card-list {
-    padding: 4px 0 8px;
+    padding: 4px 0 8px !important;
     gap: 10px;
   }
 

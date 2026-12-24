@@ -122,6 +122,8 @@ function getAvatarColor(name: string) {
 const editVisible = ref(false)
 const savingEdit = ref(false)
 const fullPhoneLoaded = ref(false)
+const showFullPhone = ref(false)
+const maskedPhone = ref('')
 const editForm = ref({
   name: '',
   phone: '',
@@ -293,6 +295,8 @@ const loadPatientDetails = async () => {
       crmStage: p.crm_stage || '未跟进'
     }
     fullPhoneLoaded.value = false
+    showFullPhone.value = false
+    maskedPhone.value = patient.value.phone
 
     // Map departments progress
     if (validVisitAppointments.length) {
@@ -680,13 +684,21 @@ async function handleSavePatientEdit() {
   }
 }
 
-async function handleRevealPhone() {
+async function handleTogglePhone() {
+  if (showFullPhone.value) {
+    showFullPhone.value = false
+    return
+  }
+  if (fullPhoneLoaded.value) {
+    showFullPhone.value = true
+    return
+  }
   try {
     const res: any = await request.get(`/api/admin/patients/${patientId.value}/phone`)
     patient.value.phone = res.data?.phone || patient.value.phone
     editForm.value.phone = patient.value.phone
     fullPhoneLoaded.value = true
-    MessagePlugin.success('已显示完整手机号')
+    showFullPhone.value = true
   } catch (error) {
     console.error(error)
     MessagePlugin.error('查看完整手机号失败')
@@ -1059,7 +1071,7 @@ async function handleSaveMedicalHistory() {
     </div>
 
     <!-- Tab Contents -->
-    <div style="margin-top: 20px;">
+    <div class="tab-contents" style="margin-top: 20px;">
       <!-- Tab 1: Basic Info -->
       <div v-if="activeTab === 'info'">
         <!-- Stats cards -->
@@ -1112,8 +1124,24 @@ async function handleSaveMedicalHistory() {
               <div class="info-item info-item-full">
                 <div class="info-label">手机号</div>
                 <div class="info-value" style="display: flex; align-items: center; gap: 8px;">
-                  <span>{{ patient.phone }}</span>
-                  <button v-permission="'patient:phone:view'" v-if="!fullPhoneLoaded" class="btn btn-xs btn-outline" @click="handleRevealPhone">查看完整</button>
+                  <span>{{ showFullPhone ? patient.phone : (maskedPhone || patient.phone) }}</span>
+                  <button
+                    v-permission="'patient:phone:view'"
+                    type="button"
+                    class="phone-eye-btn"
+                    :aria-label="showFullPhone ? '隐藏完整手机号' : '查看完整手机号'"
+                    :title="showFullPhone ? '隐藏完整手机号' : '查看完整手机号'"
+                    @click="handleTogglePhone"
+                  >
+                    <svg v-if="showFullPhone" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  </button>
                 </div>
               </div>
               <div class="info-item info-item-full">
@@ -1458,7 +1486,7 @@ async function handleSaveMedicalHistory() {
             <div class="panel-title"><AppIcon name="calendar" />  就诊记录</div>
             <button v-permission="'appointment:add'" class="btn btn-primary btn-sm" v-if="hasPermission('appointment:add')" @click="handleNewAppointment"><AppIcon name="calendar" />  新建预约</button>
           </div>
-          <table class="data-table">
+          <table v-if="!isMobile" class="data-table">
             <thead>
               <tr>
                 <th>就诊时间</th>
@@ -1470,7 +1498,7 @@ async function handleSaveMedicalHistory() {
             </thead>
             <tbody>
               <tr v-for="mr in medicalRecords" :key="mr.id">
-                <td data-label="就诊时间">{{ mr.visit_date }}</td>
+                <td data-label="就诊时间">{{ formatDate(mr.visit_date) }}</td>
                 <td data-label="就诊科室">{{ mr.doctor_specialty }}</td>
                 <td data-label="接诊医生">{{ mr.doctor_name }}<span v-if="mr.doctor_title"> ({{ mr.doctor_title }})</span></td>
                 <td data-label="诊断结果" style="max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ mr.diagnosis }}</td>
@@ -1481,13 +1509,36 @@ async function handleSaveMedicalHistory() {
               </tr>
             </tbody>
           </table>
+          <div v-else class="mobile-inline-list">
+            <div
+              v-for="mr in medicalRecords"
+              :key="mr.id"
+              class="mobile-inline-item"
+              @click="showMedicalRecordDetail(mr)"
+            >
+              <div class="mobile-family-main">
+                <div class="mobile-inline-row-top">
+                  <span class="mobile-family-name">{{ formatDate(mr.visit_date) }}</span>
+                  <span class="mobile-family-demo">{{ mr.doctor_specialty }} · {{ mr.doctor_name }}</span>
+                </div>
+                <div class="mobile-inline-desc">{{ mr.diagnosis || '暂无诊断记录' }}</div>
+              </div>
+              <svg class="mobile-inline-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </div>
+            <div v-if="medicalRecords.length === 0" class="mobile-inline-empty">暂无门诊就诊病历记录</div>
+          </div>
         </div>
       </div>
 
       <!-- Tab 3: Orders -->
       <div v-if="activeTab === 'orders'">
         <div class="panel" style="margin: 0;">
-          <table class="data-table">
+          <div v-if="isMobile" class="panel-header">
+            <div class="panel-title"><AppIcon name="shopping-bag" />  订单记录</div>
+          </div>
+          <table v-if="!isMobile" class="data-table">
             <thead>
               <tr>
                 <th>订单单号</th>
@@ -1514,6 +1565,29 @@ async function handleSaveMedicalHistory() {
               </tr>
             </tbody>
           </table>
+          <div v-else class="mobile-inline-list">
+            <div
+              v-for="ord in orders"
+              :key="ord.id"
+              class="mobile-inline-item"
+              @click="router.push({ path: '/order/detail/' + ord.id, query: buildRouteNavigationQuery(route) })"
+            >
+              <div class="mobile-family-main">
+                <div class="mobile-inline-row-between">
+                  <span class="mobile-inline-order-no">{{ ord.no }}</span>
+                  <span class="status-tag" :class="ord.status === '已完成' || ord.status === '已发货' ? 'green' : (ord.status === '自提待到货' ? 'blue' : (ord.status === '已退款' ? 'red' : 'gold'))">{{ ord.status }}</span>
+                </div>
+                <div class="mobile-inline-row-between">
+                  <span class="mobile-inline-desc" style="flex: 1; min-width: 0;">{{ ord.productName }} · {{ ord.date }}</span>
+                  <span class="mobile-inline-price">¥{{ ord.price.toLocaleString() }}</span>
+                </div>
+              </div>
+              <svg class="mobile-inline-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </div>
+            <div v-if="orders.length === 0" class="mobile-inline-empty">暂无订单记录</div>
+          </div>
         </div>
       </div>
 
@@ -1524,7 +1598,7 @@ async function handleSaveMedicalHistory() {
             <div class="panel-title"><AppIcon name="phone" />  随访计划</div>
             <button v-permission="'medical_record:followup'" class="btn btn-success btn-sm" v-if="hasPermission('medical_record:view')" @click="handleFollowup"><AppIcon name="phone" />  随访</button>
           </div>
-          <table class="data-table">
+          <table v-if="!isMobile" class="data-table">
             <thead>
               <tr>
                 <th>随访类型</th>
@@ -1555,6 +1629,26 @@ async function handleSaveMedicalHistory() {
               </tr>
             </tbody>
           </table>
+          <div v-else class="mobile-inline-list">
+            <div v-for="(f, i) in followups" :key="f.id || i" class="mobile-inline-item mobile-inline-followup">
+              <div class="mobile-family-main">
+                <div class="mobile-inline-row-between">
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <span class="tag tag-blue">{{ f.type }}</span>
+                    <span class="mobile-family-name">{{ f.time }}</span>
+                  </div>
+                  <span class="status-tag" :class="f.statusRaw === 'completed' ? 'green' : (f.statusRaw === 'cancelled' ? 'red' : 'gold')">{{ f.status }}</span>
+                </div>
+                <div class="mobile-inline-desc">{{ f.executor }}{{ f.content ? ` · ${f.content}` : '' }}</div>
+                <div v-if="f.statusRaw !== 'completed' && f.statusRaw !== 'cancelled'" class="mobile-inline-actions">
+                  <button v-permission="'medical_record:followup'" class="btn btn-xs btn-success" :disabled="completingFollowupId === f.id" @click="handleCompleteFollowup(f)">完成</button>
+                  <button v-permission="'medical_record:followup'" class="btn btn-xs btn-outline" :disabled="reschedulingFollowupId === f.id" @click="handleRescheduleFollowup(f)">改期</button>
+                  <button v-permission="'medical_record:followup'" class="btn btn-xs btn-danger" @click="handleCancelFollowup(f)">取消</button>
+                </div>
+              </div>
+            </div>
+            <div v-if="followups.length === 0" class="mobile-inline-empty">暂无随访计划</div>
+          </div>
         </div>
         <div class="panel" style="margin-top: 16px;">
           <div class="panel-header"><div class="panel-title">随访执行记录</div></div>
@@ -1576,17 +1670,18 @@ async function handleSaveMedicalHistory() {
       <!-- Tab 5: Patient Files -->
       <div v-if="activeTab === 'files'">
         <div class="panel" style="margin: 0;">
-          <div class="panel-header">
+          <div class="panel-header files-panel-header">
             <div class="panel-title"><AppIcon name="folder" /> 病历附件</div>
-            <div style="display: flex; gap: 8px; align-items: center;">
+            <div class="files-toolbar" style="display: flex; gap: 8px; align-items: center;">
               <t-select
                 v-model="selectedAttachmentRecordId"
+                class="files-select"
                 size="small"
                 style="width: 260px;"
                 placeholder="选择归属病历"
                 :options="medicalRecords.map((mr: any) => ({ label: `${formatDate(mr.visit_date)} ${mr.diagnosis || ''}`, value: String(mr.id) }))"
               />
-              <label v-permission="'medical_record:attachment'" class="btn btn-xs btn-outline" :class="{ disabled: uploadingAttachment || !selectedAttachmentRecordId }">
+              <label v-permission="'medical_record:attachment'" class="btn btn-xs btn-outline" style="flex-shrink: 0; white-space: nowrap;" :class="{ disabled: uploadingAttachment || !selectedAttachmentRecordId }">
                 上传附件
                 <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple style="display:none" :disabled="uploadingAttachment || !selectedAttachmentRecordId" @change="handleAttachmentUpload">
               </label>
@@ -1613,42 +1708,44 @@ async function handleSaveMedicalHistory() {
 
       <!-- Tab 6: CRM Marketing Follow-up -->
       <div v-if="activeTab === 'crm'">
-        <div class="panel" style="margin: 0; padding: 20px; min-height: 400px;">
-          <div style="font-size: 16px; font-weight: 600; color: #1F2937; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
-            <span>跟进历史记录</span>
-            <div style="display: flex; gap: 12px; align-items: center;">
-              <span style="font-size: 13px; font-weight: normal; color: #6B7280;">最近运营人：
-                <strong style="color: #1F2937; margin-right: 8px;">{{ patient.followerName }}</strong>
-              </span>
-              <span style="font-size: 13px; font-weight: normal; color: #6B7280;">当前状态阶段：
-                <t-tag :theme="crmStageTheme[patient.crmStage] || 'default'" size="small" variant="light">{{ patient.crmStage }}</t-tag>
-              </span>
-              <button v-permission="'patient:crm'" class="btn btn-primary btn-sm" @click="openCrmDialog"><AppIcon name="edit" />  新增跟进</button>
+        <div class="panel crm-panel" style="margin: 0; padding: 20px; min-height: 400px;">
+          <div class="crm-panel-header" style="font-size: 16px; font-weight: 600; color: #1F2937; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
+            <span class="crm-panel-title">跟进历史记录</span>
+            <div class="crm-header-meta" style="display: flex; gap: 12px; align-items: center;">
+              <div class="crm-meta-bar" style="display: flex; gap: 12px; align-items: center;">
+                <span style="font-size: 13px; font-weight: normal; color: #6B7280;">最近运营人：
+                  <strong style="color: #1F2937; margin-right: 4px;">{{ patient.followerName }}</strong>
+                </span>
+                <span style="font-size: 13px; font-weight: normal; color: #6B7280;">当前状态阶段：
+                  <t-tag :theme="crmStageTheme[patient.crmStage] || 'default'" size="small" variant="light">{{ patient.crmStage }}</t-tag>
+                </span>
+              </div>
+              <button v-permission="'patient:crm'" class="btn btn-primary btn-sm crm-add-btn" @click="openCrmDialog"><AppIcon name="edit" />  新增跟进</button>
             </div>
           </div>
 
           <div v-if="loadingCrm" style="padding: 40px; text-align: center; color: #9CA3AF;">加载跟进历史中...</div>
 
-          <div v-else-if="crmRecords.length === 0" style="padding: 60px; text-align: center; color: #9CA3AF;">
+          <div v-else-if="crmRecords.length === 0" class="crm-empty" style="padding: 60px; text-align: center; color: #9CA3AF;">
             <AppIcon name="folder" />  暂无跟进沟通记录，可点击上方“新增跟进”按钮进行记录。
           </div>
 
-          <div v-else style="display: flex; flex-direction: column; gap: 16px;">
-            <div v-for="record in crmRecords" :key="record.id" style="display: flex; gap: 16px; border-bottom: 1px solid #F3F4F6; padding-bottom: 12px;">
-              <div style="display: flex; flex-direction: column; align-items: center; flex-shrink: 0; width: 60px;">
-                <div style="width: 28px; height: 28px; border-radius: 50%; background: #EFF6FF; color: #3B6BF5; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600;">
+          <div v-else class="crm-record-list" style="display: flex; flex-direction: column; gap: 16px;">
+            <div v-for="record in crmRecords" :key="record.id" class="crm-record-item" style="display: flex; gap: 16px; border-bottom: 1px solid #F3F4F6; padding-bottom: 12px;">
+              <div class="crm-record-author" style="display: flex; flex-direction: column; align-items: center; flex-shrink: 0; width: 60px;">
+                <div class="crm-record-avatar" style="width: 28px; height: 28px; border-radius: 50%; background: #EFF6FF; color: #3B6BF5; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600;">
                   {{ record.follower_name ? record.follower_name.substring(0, 1) : '管' }}
                 </div>
-                <div style="font-size: 11px; color: #6B7280; margin-top: 4px; text-align: center; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                <div class="crm-record-name" style="font-size: 11px; color: #6B7280; margin-top: 4px; text-align: center; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                   {{ record.follower_name }}
                 </div>
               </div>
-              <div style="flex-grow: 1; min-width: 0;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <div class="crm-record-body" style="flex-grow: 1; min-width: 0;">
+                <div class="crm-record-top" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                   <t-tag :theme="crmStageTheme[record.stage] || 'default'" size="small" variant="light">{{ record.stage }}</t-tag>
                   <span style="font-size: 12px; color: #9CA3AF;">{{ formatDate(record.created_at) }}</span>
                 </div>
-                <div style="font-size: 13px; color: #374151; line-height: 1.5; white-space: pre-wrap; word-break: break-all;">
+                <div class="crm-record-content" style="font-size: 13px; color: #374151; line-height: 1.5; white-space: pre-wrap; word-break: break-all;">
                   {{ record.content }}
                 </div>
               </div>
@@ -2320,6 +2417,25 @@ async function handleSaveMedicalHistory() {
   margin-top: 2px;
 }
 
+.phone-eye-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #E2E8F0;
+  border-radius: 999px;
+  background: #F8FAFC;
+  color: #64748B;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+.phone-eye-btn:hover {
+  color: #3B6BF5;
+  border-color: #BFDBFE;
+  background: #EFF6FF;
+}
 @media (max-width: 768px) {
   .card-grid-2,
   .file-grid {
@@ -2352,6 +2468,12 @@ async function handleSaveMedicalHistory() {
     border-left: none;
   }
   .tabs {
+    background: #FFFFFF;
+    border-radius: 999px;
+    border-bottom: none;
+    padding: 4px;
+    gap: 4px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     flex-wrap: nowrap !important;
@@ -2364,6 +2486,19 @@ async function handleSaveMedicalHistory() {
   .tab {
     flex-shrink: 0;
     white-space: nowrap;
+    padding: 7px 14px;
+    border-bottom: none;
+    margin-bottom: 0;
+    border-radius: 999px;
+    font-size: 13px;
+  }
+  .tab.active {
+    background: #EFF4FF;
+    color: #2563EB;
+    font-weight: 600;
+  }
+  .tab-contents {
+    margin-top: 0 !important;
   }
   .mobile-inline-list {
     display: flex;
@@ -2435,6 +2570,146 @@ async function handleSaveMedicalHistory() {
     color: #9CA3AF;
     padding: 20px 14px;
     font-size: 13px;
+  }
+  .mobile-inline-row-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mobile-inline-row-between {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mobile-inline-desc {
+    font-size: 12.5px;
+    color: #6B7280;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mobile-inline-order-no {
+    font-family: monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1F2937;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mobile-inline-price {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--primary-500);
+    flex-shrink: 0;
+  }
+  .mobile-inline-followup {
+    cursor: default;
+  }
+  .mobile-inline-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .files-panel-header {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .files-toolbar {
+    width: 100% !important;
+  }
+  .files-select {
+    flex: 1 !important;
+    width: auto !important;
+    min-width: 0 !important;
+  }
+  .file-grid {
+    gap: 10px !important;
+  }
+  .file-card {
+    padding: 10px 12px !important;
+    gap: 10px !important;
+  }
+  .crm-panel {
+    padding: 14px !important;
+    min-height: auto !important;
+  }
+  .crm-panel-header {
+    display: grid !important;
+    grid-template-columns: 1fr auto !important;
+    align-items: center !important;
+    gap: 10px !important;
+    margin-bottom: 12px !important;
+  }
+  .crm-panel-title {
+    font-size: 15px !important;
+  }
+  .crm-header-meta {
+    display: contents !important;
+  }
+  .crm-add-btn {
+    justify-self: end;
+    flex-shrink: 0;
+  }
+  .crm-meta-bar {
+    grid-column: 1 / -1;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 8px 12px;
+    background: #F8FAFC;
+    border: 1px solid #EEF2F7;
+    border-radius: 8px;
+  }
+  .crm-empty {
+    padding: 32px 12px !important;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .crm-record-list {
+    gap: 0 !important;
+  }
+  .crm-record-item {
+    flex-direction: column !important;
+    gap: 6px !important;
+    padding: 10px 0 !important;
+    border-bottom: 1px solid #EEF2F7 !important;
+  }
+  .crm-record-item:last-child {
+    border-bottom: none !important;
+    padding-bottom: 0 !important;
+  }
+  .crm-record-author {
+    flex-direction: row !important;
+    width: 100% !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+  }
+  .crm-record-avatar {
+    width: 22px !important;
+    height: 22px !important;
+    font-size: 10px !important;
+  }
+  .crm-record-name {
+    margin-top: 0 !important;
+    max-width: none !important;
+    font-size: 12.5px !important;
+    font-weight: 600;
+    color: #1E293B !important;
+  }
+  .crm-record-top {
+    margin-bottom: 4px !important;
+  }
+  .crm-record-content {
+    font-size: 13px !important;
+    color: #475569 !important;
   }
   .edit-form .form-control {
     min-height: 38px;

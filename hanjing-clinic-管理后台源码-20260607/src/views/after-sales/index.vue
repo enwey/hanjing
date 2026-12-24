@@ -76,16 +76,12 @@ onMounted(load)
 </script>
 <template>
   <div class="page-container">
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'after_sales:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="新建售后工单"
       @click="openCreate"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">售后工作台</div>
@@ -176,7 +172,49 @@ onMounted(load)
       </div>
     </div>
   </div>
-  <t-dialog v-model:visible="visible" header="新建售后工单" :on-confirm="create"><div class="form form-grid"><div class="full"><label>搜索履约单<input v-model="caseSearch" placeholder="患者、档案号、订单号" @keyup.enter="searchCases"></label><button class="btn btn-outline" @click="searchCases">搜索</button><t-pagination :current="casePage" :page-size="20" :total="caseTotal" :show-page-size="false" @change="changeCasePage" /></div><label>履约单<select v-model="form.fulfillment_case_id"><option value="">请选择</option><option v-for="item in cases" :key="item.id" :value="String(item.id)">{{caseLabel(item)}}</option></select></label><label>处理技师<select v-model="form.assigned_technician_id"><option value="">暂不分配</option><option v-for="item in admins" :key="item.id" :value="String(item.id)">{{staffName(item)}}</option></select></label><label>问题类型<input v-model="form.issue_type" placeholder="如：设备异常、佩戴不适"></label><label class="full">问题说明<textarea v-model="form.description" rows="4"/></label></div></t-dialog>
+  <t-dialog v-model:visible="visible" header="新建售后工单" :on-confirm="create">
+    <div class="form form-grid">
+      <div class="form-field full">
+        <span class="field-label">搜索履约单</span>
+        <div class="case-search-row">
+          <input v-model="caseSearch" placeholder="患者、档案号、订单号" @keyup.enter="searchCases">
+          <button type="button" class="btn btn-primary case-search-btn" @click="searchCases">搜索</button>
+        </div>
+        <t-pagination
+          v-if="caseTotal > 0"
+          class="case-pagination"
+          :current="casePage"
+          :page-size="20"
+          :total="caseTotal"
+          :show-page-size="false"
+          size="small"
+          @change="changeCasePage"
+        />
+      </div>
+      <div class="form-field">
+        <span class="field-label">履约单</span>
+        <t-select v-model="form.fulfillment_case_id" placeholder="请选择">
+          <t-option label="请选择" value="" />
+          <t-option v-for="item in cases" :key="item.id" :label="caseLabel(item)" :value="String(item.id)" />
+        </t-select>
+      </div>
+      <div class="form-field">
+        <span class="field-label">处理技师</span>
+        <t-select v-model="form.assigned_technician_id" placeholder="暂不分配">
+          <t-option label="暂不分配" value="" />
+          <t-option v-for="item in admins" :key="item.id" :label="staffName(item)" :value="String(item.id)" />
+        </t-select>
+      </div>
+      <div class="form-field full">
+        <span class="field-label">问题类型</span>
+        <input v-model="form.issue_type" placeholder="如：设备异常、佩戴不适">
+      </div>
+      <div class="form-field full">
+        <span class="field-label">问题说明</span>
+        <textarea v-model="form.description" rows="4" placeholder="请描述具体售后问题" />
+      </div>
+    </div>
+  </t-dialog>
   <t-dialog :visible="!!activeTicket" :header="actionTitle" top="8vh" width="min(560px, calc(100vw - 32px))" :close-on-overlay-click="false" @close="() => { if (!actionSaving) activeTicket = null }">
     <form v-if="activeTicket" id="after-sales-action" @submit.prevent="submitAction">
       <div class="ticket-summary">工单 #{{ activeTicket.id }} · {{ activeTicket.patient_name }} · {{ labels[activeTicket.status] }}</div>
@@ -241,16 +279,24 @@ onMounted(load)
 .actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 .data-table .empty { text-align: center; color: #9CA3AF !important; }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 12px 0; }
-.form label { display: flex; flex-direction: column; gap: 6px; color: #374151; font-size: 13px; font-weight: 600; }
+.form .form-field,
+.form label { display: flex; flex-direction: column; gap: 6px; color: #374151; font-size: 13px; font-weight: 600; min-width: 0; }
+.form .field-label { color: #374151; font-size: 13px; font-weight: 600; }
 .form .full { grid-column: 1 / -1; }
+.case-search-row { display: flex; align-items: center; gap: 8px; }
+.case-search-row input { flex: 1; min-width: 0; }
+.case-search-btn { height: 36px; padding: 0 14px; flex-shrink: 0; white-space: nowrap; border-radius: 8px; }
+.case-pagination { margin-top: 6px; }
 .form input, .form select, .form textarea { width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px solid #D1D5DB; border-radius: 8px; font: inherit; font-weight: 400; color: #1F2937; background: #fff; outline: none; }
 .form input, .form select { height: 36px; }
 .form input:focus, .form select:focus, .form textarea:focus { border-color: var(--primary-500); box-shadow: 0 0 0 2px rgba(59,107,245,.1); }
 @media (max-width: 768px) {
+  .panel { background: transparent !important; border: none !important; box-shadow: none !important; }
   .list-toolbar { min-height: auto; flex-direction: row !important; justify-content: space-between !important; align-items: center !important; padding: 4px 2px 8px !important; }
   .panel-body { padding: 0 !important; overflow-x: hidden; }
   .mobile-card-list { padding: 0; }
-  .form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .mobile-card-empty { background: #FFFFFF; border: 1px solid #EEF2F7; border-radius: 12px; padding: 48px 16px; text-align: center; color: #94A3B8; font-size: 13.5px; }
+  .form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 4px 0; }
   #after-sales-action { max-height: none; overflow: visible; padding: 0; }
 }
 </style>

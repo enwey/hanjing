@@ -360,16 +360,12 @@ watch(operationColumnWidth, () => {
     <!-- Header -->
     <OrderCreateDialog :visible="createOrderVisible" @close="createOrderVisible = false"
       @created="id => { createOrderVisible = false; fetchOrders(); router.push('/order/detail/' + id) }" />
-    <button
+    <MobileFab
       v-if="isMobile && canCreateOrder"
       v-permission="'order:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="创建订单"
       @click="createOrderVisible = true"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">订单管理</div>

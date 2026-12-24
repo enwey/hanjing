@@ -216,7 +216,7 @@ onMounted(() => fetchLogs(false))
 
 <template>
   <div class="page-container">
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">小程序日志</div>
         <div class="page-title-sub">记录小程序登录、接口请求、页面异常等排查信息。</div>
@@ -268,21 +268,47 @@ onMounted(() => fetchLogs(false))
         v-model:visible="mobileFiltersOpen"
         placement="bottom"
         size="auto"
-        header="筛选条件"
+        :header="false"
         :footer="false"
+        class="mobile-sheet-drawer"
       >
         <div class="mobile-filter-sheet">
-          <div class="mobile-sheet-field">
-            <div class="mobile-sheet-label">日志等级</div>
-            <t-select v-model="level" :options="levelOptions" />
+          <div class="mobile-sheet-handle"></div>
+          <div class="mobile-sheet-header">
+            <span>筛选日志</span>
+            <button type="button" class="mobile-sheet-close" aria-label="关闭" @click="mobileFiltersOpen = false">×</button>
           </div>
-          <div class="mobile-sheet-field">
-            <div class="mobile-sheet-label">事件类型</div>
-            <t-select v-model="event" :options="eventOptions" />
-          </div>
-          <div class="mobile-sheet-field">
-            <div class="mobile-sheet-label">Trace ID</div>
-            <t-input v-model="traceId" placeholder="输入 Trace ID" clearable />
+          <div class="mobile-sheet-body">
+            <div>
+              <div class="mobile-sheet-section-title">日志等级</div>
+              <div class="mobile-sheet-chips">
+                <button
+                  v-for="opt in levelOptions"
+                  :key="opt.value || 'all'"
+                  type="button"
+                  class="mobile-sheet-chip"
+                  :class="{ active: level === opt.value }"
+                  @click="level = opt.value"
+                >{{ opt.label }}</button>
+              </div>
+            </div>
+            <div>
+              <div class="mobile-sheet-section-title">事件类型</div>
+              <div class="mobile-sheet-chips">
+                <button
+                  v-for="opt in eventOptions"
+                  :key="opt.value || 'all'"
+                  type="button"
+                  class="mobile-sheet-chip"
+                  :class="{ active: event === opt.value }"
+                  @click="event = opt.value"
+                >{{ opt.label }}</button>
+              </div>
+            </div>
+            <div>
+              <div class="mobile-sheet-section-title">Trace ID</div>
+              <t-input v-model="traceId" placeholder="输入 Trace ID" clearable />
+            </div>
           </div>
           <div class="mobile-sheet-footer">
             <button type="button" class="mobile-sheet-btn reset" @click="resetMobileFilters">重置</button>

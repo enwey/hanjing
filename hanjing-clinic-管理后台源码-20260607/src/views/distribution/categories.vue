@@ -149,16 +149,12 @@ onMounted(fetchCategories)
 
 <template>
   <div class="page-container">
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'product_category:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="添加分类"
       @click="handleAdd"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">商品分类管理</div>
@@ -173,7 +169,7 @@ onMounted(fetchCategories)
 
     <div class="panel">
       <div class="panel-body" style="padding: 0;">
-        <table class="data-table">
+        <table v-if="!isMobile" class="data-table">
           <thead>
             <tr>
               <th>ID</th>
@@ -205,6 +201,27 @@ onMounted(fetchCategories)
             </tr>
           </tbody>
         </table>
+        <div v-else class="mobile-card-list">
+          <div v-for="row in categories" :key="row.id" class="mobile-card">
+            <div class="mobile-cat-head">
+              <div class="mobile-cat-title-wrap">
+                <span class="mobile-cat-name">{{ row.name }}</span>
+                <code class="mobile-cat-code">{{ row.code }}</code>
+              </div>
+              <span class="mobile-cat-weight">权重 {{ row.sortOrder }}</span>
+            </div>
+            <div class="mobile-cat-foot">
+              <span class="mobile-cat-meta">ID {{ row.id }} · {{ row.createdAt ? formatShanghaiDateTime(row.createdAt) : '—' }}</span>
+              <div class="mobile-cat-actions">
+                <button v-permission="'product_category:edit'" class="btn btn-xs btn-outline" @click="handleEdit(row)">编辑</button>
+                <t-popconfirm v-permission="'product_category:delete'" content="确认删除该商品分类吗？" @confirm="handleDelete(row.id)">
+                  <button class="btn btn-xs btn-danger">删除</button>
+                </t-popconfirm>
+              </div>
+            </div>
+          </div>
+          <div v-if="categories.length === 0 && !loading" class="mobile-card-empty">暂无商品分类数据</div>
+        </div>
       </div>
     </div>
 
@@ -309,5 +326,90 @@ onMounted(fetchCategories)
   font-size: 11px;
   color: #9CA3AF;
   line-height: 1.5;
+}
+@media (max-width: 768px) {
+  .panel {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .mobile-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mobile-card {
+    background: #FFFFFF;
+    border: 1px solid #EEF2F7;
+    border-radius: 12px;
+    padding: 12px 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mobile-cat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mobile-cat-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .mobile-cat-name {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #0F172A;
+  }
+  .mobile-cat-code {
+    font-size: 11.5px;
+    color: #475569;
+    background: #F1F5F9;
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+  .mobile-cat-weight {
+    font-size: 12px;
+    color: #3B6BF5;
+    background: #EFF6FF;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .mobile-cat-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #F1F5F9;
+  }
+  .mobile-cat-meta {
+    font-size: 11.5px;
+    color: #94A3B8;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mobile-cat-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .mobile-card-empty {
+    background: #FFFFFF;
+    border: 1px solid #EEF2F7;
+    border-radius: 12px;
+    padding: 40px 16px;
+    text-align: center;
+    color: #94A3B8;
+    font-size: 13px;
+  }
 }
 </style>

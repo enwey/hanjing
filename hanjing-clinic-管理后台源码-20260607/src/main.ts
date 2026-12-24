@@ -8,12 +8,14 @@ import './styles/global.css'
 import { permission } from './directives/permission'
 import { resizable } from './directives/resizable'
 import AppIcon from './components/AppIcon.vue'
+import MobileFab from './components/MobileFab.vue'
 
 const app = createApp(App)
 app.use(createPinia())
 app.use(TDesign)
 app.use(router)
 app.component('AppIcon', AppIcon)
+app.component('MobileFab', MobileFab)
 app.directive('resizable', resizable)
 app.directive('permission', permission)
 

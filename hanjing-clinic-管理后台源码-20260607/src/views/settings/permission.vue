@@ -121,16 +121,12 @@ watch(operationColumnWidth, () => {
 
 <template>
   <div class="page-container">
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'role:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="添加角色"
       @click="handleAddRole"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <!-- Header -->
     <div v-if="!isMobile" class="page-title-row">
       <div>

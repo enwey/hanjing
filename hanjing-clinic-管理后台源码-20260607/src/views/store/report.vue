@@ -178,24 +178,38 @@ function handleExport() {
 
 
     <!-- Page Title Row -->
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">{{ reportTitle }}</div>
         <div class="page-title-sub">{{ reportSubtitle }}</div>
       </div>
       <div class="action-buttons">
-        <button v-if="!isMobile" v-permission="'store:export'" class="btn btn-outline" style="margin-right: 8px;" @click="handleExport" :disabled="!reportLoaded"><AppIcon name="download" />  导出报表</button>
-        <select class="form-control" style="width: 100px; margin-right: 8px;" v-model="selectedYear">
-          <option v-for="yr in yearOptions" :key="yr" :value="yr">{{ yr }}年</option>
-        </select>
-        <select class="form-control" style="width: 80px;" v-model="selectedMonth">
-          <option v-for="month in monthOptions" :key="month">{{ month }}</option>
-        </select>
+        <button v-permission="'store:export'" class="btn btn-outline" style="margin-right: 8px;" @click="handleExport" :disabled="!reportLoaded"><AppIcon name="download" />  导出报表</button>
+        <t-select v-model="selectedYear" style="width: 110px; margin-right: 8px;">
+          <t-option v-for="yr in yearOptions" :key="yr" :label="`${yr}年`" :value="yr" />
+        </t-select>
+        <t-select v-model="selectedMonth" style="width: 92px;">
+          <t-option v-for="month in monthOptions" :key="month" :label="month" :value="month" />
+        </t-select>
+      </div>
+    </div>
+
+    <div v-if="isMobile" class="mobile-report-toolbar">
+      <div class="mobile-report-filters">
+        <t-select v-model="selectedYear" size="small" style="flex: 1;">
+          <t-option v-for="yr in yearOptions" :key="yr" :label="`${yr}年`" :value="yr" />
+        </t-select>
+        <t-select v-model="selectedMonth" size="small" style="flex: 1;">
+          <t-option v-for="month in monthOptions" :key="month" :label="month" :value="month" />
+        </t-select>
+      </div>
+      <div v-if="monthReport" class="mobile-report-summary">
+        实收 ¥{{ (monthReport.receipts / 100).toFixed(2) }} · 已确认退款 ¥{{ (monthReport.refunds / 100).toFixed(2) }}
       </div>
     </div>
 
     <div v-if="reportError" role="alert">{{ reportError }}</div>
-    <div v-if="monthReport" class="report-summary-line" style="margin-bottom: 12px; color: #6B7280;">
+    <div v-if="!isMobile && monthReport" class="report-summary-line" style="margin-bottom: 12px; color: #6B7280;">
       实收 ¥{{ (monthReport.receipts / 100).toFixed(2) }} · 已确认退款 ¥{{ (monthReport.refunds / 100).toFixed(2) }}
     </div>
     <!-- KPI mini-stats cards -->
@@ -222,9 +236,9 @@ function handleExport() {
       </div>
 
       <!-- Doctor Rankings Table -->
-      <div class="panel" style="margin: 0;">
+      <div class="panel ranking-panel" style="margin: 0;">
         <div class="panel-header"><div class="panel-title">医生接诊排名</div></div>
-        <table class="data-table">
+        <table v-if="!isMobile" class="data-table">
           <thead>
             <tr>
               <th>医生</th>
@@ -245,6 +259,22 @@ function handleExport() {
             </tr>
           </tbody>
         </table>
+        <div v-else class="mobile-ranking-list">
+          <div v-for="(dr, idx) in doctorRankings" :key="idx" class="mobile-ranking-card">
+            <div class="mobile-ranking-row">
+              <div class="mobile-ranking-doctor">
+                <span class="mobile-rank-badge" :class="{ top: idx < 3 }">{{ idx + 1 }}</span>
+                <span class="mobile-ranking-name">{{ dr.name }}</span>
+              </div>
+              <span class="mobile-ranking-rate">好评率 {{ dr.rate }}</span>
+            </div>
+            <div class="mobile-ranking-row mobile-ranking-metrics">
+              <span class="mobile-ranking-visits">接诊数 <strong>{{ dr.visits }}</strong> 人次</span>
+              <span class="mobile-ranking-rev">净收款 <strong>{{ dr.revenue }}</strong></span>
+            </div>
+          </div>
+          <div v-if="doctorRankings.length === 0" class="mobile-ranking-empty">暂无已完成接诊数据</div>
+        </div>
       </div>
     </div>
     <div v-if="isMobile" class="mobile-detail-actions">
@@ -491,9 +521,112 @@ select.form-control {
     padding: 12px 0 0 !important;
     overflow-x: hidden;
   }
-  .panel:has(table.data-table) .panel-header {
+  .panel:has(table.data-table) .panel-header,
+  .ranking-panel .panel-header {
     padding: 4px 2px 8px;
     border-bottom: none;
+  }
+  .ranking-panel {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .mobile-report-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mobile-report-filters {
+    display: flex;
+    gap: 8px;
+  }
+  .mobile-report-summary {
+    font-size: 12.5px;
+    color: #64748B;
+    padding: 0 2px;
+  }
+  .mobile-ranking-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mobile-ranking-card {
+    background: #FFFFFF;
+    border: 1px solid #EEF2F7;
+    border-radius: 12px;
+    padding: 12px 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mobile-ranking-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mobile-ranking-doctor {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .mobile-rank-badge {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background: #F1F5F9;
+    color: #64748B;
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .mobile-rank-badge.top {
+    background: #EFF6FF;
+    color: #3B6BF5;
+  }
+  .mobile-ranking-name {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #0F172A;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mobile-ranking-rate {
+    font-size: 12px;
+    color: #64748B;
+    background: #F8FAFC;
+    border: 1px solid #EEF2F7;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .mobile-ranking-metrics {
+    padding-top: 8px;
+    border-top: 1px solid #F1F5F9;
+    font-size: 12.5px;
+    color: #64748B;
+  }
+  .mobile-ranking-visits strong {
+    color: #0F172A;
+  }
+  .mobile-ranking-rev strong {
+    color: var(--primary-500);
+    font-size: 14px;
+  }
+  .mobile-ranking-empty {
+    text-align: center;
+    padding: 24px 12px;
+    color: #94A3B8;
+    font-size: 13px;
+    background: #FFFFFF;
+    border-radius: 12px;
   }
 }
 </style>

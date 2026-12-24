@@ -305,11 +305,9 @@ onMounted(async () => {
               </div>
               <div class="form-group" style="margin-top: 14px;">
                 <label class="form-label">分类/类型</label>
-                <select class="form-control" v-model="formData.category">
-                  <option v-for="category in categoryOptions" :key="category.id" :value="category.code">
-                    {{ category.name }}
-                  </option>
-                </select>
+                <t-select v-model="formData.category" placeholder="请选择分类/类型">
+                  <t-option v-for="category in categoryOptions" :key="category.id" :label="category.name" :value="category.code" />
+                </t-select>
               </div>
             </div>
           </div>
@@ -419,11 +417,11 @@ onMounted(async () => {
               </div>
               <div class="form-group">
                 <label class="form-label">上架状态</label>
-                <select class="form-control" v-model="formData.status" :disabled="isEdit && !hasPermission('product:status')">
-                  <option value="on">立即上架 (小程序商城可见，支持后台开单)</option>
-                  <option value="admin_only">仅后台开单 (不上架商城，仅后台开单可选)</option>
-                  <option value="off">下架暂存 (商城和后台均不可选)</option>
-                </select>
+                <t-select v-model="formData.status" :disabled="isEdit && !hasPermission('product:status')">
+                  <t-option label="立即上架 (小程序商城可见，支持后台开单)" value="on" />
+                  <t-option label="仅后台开单 (不上架商城，仅后台开单可选)" value="admin_only" />
+                  <t-option label="下架暂存 (商城和后台均不可选)" value="off" />
+                </t-select>
               </div>
             </div>
           </div>
@@ -884,9 +882,49 @@ select.form-control {
 
 @media (max-width: 768px) {
   .page-container,
+  .edit-page-workspace,
+  .edit-grid,
+  .edit-col-left,
+  .edit-col-right,
+  .edit-card,
   .panel,
   .form-group {
     min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .edit-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 0;
+  }
+
+  .edit-col-left,
+  .edit-col-right {
+    gap: 12px;
+  }
+
+  .edit-card .card-header {
+    padding: 12px 14px !important;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .edit-card .card-body {
+    padding: 12px 14px !important;
+  }
+
+  .form-control {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    font-size: 14px;
+  }
+
+  .edit-card :deep(.md-editor) {
+    height: 300px !important;
+    max-width: 100%;
   }
 
   .panel-header {

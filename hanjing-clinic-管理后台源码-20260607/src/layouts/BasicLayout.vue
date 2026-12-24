@@ -73,6 +73,8 @@ const mobilePageTitle = computed(() => {
   return list.length ? list[list.length - 1].label : '兴康明后台'
 })
 
+const mobileTabScrollRef = ref<HTMLElement | null>(null)
+
 const mobileTabItems = computed(() => {
   const allItems = filteredMenuGroups.value.flatMap(g => g.items)
   const preferredPaths = ['/dashboard', '/appointment', '/patient/followups', '/order']
@@ -82,11 +84,21 @@ const mobileTabItems = computed(() => {
     if (found) picked.push(found)
   }
   for (const item of allItems) {
-    if (picked.length >= 4) break
     if (!picked.some(p => p.path === item.path)) picked.push(item)
   }
-  return picked.slice(0, 4)
+  return picked
 })
+
+function scrollActiveTabIntoView() {
+  if (!isMobile.value) return
+  nextTick(() => {
+    const container = mobileTabScrollRef.value
+    if (!container) return
+    const activeEl = container.querySelector('.mobile-tabbar-item.active') as HTMLElement | null
+    if (!activeEl) return
+    activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+  })
+}
 
 function navigate(path: string) {
   isMobileMenuVisible.value = false
@@ -469,6 +481,10 @@ function handleAuthStorageChange(event: StorageEvent) {
   }
 }
 
+watch([currentActiveMenu, isMobile], () => {
+  scrollActiveTabIntoView()
+})
+
 onMounted(() => {
   fetchNotifStats()
   notifInterval = setInterval(() => {
@@ -479,6 +495,7 @@ onMounted(() => {
   compactLayoutMedia = window.matchMedia('(max-width: 640px)')
   handleCompactLayout(compactLayoutMedia)
   compactLayoutMedia.addEventListener('change', handleCompactLayout)
+  scrollActiveTabIntoView()
 })
 
 onUnmounted(() => {
@@ -776,21 +793,23 @@ onUnmounted(() => {
         <router-view />
       </t-content>
       <nav v-if="isMobile" class="mobile-tabbar" aria-label="移动端快捷导航">
+        <div ref="mobileTabScrollRef" class="mobile-tabbar-scroll">
+          <button
+            v-for="item in mobileTabItems"
+            :key="item.path"
+            type="button"
+            class="mobile-tabbar-item"
+            :class="{ active: currentActiveMenu === item.path }"
+            @click="navigate(item.path)"
+          >
+            <AppIcon :name="item.icon" :size="18" />
+            <span>{{ item.label }}</span>
+            <span v-if="item.badge" class="mobile-tabbar-dot"></span>
+          </button>
+        </div>
         <button
-          v-for="item in mobileTabItems"
-          :key="item.path"
           type="button"
-          class="mobile-tabbar-item"
-          :class="{ active: currentActiveMenu === item.path }"
-          @click="navigate(item.path)"
-        >
-          <AppIcon :name="item.icon" :size="18" />
-          <span>{{ item.label }}</span>
-          <span v-if="item.badge" class="mobile-tabbar-dot"></span>
-        </button>
-        <button
-          type="button"
-          class="mobile-tabbar-item"
+          class="mobile-tabbar-item mobile-tabbar-all"
           @click="isMobileMenuVisible = true"
         >
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -1651,13 +1670,29 @@ onUnmounted(() => {
   right: 0;
   bottom: 0;
   z-index: 900;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  display: flex;
+  align-items: stretch;
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
   border-top: 1px solid #E5E7EB;
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.mobile-tabbar-scroll {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.mobile-tabbar-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .mobile-tabbar-item {
@@ -1669,11 +1704,23 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 4px 2px;
+  padding: 4px 6px;
+  flex: 0 0 25%;
+  min-width: 70px;
   color: #6B7280;
   font-size: 10px;
   font-weight: 500;
   cursor: pointer;
+}
+
+.mobile-tabbar-item span {
+  white-space: nowrap;
+}
+
+.mobile-tabbar-all {
+  flex: 0 0 68px;
+  min-width: 68px;
+  border-left: 1px solid #F1F5F9;
 }
 
 .mobile-tabbar-item.active {

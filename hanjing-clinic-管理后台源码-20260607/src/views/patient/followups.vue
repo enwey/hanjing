@@ -273,7 +273,7 @@ onMounted(() => {
 
 <template>
   <div class="page-container">
-    <div class="page-title-row">
+    <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">患者跟进</div>
         <div class="page-title-sub">集中处理已分配运营人的患者，并可在此直接分配待跟进患者</div>
@@ -373,6 +373,15 @@ onMounted(() => {
             </svg>
             <span>筛选</span>
             <span v-if="onlyMine || followerFilter" class="mobile-filter-badge">{{ (onlyMine ? 1 : 0) + (!onlyMine && followerFilter ? 1 : 0) }}</span>
+          </button>
+          <button
+            v-if="hasPermission('patient_followup:assign') && (activeTab === 'unassigned' || selectedIds.length > 0)"
+            type="button"
+            class="mobile-assign-btn"
+            :disabled="selectedIds.length === 0"
+            @click="openBatchAssign"
+          >
+            批量分配<span v-if="selectedIds.length"> ({{ selectedIds.length }})</span>
           </button>
         </div>
       </div>
@@ -521,38 +530,39 @@ onMounted(() => {
           >
             <div class="mobile-card-list">
               <div v-for="row in list" :key="row.id" class="mobile-card is-clickable" @click="goDetail(row.id)">
-                <div class="mobile-card-head">
-                  <label style="display: flex; align-items: center; gap: 10px;" @click.stop>
+                <div class="mobile-card-head" :class="{ 'is-unassigned-head': activeTab === 'unassigned' }">
+                  <label class="mobile-check-label" @click.stop>
                     <input type="checkbox" :checked="selectedIds.includes(row.id)" @change="toggleSelect(row.id)">
-                    <div>
+                    <div class="mobile-check-info">
                       <div class="mobile-card-title">{{ row.name }}</div>
                       <div class="mobile-card-sub">{{ row.patient_no || `ID:${row.id}` }} · {{ row.phone || '—' }}</div>
                     </div>
                   </label>
                   <span v-if="activeTab === 'assigned'" class="status-tag blue">{{ row.follower_name || '已分配' }}</span>
+                  <button
+                    v-else-if="hasPermission('patient_followup:assign')"
+                    class="btn btn-xs btn-primary"
+                    style="flex-shrink: 0; white-space: nowrap;"
+                    @click.stop="openAssignModal([row.id], row.name)"
+                  >分配跟进人</button>
                 </div>
                 <div v-if="activeTab === 'assigned'" class="mobile-card-body">
                   <div class="mobile-card-row"><span>跟进阶段</span><strong>{{ row.crm_stage || '—' }}</strong></div>
-                  <div class="mobile-card-row"><span>最近记录</span><span>{{ row.last_follow_content || '—' }}</span></div>
+                  <div class="mobile-card-row"><span>最近记录</span><span class="mobile-card-ellipsis">{{ row.last_follow_content || '—' }}</span></div>
                   <div class="mobile-card-row">
                     <span>待办任务</span>
                     <span v-if="row.pending_task_count > 0" class="status-tag amber">{{ row.pending_task_count }} 项待办</span>
                     <span v-else style="color: #9CA3AF;">无</span>
                   </div>
                 </div>
-                <div class="mobile-card-actions" @click.stop>
+                <div v-if="activeTab === 'assigned'" class="mobile-card-actions" @click.stop>
                   <button
-                    v-if="activeTab === 'assigned' && hasPermission('patient_followup:crm')"
+                    v-if="hasPermission('patient_followup:crm')"
                     class="btn btn-xs btn-primary"
                     @click="openCrmModal(row)"
                   >写跟进</button>
                   <button
-                    v-if="activeTab === 'unassigned' && hasPermission('patient_followup:assign')"
-                    class="btn btn-xs btn-primary"
-                    @click="openAssignModal([row.id], row.name)"
-                  >分配跟进人</button>
-                  <button
-                    v-if="activeTab === 'assigned' && hasPermission('patient_followup:assign')"
+                    v-if="hasPermission('patient_followup:assign')"
                     class="btn btn-xs btn-outline"
                     @click="openAssignModal([row.id], row.name, row.follower_id)"
                   >改派</button>
@@ -566,7 +576,7 @@ onMounted(() => {
         </t-loading>
       </div>
 
-      <div class="pagination-footer">
+      <div v-if="!isMobile" class="pagination-footer">
         <t-pagination
           v-model:current="page"
           v-model:pageSize="pageSize"
@@ -772,5 +782,68 @@ onMounted(() => {
 .status-tag.amber {
   background: #FFFBEB;
   color: #D97706;
+}
+.mobile-assign-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: none;
+  background: #3B6BF5;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.mobile-assign-btn:disabled {
+  background: #93C5FD;
+  cursor: not-allowed;
+}
+@media (max-width: 768px) {
+  .stat-grid-3 {
+    gap: 8px;
+  }
+  .stat-card {
+    padding: 12px 10px;
+  }
+  .stat-card-value {
+    font-size: 20px;
+    line-height: 1.2;
+  }
+  .stat-card-label {
+    margin-top: 4px;
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+  .mobile-search-filter-row {
+    gap: 8px !important;
+  }
+  .mobile-check-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+  }
+  .mobile-check-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .mobile-card-head.is-unassigned-head {
+    border-bottom: none !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 0 !important;
+  }
+  .mobile-card-ellipsis {
+    max-width: 62%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
+  }
 }
 </style>

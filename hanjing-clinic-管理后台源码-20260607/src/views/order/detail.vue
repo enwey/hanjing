@@ -646,11 +646,11 @@ async function handleNotifyOrder() {
       <div class="form-container" style="padding: 12px 0; display: flex; flex-direction: column; gap: 14px;">
         <div class="form-group">
           <label class="form-label">物流公司</label>
-          <select class="form-control" v-model="carrier">
-            <option>顺丰速运</option>
-            <option>中通快递</option>
-            <option>圆通速递</option>
-          </select>
+          <t-select v-model="carrier">
+            <t-option label="顺丰速运" value="顺丰速运" />
+            <t-option label="中通快递" value="中通快递" />
+            <t-option label="圆通速递" value="圆通速递" />
+          </t-select>
         </div>
         <div class="form-group">
           <label class="form-label">快递单号</label>

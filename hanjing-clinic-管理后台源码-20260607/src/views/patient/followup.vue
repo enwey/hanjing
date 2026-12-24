@@ -7,6 +7,7 @@ import request from '@/utils/request'
 import { navigateToParent } from '@/utils/routeNavigation'
 import { getShanghaiTodayString } from '@/utils/dateTime'
 import { useIsMobile } from '@/composables/useIsMobile'
+import MobilePullList from '@/components/MobilePullList.vue'
 
 const { isMobile } = useIsMobile()
 
@@ -142,8 +143,8 @@ async function handleCreate() {
     newTask.value = { type: '电话随访', dueDate: '', followerId: newTask.value.followerId, content: '' }
     MessagePlugin.success('新建随访任务成功')
     fetchData()
-  } catch (error) {
-    MessagePlugin.error('新建随访任务失败')
+  } catch (error: any) {
+    if (!error?.response) MessagePlugin.error('新建随访任务失败')
   }
 }
 
@@ -166,16 +167,12 @@ watch(operationColumnWidth, () => {
   <div class="page-container">
 
 
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'medical_record:followup'"
-      type="button"
-      class="mobile-fab"
       aria-label="新建随访"
       @click="showCreate = true"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <!-- Page Title Row -->
     <div v-if="!isMobile" class="page-title-row">
       <div>
@@ -189,7 +186,7 @@ watch(operationColumnWidth, () => {
 
     <!-- Unified Tasks Table -->
     <div class="panel">
-      <table class="data-table" v-resizable>
+      <table v-if="!isMobile" class="data-table" v-resizable>
         <thead>
           <tr>
             <th>随访类型</th>
@@ -229,8 +226,47 @@ watch(operationColumnWidth, () => {
               </template>
             </td>
           </tr>
+          <tr v-if="tasks.length === 0">
+            <td colspan="6" style="text-align: center; color: #9CA3AF; padding: 36px 16px;">暂无随访任务</td>
+          </tr>
         </tbody>
       </table>
+      <MobilePullList
+        v-else
+        :has-more="false"
+        :item-count="tasks.length"
+        :on-refresh="fetchData"
+        :on-load-more="async () => {}"
+      >
+        <div class="mobile-card-list">
+          <div
+            v-for="(task, idx) in tasks"
+            :key="task.id || idx"
+            class="mobile-card is-clickable mobile-followup-card"
+            @click="handleView(task)"
+          >
+            <div class="mobile-card-head mobile-followup-head">
+              <div style="display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;">
+                <span class="tag tag-blue" v-if="task.typeTag === 'blue'">{{ task.type }}</span>
+                <span class="tag tag-green" v-else-if="task.typeTag === 'green'">{{ task.type }}</span>
+                <span class="tag tag-gold" v-else-if="task.typeTag === 'gold'">{{ task.type }}</span>
+                <span class="mobile-followup-date">{{ task.dueDate || '未设置日期' }}</span>
+              </div>
+              <span class="status-tag gold" v-if="task.status === 'gold'">待执行</span>
+              <span class="status-tag green" v-else-if="task.status === 'green'">已完成</span>
+            </div>
+            <div class="mobile-followup-summary">
+              {{ task.executor }}{{ task.content ? ` · ${task.content}` : '' }}
+            </div>
+            <div v-if="task.status === 'gold'" class="mobile-card-actions" @click.stop>
+              <button v-permission="'medical_record:followup'" type="button" class="btn btn-xs btn-primary" @click="handleExecute(task)">执行</button>
+              <button v-permission="'medical_record:followup'" type="button" class="btn btn-xs btn-outline" @click="handleReschedule(task)">改期</button>
+              <button v-permission="'medical_record:followup'" type="button" class="btn btn-xs btn-danger" @click="handleCancel(idx)">取消</button>
+            </div>
+          </div>
+          <div v-if="tasks.length === 0" class="mobile-card-empty">暂无随访任务，点击右下角「+」新建随访</div>
+        </div>
+      </MobilePullList>
     </div>
 
     <!-- Create Dialog -->
@@ -243,21 +279,32 @@ watch(operationColumnWidth, () => {
       <div class="dialog-two-col-grid">
         <div class="form-group">
           <label class="form-label">随访类型</label>
-          <select class="form-control" v-model="newTask.type">
-            <option>电话随访</option>
-            <option>到店复查</option>
-            <option>微信随访</option>
-          </select>
+          <t-select
+            v-model="newTask.type"
+            :options="[
+              { label: '电话随访', value: '电话随访' },
+              { label: '到店复查', value: '到店复查' },
+              { label: '微信随访', value: '微信随访' }
+            ]"
+          />
         </div>
         <div class="form-group">
           <label class="form-label">计划执行日期</label>
-          <input type="text" class="form-control" placeholder="如: 6/15" v-model="newTask.dueDate">
+          <t-date-picker
+            v-model="newTask.dueDate"
+            format="YYYY-MM-DD"
+            value-type="YYYY-MM-DD"
+            placeholder="请选择计划执行日期"
+            style="width: 100%;"
+          />
         </div>
         <div class="form-group dialog-col-full">
           <label class="form-label">跟进人</label>
-          <select class="form-control" v-model="newTask.followerId">
-            <option v-for="follower in followers" :key="follower.id" :value="String(follower.id)">{{ follower.name }}</option>
-          </select>
+          <t-select
+            v-model="newTask.followerId"
+            :options="followers.map(follower => ({ label: follower.name, value: String(follower.id) }))"
+            placeholder="请选择跟进人"
+          />
         </div>
         <div class="form-group dialog-col-full">
           <label class="form-label">随访内容要点</label>
@@ -490,6 +537,37 @@ select.form-control {
     width: 100% !important;
     min-width: 0 !important;
     max-width: none !important;
+  }
+  .mobile-followup-card {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+  .mobile-followup-head {
+    padding-bottom: 0;
+    border-bottom: none;
+    align-items: center;
+  }
+  .mobile-followup-summary {
+    font-size: 13px;
+    color: #4B5563;
+    line-height: 1.45;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mobile-followup-date {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1F2937;
+  }
+  .mobile-card-empty {
+    background: #FFFFFF;
+    border: 1px dashed #E2E8F0;
+    border-radius: 14px;
+    padding: 32px 16px;
+    text-align: center;
+    color: #94A3B8;
+    font-size: 13px;
   }
 }
 </style>

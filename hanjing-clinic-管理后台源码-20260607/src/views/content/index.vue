@@ -425,16 +425,12 @@ watch(operationColumnWidth, () => {
 
 <template>
   <div class="page-container">
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'content:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="撰写科普文章"
       @click="router.push('/content/edit')"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <!-- Header -->
     <div class="page-title-row">
       <div>
@@ -453,7 +449,7 @@ watch(operationColumnWidth, () => {
         >
           批量修改状态{{ selectedIds.length > 0 ? ` (${selectedIds.length})` : '' }}
         </button>
-        <button v-permission="'content:audit'" class="btn btn-outline" @click="openReports">举报处理</button>
+        <button v-if="!isMobile" v-permission="'content:audit'" class="btn btn-outline" @click="openReports">举报处理</button>
         <button v-if="!isMobile" v-permission="'content:add'" class="btn btn-primary" @click="router.push('/content/edit')"><AppIcon name="plus" />  撰写科普文章</button>
       </div>
     </div>
@@ -568,6 +564,14 @@ watch(operationColumnWidth, () => {
             @click="mobileCategorySheetOpen = true"
           >
             <span>{{ filterCategory || '分类' }}</span>
+          </button>
+          <button
+            v-permission="'content:audit'"
+            type="button"
+            class="mobile-filter-toggle-btn mobile-report-btn"
+            @click="openReports"
+          >
+            <span>举报处理</span>
           </button>
         </div>
       </div>
@@ -776,7 +780,7 @@ watch(operationColumnWidth, () => {
     </t-dialog>
     <t-dialog v-model:visible="reportsVisible" header="举报处理" width="min(960px, 94vw)" :footer="false">
       <div class="report-filter"><t-radio-group v-model="reportStatus" variant="default-filled" @change="reportPage = 1; fetchReports()"><t-radio-button value="pending">待处理</t-radio-button><t-radio-button value="all">全部</t-radio-button></t-radio-group></div>
-      <t-table :data="reports" :loading="reportsLoading" row-key="id" :columns="[{colKey:'title',title:'举报对象',ellipsis:true},{colKey:'reason',title:'举报原因',width:140},{colKey:'result_text',title:'处理说明',ellipsis:true},{colKey:'status',title:'状态',width:100},{colKey:'operation',title:'操作',width:80}]">
+      <t-table v-if="!isMobile" :data="reports" :loading="reportsLoading" row-key="id" :columns="[{colKey:'title',title:'举报对象',ellipsis:true},{colKey:'reason',title:'举报原因',width:140},{colKey:'result_text',title:'处理说明',ellipsis:true},{colKey:'status',title:'状态',width:100},{colKey:'operation',title:'操作',width:80}]">
         <template #title="{ row }">
           <div>{{ row.title }}</div>
           <div v-if="row.comment_id" style="font-size: 12px; color: #6B7280; margin-top: 2px;">【评论】{{ row.comment_content || '（评论已删除）' }}</div>
@@ -784,7 +788,27 @@ watch(operationColumnWidth, () => {
         <template #status="{ row }">{{ ({pending:'待处理',resolved:'已处理',dismissed:'不予采纳'} as Record<string,string>)[row.status] || row.status }}</template>
         <template #operation="{ row }"><t-button v-if="row.status === 'pending'" v-permission="'content:audit'" size="small" variant="text" @click="handleReport(row)">处理</t-button><span v-else>—</span></template>
       </t-table>
-      <t-pagination v-model="reportPage" :total="reportTotal" :page-size="10" :show-page-size="false" @current-change="fetchReports" />
+      <div v-else class="mobile-dialog-list">
+        <div v-if="reportsLoading" class="mobile-dialog-empty">加载中...</div>
+        <div v-else-if="reports.length === 0" class="mobile-dialog-empty">暂无数据</div>
+        <div v-else v-for="row in reports" :key="row.id" class="mobile-dialog-card">
+          <div class="mobile-dialog-card-head">
+            <div class="mobile-dialog-card-title">{{ row.title }}</div>
+            <span class="status-tag" :class="row.status === 'resolved' ? 'green' : row.status === 'dismissed' ? 'gray' : 'gold'">
+              {{ ({pending:'待处理',resolved:'已处理',dismissed:'不予采纳'} as Record<string,string>)[row.status] || row.status }}
+            </span>
+          </div>
+          <div v-if="row.comment_id" class="mobile-dialog-card-sub">【评论】{{ row.comment_content || '（评论已删除）' }}</div>
+          <div class="mobile-dialog-card-meta">
+            <span>原因：{{ row.reason || '—' }}</span>
+            <span v-if="row.result_text">说明：{{ row.result_text }}</span>
+          </div>
+          <div v-if="row.status === 'pending'" class="mobile-dialog-card-actions">
+            <button v-permission="'content:audit'" type="button" class="btn btn-xs btn-primary" @click="handleReport(row)">处理</button>
+          </div>
+        </div>
+      </div>
+      <t-pagination v-if="!isMobile || reportTotal > 10" v-model="reportPage" :total="reportTotal" :page-size="10" :show-page-size="false" style="margin-top: 12px;" @current-change="fetchReports" />
     </t-dialog>
     <t-dialog :visible="!!selectedReport" header="处理举报" width="480px" :confirm-btn="{ content: '确认处理', loading: moderationBusy }" @close="selectedReport = null" @cancel="selectedReport = null" @confirm="confirmReport">
       <p v-if="selectedReport?.comment_id">评论 #{{ selectedReport.comment_id }} · {{ selectedReport.comment_content || '内容已不可查看' }}</p>
@@ -803,6 +827,7 @@ watch(operationColumnWidth, () => {
         <input type="text" v-model="commentSearchKeyword" class="filter-input" placeholder="搜索评论内容/评论人" style="width: 220px;" />
       </div>
       <t-table
+        v-if="!isMobile"
         :data="filteredComments"
         :loading="commentsLoading"
         row-key="id"
@@ -845,6 +870,38 @@ watch(operationColumnWidth, () => {
           </div>
         </template>
       </t-table>
+      <div v-else class="mobile-dialog-list">
+        <div v-if="commentsLoading" class="mobile-dialog-empty">加载中...</div>
+        <div v-else-if="filteredComments.length === 0" class="mobile-dialog-empty">该文章暂无匹配评论</div>
+        <div v-else v-for="row in filteredComments" :key="row.id" class="mobile-dialog-card">
+          <div class="mobile-dialog-card-head">
+            <div>
+              <div class="mobile-dialog-card-title">{{ row.author_name }}</div>
+              <div v-if="row.author_phone" class="mobile-dialog-card-sub">{{ row.author_phone }}</div>
+            </div>
+            <span class="status-tag green" v-if="row.status === 'approved'">已通过</span>
+            <span class="status-tag gold" v-else-if="row.status === 'pending'">待审核</span>
+            <span class="status-tag gray" v-else-if="row.status === 'deleted'">已删除</span>
+            <span class="status-tag red" v-else>已隐藏</span>
+          </div>
+          <div class="mobile-dialog-card-body">
+            <span v-if="row.parent_author_name" style="color: #3B6BF5; font-weight: 500;">回复 {{ row.parent_author_name }}：</span>
+            <span>{{ row.content }}</span>
+            <div v-if="row.status === 'deleted'" class="mobile-dialog-card-sub" style="margin-top: 4px;">
+              {{ row.deleted_by === 'author' ? '作者已删除' : '平台已移除' }}{{ row.delete_reason ? `：${row.delete_reason}` : '' }}
+            </div>
+          </div>
+          <div class="mobile-dialog-card-foot">
+            <span class="mobile-dialog-card-sub">赞 {{ row.likes_count || 0 }} · {{ formatTime(row.created_at) }}</span>
+            <div class="mobile-dialog-card-actions">
+              <button v-permission="'content:edit'" type="button" class="btn btn-xs btn-outline" @click="openEditComment(row)">编辑</button>
+              <t-popconfirm v-if="row.status !== 'deleted'" v-permission="'content:delete'" content="删除后该评论有子回复时将显示为已删除占位，子回复仍正常展示，确定删除吗？" @confirm="deleteArticleComment(row)">
+                <button type="button" class="btn btn-xs btn-danger">删除</button>
+              </t-popconfirm>
+            </div>
+          </div>
+        </div>
+      </div>
     </t-dialog>
     <t-dialog v-model:visible="commentEditVisible" header="编辑评论" width="520px" :confirm-btn="{ content: '保存修改', loading: commentEditBusy }" @confirm="confirmEditComment">
       <t-form label-align="top">
@@ -1169,6 +1226,108 @@ watch(operationColumnWidth, () => {
   .stat-grid-3 {
     margin-bottom: 0;
     gap: 10px;
+  }
+  .mobile-report-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .report-filter {
+    margin-bottom: 12px;
+  }
+  .comment-toolbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .comment-toolbar :deep(.t-radio-group) {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+  .comment-toolbar :deep(.t-radio-group::-webkit-scrollbar) {
+    display: none;
+  }
+  .comment-toolbar :deep(.t-radio-button) {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .comment-toolbar .filter-input {
+    width: 100% !important;
+    height: 36px;
+    border-radius: 999px;
+    box-sizing: border-box;
+  }
+  .mobile-dialog-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 55vh;
+    overflow-y: auto;
+  }
+  .mobile-dialog-card {
+    background: #F8FAFC;
+    border: 1px solid #EEF2F7;
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mobile-dialog-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mobile-dialog-card-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #0F172A;
+    line-height: 1.4;
+    word-break: break-word;
+  }
+  .mobile-dialog-card-body {
+    font-size: 13px;
+    color: #334155;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .mobile-dialog-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: #64748B;
+  }
+  .mobile-dialog-card-sub {
+    font-size: 12px;
+    color: #64748B;
+  }
+  .mobile-dialog-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #E2E8F0;
+  }
+  .mobile-dialog-card-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .mobile-dialog-empty {
+    text-align: center;
+    padding: 36px 12px;
+    color: #94A3B8;
+    font-size: 13px;
   }
 }
 </style>

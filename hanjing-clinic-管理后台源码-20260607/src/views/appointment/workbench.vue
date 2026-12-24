@@ -991,19 +991,12 @@ async function submitCreateAppt() {
 <template>
   <div class="page-container">
     <AppointmentChargeDialog ref="appointmentCharge" @changed="fetchAppointments()" />
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'appointment:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="新建预约"
       @click="navigateToCreateAppointment"
-    >
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="12" y1="5" x2="12" y2="19"></line>
-        <line x1="5" y1="12" x2="19" y2="12"></line>
-      </svg>
-    </button>
+    />
     <!-- Header Selector Bar -->
     <div v-if="!isMobile" class="page-title-row">
       <div>
@@ -1571,25 +1564,25 @@ async function submitCreateAppt() {
 
           <div class="form-group">
             <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">预约类型</label>
-            <select v-model="apptVisitType" class="form-control">
-              <option>复诊</option>
-              <option>初诊</option>
-              <option>调整</option>
-            </select>
+            <t-select v-model="apptVisitType">
+              <t-option label="复诊" value="复诊" />
+              <t-option label="初诊" value="初诊" />
+              <t-option label="调整" value="调整" />
+            </t-select>
           </div>
 
           <div class="form-group dialog-col-full">
             <label class="form-label" style="font-weight: 600; font-size: 13px; color: #374151;">挂号时段</label>
-            <select v-model="apptSlot" class="form-control">
-              <option>09:00 - 09:30</option>
-              <option>09:30 - 10:00</option>
-              <option>10:00 - 10:30</option>
-              <option>10:30 - 11:00</option>
-              <option>14:00 - 14:30</option>
-              <option>14:30 - 15:00</option>
-              <option>15:00 - 15:30</option>
-              <option>15:30 - 16:00</option>
-            </select>
+            <t-select v-model="apptSlot">
+              <t-option label="09:00 - 09:30" value="09:00 - 09:30" />
+              <t-option label="09:30 - 10:00" value="09:30 - 10:00" />
+              <t-option label="10:00 - 10:30" value="10:00 - 10:30" />
+              <t-option label="10:30 - 11:00" value="10:30 - 11:00" />
+              <t-option label="14:00 - 14:30" value="14:00 - 14:30" />
+              <t-option label="14:30 - 15:00" value="14:30 - 15:00" />
+              <t-option label="15:00 - 15:30" value="15:00 - 15:30" />
+              <t-option label="15:30 - 16:00" value="15:30 - 16:00" />
+            </t-select>
           </div>
 
           <div class="form-group dialog-col-full">
@@ -1674,16 +1667,13 @@ async function submitCreateAppt() {
             <tbody>
               <tr v-for="(item, idx) in billingItems" :key="idx" style="border-bottom: 1px solid #F3F4F6; font-size: 13px;">
                 <td style="padding: 8px;">
-                  <select 
-                    v-model="item.product_id" 
-                    class="form-control" 
-                    style="height: 30px; font-size: 12px; padding: 0 8px;"
+                  <t-select
+                    v-model="item.product_id"
+                    size="small"
                     @change="onProductChange(idx, item.product_id)"
                   >
-                    <option v-for="p in productOptions" :key="p.id" :value="p.id">
-                      {{ p.name }}
-                    </option>
-                  </select>
+                    <t-option v-for="p in productOptions" :key="p.id" :label="p.name" :value="p.id" />
+                  </t-select>
                 </td>
                 <td style="padding: 8px;">
                   <div style="display: flex; align-items: center; gap: 4px;">

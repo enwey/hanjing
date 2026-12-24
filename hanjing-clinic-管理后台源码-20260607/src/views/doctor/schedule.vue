@@ -5,9 +5,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import request from '@/utils/request'
 import { navigateToParent } from '@/utils/routeNavigation'
+import { useIsMobile } from '@/composables/useIsMobile'
 
 const route = useRoute()
 const router = useRouter()
+const { isMobile } = useIsMobile()
 const storeId = String(route.params.storeId || '')
 const doctorId = ref(String(route.params.id || ''))
 const storeDoctors = ref<{ id: string; name: string }[]>([])
@@ -599,30 +601,31 @@ function handleSaveEdit() {
     <!-- Calendar Panel -->
     <div class="panel" :inert="isSaving || loading">
       <div class="panel-header">
-        <div style="display: flex; align-items: center; gap: 16px;">
+        <div class="schedule-month-bar" style="display: flex; align-items: center; gap: 16px;">
           <div class="panel-title">{{ monthLabel }} 排班</div>
           <div style="display: flex; gap: 4px;">
             <button class="btn btn-sm btn-outline" @click="prevMonth">◀ 上个月</button>
             <button class="btn btn-sm btn-outline" @click="nextMonth">下个月 ▶</button>
           </div>
         </div>
-        <div style="display: flex; gap: 8px; align-items: center;">
+        <div class="schedule-toolbar" :class="{ 'is-batch': isBatchMode }" style="display: flex; gap: 8px; align-items: center;">
           <template v-if="!isBatchMode">
             <button v-permission="'schedule:edit'" class="btn btn-sm btn-primary" @click="enterBatchMode">批量排班</button>
             <button v-permission="'schedule:copy'" v-if="!storeId" class="btn btn-sm btn-outline" @click="handleCopyLastMonth">复制上月排班</button>
             <button v-permission="'schedule:edit'" v-if="!storeId" class="btn btn-sm btn-outline" @click="handleClear">清空</button>
           </template>
           <template v-else>
-            <span style="font-size: 13px; color: #4B5563; font-weight: 600;">已选中 {{ selectedDays.length }} 天</span>
+            <span class="batch-count-label" style="font-size: 13px; color: #4B5563; font-weight: 600;">已选中 {{ selectedDays.length }} 天</span>
             <button class="btn btn-sm btn-outline" @click="selectAllDays">全选</button>
             <button class="btn btn-sm btn-outline" @click="deselectAllDays">取消全选</button>
-            <button v-permission="'schedule:edit'" class="btn btn-sm btn-primary" @click="openBatchEdit">统一设置</button>
-            <button class="btn btn-sm btn-outline" @click="exitBatchMode">退出批量</button>
+            <button v-permission="'schedule:edit'" class="btn btn-sm btn-primary batch-primary-btn" @click="openBatchEdit">统一设置</button>
+            <button class="btn btn-sm btn-outline batch-exit-btn" @click="exitBatchMode">退出批量</button>
           </template>
         </div>
       </div>
       <div class="panel-body">
-        <div v-for="(chunk, chunkIdx) in scheduleChunks" :key="chunkIdx" class="grid-table" style="margin-bottom: 24px;">
+        <template v-if="!isMobile">
+          <div v-for="(chunk, chunkIdx) in scheduleChunks" :key="chunkIdx" class="grid-table" style="margin-bottom: 24px;">
           <!-- Header Row -->
           <div class="grid-header"></div>
           <div
@@ -700,6 +703,84 @@ function handleSaveEdit() {
             </ul>
           </div>
           <div v-for="n in (10 - chunk.length)" :key="'empty-a-' + n" class="grid-cell rest-bg empty-cell"></div>
+          </div>
+        </template>
+        <div v-else class="mobile-schedule-list">
+          <div
+            v-for="(day, dayIdx) in schedules"
+            :key="day.date || dayIdx"
+            class="mobile-day-card"
+            :class="{ 'is-selected': isBatchMode && selectedDays.includes(dayIdx) }"
+          >
+            <div
+              class="mobile-day-head"
+              @click="canEditStoreSchedule() && isBatchMode && toggleDaySelection(dayIdx)"
+            >
+              <div class="mobile-day-title">
+                <input
+                  v-if="isBatchMode"
+                  type="checkbox"
+                  :checked="selectedDays.includes(dayIdx)"
+                  style="pointer-events: none;"
+                >
+                <span>{{ day.dateLabel }}</span>
+              </div>
+              <span v-if="isBatchMode" class="mobile-day-batch-tip">
+                {{ selectedDays.includes(dayIdx) ? '已选' : '点击选择' }}
+              </span>
+            </div>
+            <div class="mobile-day-slots">
+              <div
+                class="mobile-slot-card"
+                :class="day.morning.store !== '休息' ? (day.morning.slots >= 3 ? 'success-bg' : 'warning-bg') : 'rest-bg'"
+                @click="isBatchMode ? toggleDaySelection(dayIdx) : openEdit(dayIdx, 'morning')"
+              >
+                <div class="mobile-slot-top">
+                  <span class="mobile-slot-period"><AppIcon name="sunrise" /> 上午</span>
+                  <span v-if="day.morning.store !== '休息'" class="mobile-slot-time">
+                    {{ String(day.morning.startTime || '').slice(0, 5) }}-{{ String(day.morning.endTime || '').slice(0, 5) }}
+                  </span>
+                </div>
+                <template v-if="day.morning.store !== '休息'">
+                  <div class="mobile-slot-store">{{ day.morning.store }}</div>
+                  <div class="mobile-slot-cap">
+                    已约 {{ day.morning.booked || 0 }} / 可容纳 {{ (day.morning.slots || 0) * (day.morning.peoplePerSlot || 1) }} 人
+                  </div>
+                </template>
+                <div v-else class="mobile-slot-rest">休息</div>
+                <ul v-if="storeId && selectedSchedules.has(day.date + 'morning')" class="cell-existing-schedules">
+                  <li v-for="row in selectedSchedules.get(day.date + 'morning')" :key="row.id">
+                    {{ row.doctor_name }} · {{ String(row.store_id) === storeId ? '本门店' : '其他门店 · ' + row.store_name }}
+                  </li>
+                </ul>
+              </div>
+
+              <div
+                class="mobile-slot-card"
+                :class="day.afternoon.store !== '休息' ? (day.afternoon.slots >= 3 ? 'success-bg' : 'warning-bg') : 'rest-bg'"
+                @click="isBatchMode ? toggleDaySelection(dayIdx) : openEdit(dayIdx, 'afternoon')"
+              >
+                <div class="mobile-slot-top">
+                  <span class="mobile-slot-period"><AppIcon name="sunset" /> 下午</span>
+                  <span v-if="day.afternoon.store !== '休息'" class="mobile-slot-time">
+                    {{ String(day.afternoon.startTime || '').slice(0, 5) }}-{{ String(day.afternoon.endTime || '').slice(0, 5) }}
+                  </span>
+                </div>
+                <template v-if="day.afternoon.store !== '休息'">
+                  <div class="mobile-slot-store">{{ day.afternoon.store }}</div>
+                  <div class="mobile-slot-cap">
+                    已约 {{ day.afternoon.booked || 0 }} / 可容纳 {{ (day.afternoon.slots || 0) * (day.afternoon.peoplePerSlot || 1) }} 人
+                  </div>
+                </template>
+                <div v-else class="mobile-slot-rest">休息</div>
+                <ul v-if="storeId && selectedSchedules.has(day.date + 'afternoon')" class="cell-existing-schedules">
+                  <li v-for="row in selectedSchedules.get(day.date + 'afternoon')" :key="row.id">
+                    {{ row.doctor_name }} · {{ String(row.store_id) === storeId ? '本门店' : '其他门店 · ' + row.store_name }}
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       
@@ -730,12 +811,10 @@ function handleSaveEdit() {
         </div>
         <div class="form-group dialog-col-full">
           <label class="form-label">出诊门店</label>
-          <select class="form-control" v-model="editStoreId">
-            <option value="">休息</option>
-            <option v-for="store in activeStoreOptions" :key="store.id" :value="String(store.id)">
-              {{ store.name }}
-            </option>
-          </select>
+          <t-select v-model="editStoreId" placeholder="请选择出诊门店">
+            <t-option label="休息" value="" />
+            <t-option v-for="store in activeStoreOptions" :key="store.id" :label="store.name" :value="String(store.id)" />
+          </t-select>
         </div>
         <template v-if="editStoreId && isBatchMode">
           <div v-for="period in batchPeriod" :key="period" class="form-group dialog-col-full">
@@ -1046,13 +1125,179 @@ function handleSaveEdit() {
     gap: 8px !important;
   }
 
-  .panel-body {
-    padding: 14px !important;
-    overflow-x: auto;
+  .schedule-toolbar:not(.is-batch) {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
+    width: 100%;
   }
 
-  .grid-table {
-    min-width: 720px;
+  .schedule-toolbar:not(.is-batch) .btn {
+    flex: 1;
+    justify-content: center;
+    white-space: nowrap;
+    padding: 7px 8px;
+  }
+
+  .schedule-toolbar.is-batch {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100%;
+    padding: 10px;
+    background: #F8FAFC;
+    border: 1px solid #EEF2F7;
+    border-radius: 8px;
+  }
+
+  .schedule-toolbar.is-batch .batch-count-label {
+    grid-column: 1 / 3;
+    grid-row: 1;
+    font-size: 13px !important;
+  }
+
+  .schedule-toolbar.is-batch .batch-exit-btn {
+    grid-column: 3 / 5;
+    grid-row: 1;
+    justify-self: end;
+    width: auto;
+    padding: 5px 12px;
+  }
+
+  .schedule-toolbar.is-batch .btn:not(.batch-exit-btn) {
+    grid-row: 2;
+    width: 100%;
+    justify-content: center;
+    white-space: nowrap;
+    padding: 7px 6px;
+  }
+
+  .schedule-toolbar.is-batch .batch-primary-btn {
+    grid-column: 3 / 5;
+  }
+
+  .panel-body {
+    padding: 12px !important;
+    overflow-x: visible;
+  }
+
+  .mobile-schedule-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .mobile-day-card {
+    background: #fff;
+    border: 1px solid #E5E7EB;
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+
+  .mobile-day-card.is-selected {
+    background: #EFF6FF;
+    border-color: #3B82F6;
+  }
+
+  .mobile-day-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #1F2937;
+  }
+
+  .mobile-day-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .mobile-day-batch-tip {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #3B6BF5;
+  }
+
+  .mobile-day-slots {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .mobile-slot-card {
+    padding: 9px 10px;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    cursor: pointer;
+  }
+
+  .mobile-slot-card.success-bg {
+    background: #ECFDF5;
+    border: 1.5px solid #10B981;
+  }
+
+  .mobile-slot-card.warning-bg {
+    background: #FFFBEB;
+    border: 1.5px solid #F59E0B;
+  }
+
+  .mobile-slot-card.rest-bg {
+    background: #F9FAFB;
+    border: 1px solid #E5E7EB;
+  }
+
+  .mobile-slot-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .mobile-slot-period {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #4B5563;
+    white-space: nowrap;
+  }
+
+  .mobile-slot-time {
+    font-size: 11px;
+    color: #6B7280;
+    white-space: nowrap;
+  }
+
+  .mobile-slot-store {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #16A34A;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-slot-card.warning-bg .mobile-slot-store {
+    color: #D97706;
+  }
+
+  .mobile-slot-cap {
+    font-size: 11px;
+    color: #6B7280;
+    white-space: nowrap;
+  }
+
+  .mobile-slot-rest {
+    font-size: 12px;
+    color: #9CA3AF;
   }
 }
 </style>

@@ -747,16 +747,12 @@ async function handleExport() {
         </div>
       </div>
     </t-drawer>
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'patient:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="手动建档"
       @click="openCreate"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <!-- Header -->
     <div v-if="!isMobile" class="page-title-row">
       <div>

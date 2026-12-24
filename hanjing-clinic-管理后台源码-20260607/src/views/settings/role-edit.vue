@@ -10,6 +10,9 @@ import { formatShanghaiDateTime } from '@/utils/dateTime'
 
 import DataScopeSelector from '@/components/DataScopeSelector.vue'
 import { personalScope, scopeLabel, type DataScope } from '@/utils/dataScope'
+import { useIsMobile } from '@/composables/useIsMobile'
+
+const { isMobile } = useIsMobile()
 
 const dataScope = ref<DataScope | null>(personalScope())
 const scopeStores = ref<Array<{ id: number; name: string }>>([])
@@ -213,7 +216,7 @@ onMounted(() => {
         <div class="panel-title"><AppIcon name="team" /> 成员列表 <span class="member-count">{{ members.length }} 人</span></div>
         <button v-permission="'role:members'" class="btn btn-sm btn-primary" @click="showAddMember = true"><AppIcon name="plus" /> 添加成员</button>
       </div>
-      <div class="member-table-wrap">
+      <div v-if="!isMobile" class="member-table-wrap">
         <table class="data-table member-table">
           <thead><tr><th>成员 / 账号</th><th>手机号</th><th>业务操作门店</th><th>关联医生</th><th>账号状态</th><th>最近登录</th><th>当前角色中的数据范围</th><th>操作</th></tr></thead>
           <tbody>
@@ -231,12 +234,43 @@ onMounted(() => {
           </tbody>
         </table>
       </div>
+      <div v-else class="mobile-member-list">
+        <div v-for="(member, index) in members" :key="member.id" class="mobile-member-card">
+          <div class="mobile-member-head">
+            <div class="name-cell">
+              <div class="avatar avatar-sm" :style="{ background: member.avatarColor }">{{ member.avatarChar }}</div>
+              <div style="min-width: 0;">
+                <div class="mobile-member-name">{{ member.name }}</div>
+                <div class="member-account">{{ member.username }} · {{ member.phone || '—' }}</div>
+              </div>
+            </div>
+            <span class="status-tag" :class="member.status === 'disabled' ? 'gray' : member.status === 'online' ? 'green' : 'gold'">
+              {{ member.status === 'disabled' ? '已禁用' : member.status === 'online' ? '正常' : '离线' }}
+            </span>
+          </div>
+          <div class="mobile-member-meta">
+            <div class="mobile-member-row">
+              <span>业务门店</span>
+              <strong>{{ member.store || '—' }}</strong>
+            </div>
+            <div class="mobile-member-row">
+              <span>数据范围</span>
+              <strong>{{ scopeLabel(member.dataScope || dataScope, scopeStores) }}</strong>
+            </div>
+          </div>
+          <div class="mobile-member-actions">
+            <button v-permission="'role:scope'" class="btn btn-xs btn-outline" @click="openMemberScope(member)">调整范围</button>
+            <button v-permission="'role:members'" class="btn btn-xs btn-danger" @click="removeMember(index)">移除</button>
+          </div>
+        </div>
+        <div v-if="!members.length" class="mobile-members-empty">暂无成员</div>
+      </div>
     </div>
 
     <!-- Permission Matrix Panel -->
-    <div class="panel" style="margin-top: 16px;">
+    <div class="panel perm-panel" style="margin-top: 16px;">
       <div class="panel-header"><div class="panel-title"><AppIcon name="lock" /> 权限矩阵</div></div>
-      <table class="data-table permission-table">
+      <table v-if="!isMobile" class="data-table permission-table">
         <thead><tr><th>菜单 / 模块</th><th>可分配功能</th></tr></thead>
         <tbody>
           <tr v-for="group in permissionCatalog" :key="group.module">
@@ -250,6 +284,17 @@ onMounted(() => {
           </tr>
         </tbody>
       </table>
+      <div v-else class="mobile-perm-list">
+        <div v-for="group in permissionCatalog" :key="group.module" class="mobile-perm-card">
+          <div class="mobile-perm-title">{{ group.label }}</div>
+          <div class="mobile-perm-options">
+            <label v-for="action in group.actions" :key="action.code" class="mobile-perm-option">
+              <input type="checkbox" v-model="selectedPermissions" :disabled="!hasPermission('role:assign')" :value="action.code" class="custom-checkbox">
+              <span>{{ action.label }}</span>
+            </label>
+          </div>
+        </div>
+      </div>
     </div>
 
     <t-dialog v-model:visible="showMemberScope" :header="`${scopeMemberName} · 当前角色数据范围`" :width="560" :confirm-btn="'确定'" @confirm="saveMemberScope">
@@ -546,10 +591,133 @@ select.form-control {
 .permission-table td { padding: 18px 24px; }
 @media (max-width: 768px) {
   .page-container,
-  .panel { min-width: 0; }
-  .permission-module { width: auto; }
-  .permission-table td { padding: 8px 0; }
-  .permission-options { gap: 10px 14px; }
-  .permission-option { min-width: 0; }
+  .panel {
+    min-width: 0;
+  }
+  .card-grid-2 {
+    gap: 12px;
+  }
+  .panel-header {
+    padding: 12px 14px;
+  }
+  .panel-body {
+    padding: 14px !important;
+  }
+  .member-panel,
+  .perm-panel {
+    margin-top: 0 !important;
+  }
+  .perm-panel {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .perm-panel .panel-header {
+    padding: 4px 2px 10px;
+    border-bottom: none;
+  }
+  .mobile-member-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .mobile-member-card {
+    padding: 12px 14px;
+    border-bottom: 1px solid #F1F5F9;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mobile-member-card:last-child {
+    border-bottom: none;
+  }
+  .mobile-member-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #F1F5F9;
+  }
+  .mobile-member-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: #0F172A;
+  }
+  .mobile-member-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mobile-member-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .mobile-member-row span {
+    color: #64748B;
+    flex-shrink: 0;
+  }
+  .mobile-member-row strong {
+    color: #1E293B;
+    font-weight: 500;
+    text-align: right;
+    word-break: break-word;
+  }
+  .mobile-member-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid #F1F5F9;
+  }
+  .mobile-members-empty {
+    padding: 24px 12px;
+    text-align: center;
+    color: #9CA3AF;
+    font-size: 13px;
+  }
+  .mobile-perm-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mobile-perm-card {
+    background: #FFFFFF;
+    border: 1px solid #EEF2F7;
+    border-radius: 12px;
+    padding: 12px 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mobile-perm-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0F172A;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #F1F5F9;
+  }
+  .mobile-perm-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+  .mobile-perm-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #334155;
+    min-width: 0;
+    cursor: pointer;
+  }
+  .mobile-perm-option span {
+    line-height: 1.35;
+    word-break: break-word;
+  }
 }
 </style>

@@ -315,16 +315,12 @@ function handleNextWeek() {
 
 <template>
   <div class="page-container">
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'doctor:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="添加医生"
       @click="handleAddDoctor"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <!-- Header -->
     <div v-if="!isMobile" class="page-title-row">
       <div>
@@ -420,7 +416,7 @@ function handleNextWeek() {
         </div>
       </div>
       <div class="panel-body" style="overflow-x: auto; padding: 0;">
-        <table class="data-table" style="min-width: 800px;" v-resizable>
+        <table v-if="!isMobile" class="data-table" style="min-width: 800px;" v-resizable>
           <thead>
             <tr>
               <th>医生</th>
@@ -440,6 +436,25 @@ function handleNextWeek() {
             </tr>
           </tbody>
         </table>
+        <div v-else class="mobile-weekly-list">
+          <div v-for="sch in schedules" :key="sch.doctorName" class="mobile-weekly-card">
+            <div class="mobile-weekly-head">
+              <span class="mobile-weekly-doctor">{{ sch.doctorName }}</span>
+              <span class="mobile-weekly-sub">本周排班</span>
+            </div>
+            <div class="mobile-weekly-grid">
+              <div
+                v-for="(dayKey, idx) in (['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const)"
+                :key="dayKey"
+                class="mobile-weekly-day"
+              >
+                <span class="mobile-weekly-day-label">{{ scheduleWeekDays[idx]?.label }}</span>
+                <span :class="['status-tag', sch[dayKey].tagColor]">{{ sch[dayKey].label }}</span>
+              </div>
+            </div>
+          </div>
+          <div v-if="schedules.length === 0" class="mobile-weekly-empty">暂无排班数据</div>
+        </div>
       </div>
     </div>
 
@@ -471,13 +486,13 @@ function handleNextWeek() {
         </div>
         <div class="form-group">
           <label class="form-label">职称<span class="required">*</span></label>
-          <select class="form-control" v-model="formData.title">
-            <option value="主任医师">主任医师</option>
-            <option value="副主任医师">副主任医师</option>
-            <option value="主治医师">主治医师</option>
-            <option value="医师">医师</option>
-            <option value="咨询师">咨询师</option>
-          </select>
+          <t-select v-model="formData.title">
+            <t-option label="主任医师" value="主任医师" />
+            <t-option label="副主任医师" value="副主任医师" />
+            <t-option label="主治医师" value="主治医师" />
+            <t-option label="医师" value="医师" />
+            <t-option label="咨询师" value="咨询师" />
+          </t-select>
         </div>
         <div class="form-group">
           <label class="form-label">科室<span class="required">*</span></label>
@@ -803,19 +818,90 @@ select.form-control {
   .schedule-panel {
     margin-top: 0 !important;
     min-width: 0;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
   }
   .schedule-panel .panel-header {
-    padding: 4px 2px 8px;
+    padding: 4px 2px 10px;
     border-bottom: none;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .schedule-panel .panel-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
+    width: 100%;
+  }
+  .schedule-panel .panel-actions .btn {
+    justify-content: center;
+    padding: 6px 8px;
   }
   .schedule-panel .panel-body {
-    padding: 12px 0 0 !important;
+    padding: 4px 0 0 !important;
     overflow-x: hidden !important;
   }
-  .schedule-panel .data-table {
-    min-width: 0 !important;
+  .mobile-weekly-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mobile-weekly-card {
+    background: #FFFFFF;
+    border: 1px solid #EEF2F7;
+    border-radius: 12px;
+    padding: 12px 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .mobile-weekly-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #F1F5F9;
+  }
+  .mobile-weekly-doctor {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #0F172A;
+  }
+  .mobile-weekly-sub {
+    font-size: 11.5px;
+    color: #94A3B8;
+  }
+  .mobile-weekly-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mobile-weekly-day {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 10px;
+    background: #F8FAFC;
+    border: 1px solid #EEF2F7;
+    border-radius: 8px;
+    min-width: 0;
+  }
+  .mobile-weekly-day-label {
+    font-size: 12px;
+    color: #475569;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .mobile-weekly-empty {
+    text-align: center;
+    padding: 24px 12px;
+    color: #94A3B8;
+    font-size: 13px;
+    background: #FFFFFF;
+    border-radius: 12px;
   }
 }
 </style>

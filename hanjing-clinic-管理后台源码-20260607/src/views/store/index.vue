@@ -261,16 +261,12 @@ function openStoreAccounts(store: Store) {
 
 <template>
   <div class="page-container">
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'store:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="新增门店"
       @click="openCreate"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <!-- Header -->
     <div v-if="!isMobile" class="page-title-row">
       <div>

@@ -888,16 +888,12 @@ const filteredTodayAppointments = computed(() => {
 <template>
   <div class="page-container">
     <AppointmentChargeDialog ref="appointmentCharge" @changed="fetchAppointments()" />
-    <button
+    <MobileFab
       v-if="isMobile"
       v-permission="'appointment:add'"
-      type="button"
-      class="mobile-fab"
       aria-label="新建预约"
       @click="router.push('/appointment/create')"
-    >
-      <AppIcon name="plus" />
-    </button>
+    />
     <div v-if="!isMobile" class="page-title-row">
       <div>
         <div class="page-title">排队分诊控制台</div>
@@ -1262,16 +1258,13 @@ const filteredTodayAppointments = computed(() => {
           <tbody>
             <tr v-for="(item, idx) in billingItems" :key="idx" style="border-bottom: 1px solid #F3F4F6; font-size: 13px;">
               <td style="padding: 8px;">
-                <select 
-                  v-model="item.product_id" 
-                  class="form-control" 
-                  style="height: 30px; font-size: 12px; padding: 0 8px;"
+                <t-select
+                  v-model="item.product_id"
+                  size="small"
                   @change="onProductChange(idx, item.product_id)"
                 >
-                  <option v-for="p in productOptions" :key="p.id" :value="p.id">
-                    {{ p.name }}
-                  </option>
-                </select>
+                  <t-option v-for="p in productOptions" :key="p.id" :label="p.name" :value="p.id" />
+                </t-select>
               </td>
               <td style="padding: 8px;">
                 <div style="display: flex; align-items: center; gap: 4px;">

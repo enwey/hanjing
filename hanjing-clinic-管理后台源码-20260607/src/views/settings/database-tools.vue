@@ -710,16 +710,43 @@ onMounted(async () => {
 
 @media (max-width: 768px) {
   .page-container,
+  .database-layout,
+  .content-column,
   .panel {
     min-width: 0;
   }
 
-  .panel-header {
-    padding: 12px 14px;
+  .database-layout,
+  .content-column {
+    gap: 12px;
   }
 
-  .panel-body {
+  .panel-header {
+    padding: 12px 14px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .panel-header .btn-xs {
+    align-self: flex-start;
+  }
+
+  .panel-body,
+  .sidebar-body,
+  .table-index-body {
     padding: 14px !important;
+  }
+
+  .sql-editor {
+    min-height: 130px;
+    box-sizing: border-box;
+    font-size: 13px;
+  }
+
+  .sql-actions .btn {
+    width: 100%;
+    justify-content: center;
   }
 
   .schema-layout,

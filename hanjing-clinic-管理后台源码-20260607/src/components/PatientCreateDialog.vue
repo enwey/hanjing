@@ -127,10 +127,9 @@ function handleCancel() {
     <div class="patient-create-grid">
       <div class="form-group patient-create-full">
         <label class="form-label">建档门店<span class="required">*</span></label>
-        <select class="form-control" v-model="registrationStoreId" :disabled="storesLoading || loading">
-          <option value="" disabled>请选择门店</option>
-          <option v-for="store in stores" :key="store.id" :value="store.id">{{ store.name }}</option>
-        </select>
+        <t-select v-model="registrationStoreId" :disabled="storesLoading || loading" placeholder="请选择门店">
+          <t-option v-for="store in stores" :key="store.id" :label="store.name" :value="store.id" />
+        </t-select>
       </div>
       <div class="form-group">
         <label class="form-label">姓名<span class="required">*</span></label>
@@ -153,21 +152,21 @@ function handleCancel() {
       </div>
       <div class="form-group">
         <label class="form-label">会员等级</label>
-        <select class="form-control" v-model="createForm.level">
-          <option value="普通">普通</option>
-          <option value="VIP">VIP</option>
-          <option value="SVIP">SVIP</option>
-        </select>
+        <t-select v-model="createForm.level">
+          <t-option label="普通" value="普通" />
+          <t-option label="VIP" value="VIP" />
+          <t-option label="SVIP" value="SVIP" />
+        </t-select>
       </div>
       <div class="form-group">
         <label class="form-label">来源渠道</label>
-        <select class="form-control" v-model="createForm.source">
-          <option value="小程序">小程序</option>
-          <option value="分销">分销</option>
-          <option value="转介绍">转介绍</option>
-          <option value="门店">门店</option>
-          <option value="直播">直播</option>
-        </select>
+        <t-select v-model="createForm.source">
+          <t-option label="小程序" value="小程序" />
+          <t-option label="分销" value="分销" />
+          <t-option label="转介绍" value="转介绍" />
+          <t-option label="门店" value="门店" />
+          <t-option label="直播" value="直播" />
+        </t-select>
       </div>
       <div class="form-group patient-create-full">
         <label class="form-label">患者标签</label>
