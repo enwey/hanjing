@@ -102,6 +102,11 @@ async function handleFileChangeWithSpecToggle(event: Event) {
       MessagePlugin.warning(`请上传 ${formatText.value} 格式图片`)
       return
     }
+    const maxRawMb = 30
+    if (file.size > maxRawMb * 1024 * 1024) {
+      MessagePlugin.warning(`原图体积过大（超过 ${maxRawMb}MB），请先裁剪或缩小后再上传`)
+      return
+    }
 
     const dataUrl = await readFileAsDataUrl(file)
 
@@ -126,12 +131,18 @@ async function handleFileChangeWithSpecToggle(event: Event) {
     }
 
     const maxBytes = effectiveMaxSizeMb.value * 1024 * 1024
-    const prepared = await prepareImageForUpload(file, {
-      maxSizeBytes: maxBytes,
-      minWidth: props.validateSpecs ? props.minWidth : 0,
-      minHeight: props.validateSpecs ? props.minHeight : 0,
-      allowedMimeTypes: props.accept
-    })
+    let prepared
+    try {
+      prepared = await prepareImageForUpload(file, {
+        maxSizeBytes: maxBytes,
+        minWidth: props.validateSpecs ? props.minWidth : 0,
+        minHeight: props.validateSpecs ? props.minHeight : 0,
+        allowedMimeTypes: props.accept
+      })
+    } catch {
+      MessagePlugin.warning('图片读取或压缩失败，请更换较小或未损坏的图片')
+      return
+    }
     if (prepared.size > maxBytes) {
       MessagePlugin.warning(`图片压缩后仍超过 ${effectiveMaxSizeMb.value}MB，请裁剪或更换图片`)
       return

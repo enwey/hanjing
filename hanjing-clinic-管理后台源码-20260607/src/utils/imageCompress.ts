@@ -1,5 +1,6 @@
 export interface ImageCompressOptions {
   maxSizeBytes?: number
+  maxDimension?: number
   minWidth?: number
   minHeight?: number
   allowedMimeTypes?: string[]
@@ -59,6 +60,7 @@ export async function prepareImageForUpload(
   options: ImageCompressOptions = {}
 ): Promise<PreparedImageResult> {
   const maxSizeBytes = options.maxSizeBytes ?? 2 * 1024 * 1024
+  const maxDimension = options.maxDimension ?? 2000
   const minWidth = options.minWidth ?? 0
   const minHeight = options.minHeight ?? 0
 
@@ -66,8 +68,9 @@ export async function prepareImageForUpload(
   const img = await loadImage(originalDataUrl)
   const width = img.naturalWidth
   const height = img.naturalHeight
+  const needsDimensionCap = Math.max(width, height) > maxDimension
 
-  if (file.size <= maxSizeBytes) {
+  if (file.size <= maxSizeBytes && !needsDimensionCap) {
     return {
       fileData: originalDataUrl,
       mimeType: file.type,
@@ -89,7 +92,8 @@ export async function prepareImageForUpload(
   const baseName = file.name.replace(/\.[^.]+$/, '') || 'image'
   const targetName = `${baseName}${targetExt}`
 
-  const scales = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.35, 0.3]
+  const maxDimScale = needsDimensionCap ? maxDimension / Math.max(width, height) : 1
+  const scales = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.35, 0.3].map((s) => s * maxDimScale)
   const qualities = [0.92, 0.86, 0.8, 0.74]
 
   let bestDataUrl = originalDataUrl

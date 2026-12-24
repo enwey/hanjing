@@ -14,7 +14,7 @@
     </view>
   </view>
 
-  <scroll-view class="product-scroll" scroll-y="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+  <scroll-view class="product-scroll" scroll-y="{{true}}" show-scrollbar="{{false}}">
     <view class="page-content">
       <view class="category-tabs-placeholder"></view>
 
@@ -39,6 +39,8 @@
                 wx:if="{{item.showImage}}"
                 src="{{item.imageUrl}}"
                 mode="aspectFill"
+                lazy-load="{{true}}"
+                webp="{{true}}"
                 class="product-card__cover-image"
                 data-product-id="{{item.id}}"
                 binderror="handleProductImageError"
@@ -76,6 +78,8 @@
                 wx:if="{{item.showImage}}"
                 src="{{item.imageUrl}}"
                 mode="aspectFill"
+                lazy-load="{{true}}"
+                webp="{{true}}"
                 class="product-card__cover-image"
                 data-product-id="{{item.id}}"
                 binderror="handleProductImageError"

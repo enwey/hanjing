@@ -175,8 +175,12 @@ Page({
       const categories = categoryList.length ? [DEFAULT_CATEGORY_TABS[0], ...categoryList] : DEFAULT_CATEGORY_TABS;
       const selectedCategory = categories.some((item) => item.key === this.data.selectedCategory)
         ? this.data.selectedCategory : 'all';
-      this.setData({ categories });
-      this.refreshVisibleProducts(selectedCategory, products);
+      if (selectedCategory !== this.data.selectedCategory) {
+        this.setData({ categories });
+        this.refreshVisibleProducts(selectedCategory, products);
+      } else {
+        this.setData({ categories });
+      }
       if (categoryError && !canUseDefaultCategories(categoryError)) {
         wx.showToast({ title: categoryError.message || '商品分类加载失败', icon: 'none' });
       }

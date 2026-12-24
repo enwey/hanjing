@@ -35,6 +35,7 @@
               class="product-img data-v-789c78ca"
               src="{{product.b}}"
               mode="widthFix"
+              lazy-load="true"
             /><view wx:else class="product-img-placeholder data-v-789c78ca"
               ><view class="placeholder-mark data-v-789c78ca"
                 ><view class="placeholder-line placeholder-line--horizontal data-v-789c78ca"></view
@@ -77,6 +78,7 @@
               class="product-img data-v-789c78ca"
               src="{{product.b}}"
               mode="widthFix"
+              lazy-load="true"
             /><view wx:else class="product-img-placeholder data-v-789c78ca"
               ><view class="placeholder-mark data-v-789c78ca"
                 ><view class="placeholder-line placeholder-line--horizontal data-v-789c78ca"></view
